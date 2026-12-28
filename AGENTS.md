@@ -49,6 +49,7 @@ Requires JDK 17 and Android SDK `platforms;android-35` + `build-tools;35.0.0`. C
   - `Prefs.kt`, `Secret.kt` (Keystore AES-GCM), `Passphrase.kt` (PBKDF2 + AES-GCM)
 - **Serialization & export**:
   - `ListFile.kt` (JSON/CSV/Markdown, sorting, sections), `FileActions.kt`, `SettingsIO.kt`
+  - `ListEdit.kt` (editing an opened saved list, `ListOrigin`: where it came from)
 - **WebDAV & scheduling**:
   - `WebDav.kt`, `Sync.kt`, `Schedule.kt`, `ServerLists.kt`, `SchedulePicker.kt`
 - **Links & GitHub updates**:
@@ -57,13 +58,13 @@ Requires JDK 17 and Android SDK `platforms;android-35` + `build-tools;35.0.0`. C
   - `ApkBackup.kt`, `ApkInstaller.kt`, `Uninstaller.kt`, `InstallReceiver.kt`, `InstallUi.kt`
   - `RestorePlan.kt`, `Store.kt`, `History.kt`, `PhoneCompare.kt`
 - **UI & dialogs**:
-  - `MainActivity.kt` (1,188 LOC — keep it from growing), `AppItemView.kt`, `Icons.kt`
+  - `MainActivity.kt` (1,230 LOC — keep it from growing), `AppItemView.kt`, `Icons.kt`
   - `Ui.kt`, `Theme.kt`, `Kit.kt`, `UiThread.kt`, `DialogKit.kt`
-  - Dialogs: `ApkBackupDialog.kt`, `CatalogDialog.kt`, `DetailsDialog.kt`, `HistoryDialog.kt`, `LinkEditDialog.kt`, `MenuDialogs.kt`, `NoteDialog.kt`, `PassphraseDialog.kt`, `RestorePlanDialog.kt`, `SaveDialog.kt`, `SelectDialog.kt`, `SettingsDialog.kt`, `SyncDialog.kt`
+  - Dialogs: `ApkBackupDialog.kt`, `CatalogDialog.kt`, `DetailsDialog.kt`, `HistoryDialog.kt`, `LinkEditDialog.kt`, `ListEditDialog.kt`, `MenuDialogs.kt`, `NoteDialog.kt`, `PassphraseDialog.kt`, `RestorePlanDialog.kt`, `SaveDialog.kt`, `SelectDialog.kt`, `SettingsDialog.kt`, `SyncDialog.kt`
 - **Vendored UI kit** (`app/src/main/java/io/github/xtratter/uikit/`):
   - 8 files copied from `Xtratter/android-ui-kit` v1.1 (`M3.kt`, `M3Dialog.kt`, `M3Drawables.kt`, `M3Widgets.kt`, `EdgeBlur.kt`, `Expressive.kt`, `Haptics.kt`, `Help.kt`). See `app/src/main/java/io/github/xtratter/uikit/AGENTS.md`.
 - **Unit tests** (`app/src/test/java/io/github/xtratter/appshelf/`):
-  - 9 pure-JVM JUnit 4 files: `LinksTest.kt`, `LinksEdgeTest.kt`, `ListFileTest.kt`, `ListModelTest.kt`, `PassphraseTest.kt`, `RestorePlanTest.kt`, `ScheduleTest.kt`, `UpdateNotifierTest.kt`, `UpdatesEdgeTest.kt`.
+  - 10 pure-JVM JUnit 4 files: `LinksTest.kt`, `LinksEdgeTest.kt`, `ListEditTest.kt`, `ListFileTest.kt`, `ListModelTest.kt`, `PassphraseTest.kt`, `RestorePlanTest.kt`, `ScheduleTest.kt`, `UpdateNotifierTest.kt`, `UpdatesEdgeTest.kt`.
 - **Metadata & release**:
   - `docs/fdroid/io.github.xtratter.appshelf.yml`, `fastlane/metadata/android/{en-US,ru-RU}/`, `CHANGELOG.md`, `CHANGELOG.ru.md`.
 
