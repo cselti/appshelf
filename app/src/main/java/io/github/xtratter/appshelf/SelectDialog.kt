@@ -18,9 +18,11 @@ import android.widget.TextView
 /**
  * Какие приложения включать в сохраняемый список: галочки, поиск и «все / никакие» для найденных.
  * [done] получает новый набор исключённых пакетов.
+ * [title] and [count] («%1$d of %2$d») replace the texts when the same checklist edits an opened saved list.
  */
 object SelectDialog {
-    fun show(a: MainActivity, apps: List<AppInfo>, excluded: Set<String>, done: (Set<String>) -> Unit) {
+    fun show(a: MainActivity, apps: List<AppInfo>, excluded: Set<String>, title: Int = R.string.select_title, count: Int = R.string.select_count,
+             done: (Set<String>) -> Unit) {
         val dp = a.resources.displayMetrics.density
         fun px(v: Float) = (v * dp).toInt()
         val excl = HashSet(excluded)
@@ -31,7 +33,7 @@ object SelectDialog {
             setPadding(px(20f), px(20f), px(20f), 0)
         }
         box.addView(TextView(a).apply {
-            setText(R.string.select_title); textSize = 20f; typeface = Ui.medium; setTextColor(Ui.TEXT)
+            setText(title); textSize = 20f; typeface = Ui.medium; setTextColor(Ui.TEXT)
         })
         val counter = TextView(a).apply { textSize = 13.5f; setTextColor(Ui.TEXT2); setPadding(0, px(4f), 0, px(12f)) }
         box.addView(counter)
@@ -58,7 +60,7 @@ object SelectDialog {
                 val icon = row.getChildAt(0) as ImageView
                 val texts = row.getChildAt(1) as LinearLayout
                 val check = row.getChildAt(2) as CheckBox
-                icon.setImageBitmap(Icons.get(a, app.pkg, px(36f)) { notifyDataSetChanged() })
+                icon.setImageBitmap(Icons.get(a, app.pkg, px(36f)) { notifyDataSetChanged() } ?: Icons.letter(a, app, px(36f)))
                 (texts.getChildAt(0) as TextView).text = app.label
                 (texts.getChildAt(1) as TextView).text = app.pkg + " · " + a.sourceText(app)
                 check.isChecked = app.pkg !in excl
@@ -87,7 +89,7 @@ object SelectDialog {
 
         fun refresh() {
             val included = apps.count { it.pkg !in excl }
-            counter.text = a.getString(R.string.select_count, included, apps.size)
+            counter.text = a.getString(count, included, apps.size)
             // «все / никакие» действует на найденные строки: если все отмечены — снимаем, иначе отмечаем
             val allOn = shown.all { it.pkg !in excl }
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setText(if (allOn) R.string.select_none else R.string.select_all)

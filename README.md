@@ -39,6 +39,7 @@ which apps are missing and opens each one in the right store.
 - **Save & restore** in one window: what is protected and when, two big buttons Save and Restore, plus collapsible Automation (WebDAV, autosave, APK backups) and What to save
 - **Autosave**: pick a file once (a cloud drive, a memory card…) and the list is rewritten there every time you open the app
 - **Restore mode**: open a saved list — see how many apps are missing, show only those, and tap to install each from its store — or **install all one by one**: AppShelf opens each missing app in turn and moves on as soon as it is installed
+- **Edit a saved list**: open it and tap Edit list to add apps from this phone or remove some, then save it to the same file (on the phone or on the WebDAV server) or as a new one
 - **Haptic feedback** like a Taptic Engine: crisp clicks on buttons, a double click on success, a thud on errors; strength or off in menu ⋮ → Vibration
 - **Material 3 Expressive design**: tonal surfaces, a hero summary card with a big count, list rows grouped by letter, large buttons that change shape when pressed, tonal filter chips and a floating "Save" button for the main action; the surfaces are slightly translucent (Theme → Transparency switches it off)
 - **Soft edges**: the list fades into a progressive blur under the top bar and at the bottom of the screen, and so do scrolling windows (Android 12+; older versions fade without blur)
@@ -68,6 +69,7 @@ app/src/main/java/io/github/xtratter/appshelf/
 ├── Apps.kt           ← reading installed apps
 ├── Model.kt          ← AppInfo and Source (installer package → store)
 ├── ListFile.kt       ← sorting and JSON / CSV / Markdown files
+├── ListEdit.kt, ListEditDialog.kt ← editing an opened saved list
 ├── Links.kt, LinkStore.kt ← links to sources: your own, WebDAV links.json, the catalog
 ├── WebDav.kt         ← small WebDAV client (PUT, GET, PROPFIND, MKCOL)
 ├── Schedule.kt       ← when the next send is due

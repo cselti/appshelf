@@ -163,6 +163,25 @@
     <string name="show_all">Показать все</string>
     <string name="close_list">Закрыть список</string>
     <string name="open_failed">Это не список AppShelf</string>
+
+    <!-- editing an opened saved list -->
+    <string name="ed_edit">Изменить список</string>
+    <string name="ed_title">Изменить список</string>
+    <string name="ed_count">В списке %1$d из %2$d · нажмите, чтобы добавить или убрать</string>
+    <string name="ed_unsaved">Есть несохранённые изменения</string>
+    <string name="ed_save">Сохранить…</string>
+    <string name="ed_save_title">Сохранить изменённый список</string>
+    <string name="ed_save_same_text">«Сохранить» перезапишет %s.</string>
+    <string name="ed_save_count">Приложений в списке: %d</string>
+    <string name="ed_save_new">Как новый…</string>
+    <string name="ed_discard">Не сохранять</string>
+    <string name="ed_leave_text">Список изменён, но не сохранён. Закрыть его без сохранения?</string>
+    <string name="ed_empty">Список не может быть пустым</string>
+    <string name="ed_warn_autosave">Это файл автосохранения: AppShelf перезаписывает его при каждом открытии, поэтому сохраните изменения в новый файл.</string>
+    <string name="ed_warn_autosave_name">У файла автосохранения такое же имя. Если это он, при следующем открытии приложения изменения пропадут.</string>
+    <string name="ed_warn_csv">В этом CSV есть столбцы, которых AppShelf не знает. Чтобы их не потерять, сохраните изменения в новый файл.</string>
+    <string name="ed_warn_sent">Этот файл отправил на сервер сам AppShelf: следующие отправки могут заменить или удалить его. Чтобы сохранить изменения надолго, запишите их в новый файл.</string>
+    <string name="h_edit">Добавить в открытый список приложения с этого телефона или убрать лишние, а затем сохранить в тот же файл или в новый.</string>
     <string name="st_installed">установлено</string>
     <string name="st_missing">установить ›</string>
 

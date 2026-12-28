@@ -48,6 +48,7 @@ class MainActivity : Activity() {
         internal const val REQ_SETTINGS_SAVE = 6
         internal const val REQ_SETTINGS_OPEN = 7
         internal const val REQ_NOTIFY = 8
+        internal const val REQ_EDIT_SAVE = 9
     }
 
     internal lateinit var prefs: Prefs
@@ -73,7 +74,13 @@ class MainActivity : Activity() {
         private set
     private var installedPkgs = emptySet<String>()
     /** Открытый сохранённый список — режим восстановления. */
-    private var restore: Snapshot? = null
+    internal var restore: Snapshot? = null
+        private set
+    /** Where the opened list came from (null: unknown) and whether it has edits that are not written there yet. */
+    internal var restoreOrigin: ListOrigin? = null
+        private set
+    internal var restoreDirty = false
+        private set
     private var missingOnly = false
     private var filter: Source? = null
     /** Выбор нескольких приложений (долгое нажатие на строку): отмеченные пакеты. */
@@ -131,6 +138,8 @@ class MainActivity : Activity() {
         if (snap != null) {
             runCatching { stateFile.writeText(ListFile.write(snap, Format.JSON)) }
             outState.putBoolean("restore", true)
+            outState.putBoolean("restoreDirty", restoreDirty)
+            restoreOrigin?.let { outState.putStringArrayList("restoreOrigin", ArrayList(it.encode())) }
             outState.putStringArrayList("queue", ArrayList(queue.map { it.pkg }))
             outState.putInt("qIndex", qIndex)
             outState.putInt("qDone", qDone)
@@ -149,6 +158,8 @@ class MainActivity : Activity() {
         if (!b.getBoolean("restore")) return
         val snap = runCatching { ListFile.read(stateFile.readText()) }.getOrNull() ?: return
         restore = snap
+        restoreDirty = b.getBoolean("restoreDirty")
+        restoreOrigin = ListOrigin.decode(b.getStringArrayList("restoreOrigin"))
         val byPkg = snap.apps.associateBy { it.pkg }
         queue = b.getStringArrayList("queue").orEmpty().mapNotNull { byPkg[it] }
         qIndex = b.getInt("qIndex"); qDone = b.getInt("qDone")
@@ -221,9 +232,13 @@ class MainActivity : Activity() {
     private fun showUpdatesFilter(i: Intent?) {
         if (i?.getBooleanExtra(UpdateNotifier.EXTRA_UPDATES, false) != true) return
         i.removeExtra(UpdateNotifier.EXTRA_UPDATES)
-        restore = null; missingOnly = false; filter = null; noLink = false; onlyUpdates = true
-        selected.clear()
-        if (::list.isInitialized) render()
+        // the screen is only being recreated: there is nowhere to ask about unsaved edits yet, so keep the list open
+        if (restoreDirty && !::list.isInitialized) return
+        leaving {
+            restore = null; restoreOrigin = null; missingOnly = false; filter = null; noLink = false; onlyUpdates = true
+            selected.clear()
+            if (::list.isInitialized) render()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -528,8 +543,8 @@ class MainActivity : Activity() {
         if (missing.isEmpty()) return
         // сначала показываем план: откуда что поставится, и даём пропустить то, у чего нет источника
         RestorePlanDialog.show(this, missing) { chosen ->
-            clearSelection()
             queue = chosen
+            clearSelection()
             if (queue.isEmpty()) return@show
             qIndex = 0; qDone = 0
             if (!::qBar.isInitialized) buildQueueBar()
@@ -764,9 +779,29 @@ class MainActivity : Activity() {
     /** Сколько приложений из открытого списка не установлено; null — список не открыт. */
     private fun missingCount(): Int? = restore?.let { s -> visible(s.apps).count { it.pkg !in installedPkgs } }
 
-    private fun closeRestore() {
+    /** Do [then] now, or, if the opened list has unsaved edits, after the user agrees to discard them. */
+    private fun leaving(then: () -> Unit) {
+        if (!restoreDirty) return then()
+        ListEditDialog.leave(this) { restoreDirty = false; then() }
+    }
+
+    /** Show the edited list; it is not written anywhere yet. */
+    internal fun applyEdit(s: Snapshot) {
+        restore = s; restoreDirty = true
+        if (missingCount() == 0) missingOnly = false   // the switch is hidden then, and the list would look empty
+        render()
+    }
+
+    /** The list [s] has been written to [to]; if it was edited again meanwhile, the newer edits are still unsaved. */
+    internal fun editSaved(s: Snapshot, to: ListOrigin) {
+        if (restore != s) return
+        restoreOrigin = to; restoreDirty = false
+        renderSummary()
+    }
+
+    private fun closeRestore() = leaving {
         stopQueue()
-        restore = null; missingOnly = false; filter = null; noLink = false; onlyUpdates = false
+        restore = null; restoreOrigin = null; missingOnly = false; filter = null; noLink = false; onlyUpdates = false
         selected.clear()
         list.setSelection(0)
         render()
@@ -808,7 +843,7 @@ class MainActivity : Activity() {
     }
 
     /** Приложения, которые мы показываем и сохраняем: без системных, если они скрыты. */
-    private fun visible(apps: List<AppInfo>) = if (prefs.showSystem) apps else apps.filter { !it.system }
+    internal fun visible(apps: List<AppInfo>) = if (prefs.showSystem) apps else apps.filter { !it.system }
 
     private fun current(): List<AppInfo>? = restore?.apps?.let { visible(it) } ?: installed?.let { visible(it) }
 
@@ -918,7 +953,7 @@ class MainActivity : Activity() {
         textSize = size; setTextColor(color); typeface = face; setLineSpacing(0f, 1.1f)
     }
 
-    private fun button(label: String, filled: Boolean, onClick: () -> Unit) = TextView(this).apply {
+    internal fun button(label: String, filled: Boolean, onClick: () -> Unit) = TextView(this).apply {
         text = label
         textSize = if (Ui.EXPRESSIVE) 15f else 14f
         typeface = Ui.medium
@@ -1012,6 +1047,7 @@ class MainActivity : Activity() {
             if (missing == 0) {
                 // всё восстановлено — одна понятная кнопка обратно
                 summary.addView(button(getString(R.string.back_to_mine), true) { closeRestore() }, LinearLayout.LayoutParams(-1, dp(Ui.buttonDp)))
+                addEditRow()
                 return
             }
             // главное — поставить всё недостающее по очереди
@@ -1024,7 +1060,13 @@ class MainActivity : Activity() {
             buttons.addView(button(getString(R.string.close_list), false) { closeRestore() },
                 LinearLayout.LayoutParams(0, dp(Ui.buttonDp), 1f).apply { leftMargin = dp(10f) })
             summary.addView(buttons)
+            addEditRow()
         }
+    }
+
+    /** «Edit list» under the other buttons of an opened list; not while its apps are being installed. */
+    private fun addEditRow() {
+        if (queue.isEmpty()) summary.addView(ListEditDialog.row(this), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10f) })
     }
 
     /** Строка про WebDAV в сводке: ошибка последней отправки или когда следующая; null — расписания нет. */
@@ -1040,13 +1082,13 @@ class MainActivity : Activity() {
 
     fun refreshSummary() { if (!isDestroyed) renderSummary() }
 
-    /** Открыть список (из файла или с сервера) в режиме восстановления. */
-    fun showSnapshot(s: Snapshot) {
+    /** Открыть список (из файла или с сервера) в режиме восстановления; [origin] — where to write its edits. */
+    fun showSnapshot(s: Snapshot, origin: ListOrigin? = null) = leaving {
         // ссылки из списка — к своим; и свежий каталог / ссылки с сервера, раз уж настраиваем телефон
         LinkStore.import(this, s.links)
         refreshLinks(catalogAge = 60 * 60 * 1000L, forceDav = true)
         refreshBackups()   // для каких недостающих есть резервные копии APK
-        restore = s
+        restore = s; restoreOrigin = origin
         selected.clear()
         missingOnly = s.apps.any { it.pkg !in installedPkgs }
         filter = null

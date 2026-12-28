@@ -7,7 +7,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.widget.Toast
 
-private fun MainActivity.sourceName(s: Source) = getString(s.title)
+internal fun MainActivity.sourceName(s: Source) = getString(s.title)
 
 /** Сохранить в файл: выбор формата, затем системный выбор места. */
 internal fun MainActivity.saveToFile() {
@@ -217,6 +217,7 @@ internal fun MainActivity.handleFileResult(requestCode: Int, uri: Uri) {
             prefs.apkDest = ApkBackup.Dest.FOLDER.name
             ApkBackupDialog.show(this)
         }
+        MainActivity.REQ_EDIT_SAVE -> ListEditDialog.saveCopy(this, uri)
         MainActivity.REQ_LINKS -> io.execute {
             val err = try {
                 contentResolver.openOutputStream(uri, "wt")!!.use { it.write(LinkStore.catalogExport(this).toByteArray()) }
@@ -232,16 +233,16 @@ internal fun MainActivity.handleFileResult(requestCode: Int, uri: Uri) {
         MainActivity.REQ_OPEN -> io.execute {
             val result = try {
                 val text = contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) }
-                ListFile.read(text)
+                ListFile.read(text) to ListOrigin.File(uri.toString(), fileName(uri), ListFile.ownFormat(text))
             } catch (e: Exception) {
                 null
             }
             main.post {
-                if (result == null || result.apps.isEmpty()) {
+                if (result == null || result.first.apps.isEmpty()) {
                     Toast.makeText(this, R.string.open_failed, Toast.LENGTH_LONG).show()
                     return@post
                 }
-                showSnapshot(result)
+                showSnapshot(result.first, result.second)
             }
         }
     }

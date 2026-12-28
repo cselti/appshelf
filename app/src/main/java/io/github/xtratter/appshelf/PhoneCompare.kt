@@ -12,15 +12,18 @@ object PhoneCompare {
     fun fromServer(a: MainActivity, phone: String, path: String) {
         val p = Prefs(a)
         Thread {
-            val r = runCatching { ListFile.read(Sync.dav(p).get(path).toString(Charsets.UTF_8)) }
+            val r = runCatching {
+                val text = Sync.dav(p).get(path).toString(Charsets.UTF_8)
+                ListFile.read(text) to ListOrigin.Server(path, ListFile.ownFormat(text))
+            }
             a.ui {
-                val other = r.getOrElse { e -> Toast.makeText(a, Sync.error(a, e as? Exception ?: Exception(e)), Toast.LENGTH_LONG).show(); return@ui }
-                show(a, phone, other)
+                val (other, origin) = r.getOrElse { e -> Toast.makeText(a, Sync.error(a, e as? Exception ?: Exception(e)), Toast.LENGTH_LONG).show(); return@ui }
+                show(a, phone, other, origin)
             }
         }.start()
     }
 
-    fun show(a: MainActivity, phone: String, other: Snapshot) {
+    fun show(a: MainActivity, phone: String, other: Snapshot, origin: ListOrigin? = null) {
         val here = a.installedApps().filter { !it.system }
         val there = other.apps.filter { !it.system }
         val (onlyHere, onlyThere) = History.compare(here, there)
@@ -55,7 +58,7 @@ object PhoneCompare {
             a.getString(R.string.hi_differ_row, x.label, Ui.versionShort(x.versionName), Ui.versionShort(y.versionName)) + tail
         })
         AlertDialog.Builder(a).setView(ScrollView(a).apply { addView(box) })
-            .setPositiveButton(R.string.hi_open_restore) { _, _ -> a.showSnapshot(other) }
+            .setPositiveButton(R.string.hi_open_restore) { _, _ -> a.showSnapshot(other, origin) }
             .setNegativeButton(R.string.close, null)
             .show().also { Ui.glassDialog(it) }
     }

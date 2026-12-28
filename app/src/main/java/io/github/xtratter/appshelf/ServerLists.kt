@@ -69,9 +69,15 @@ object ServerLists {
             .setTitle(g.folder.ifEmpty { a.getString(R.string.dav_pick) })
             .setItems(items) { _, i ->
                 Thread {
-                    val snap = try { ListFile.read(Sync.dav(p).get(if (g.folder.isEmpty()) files[i].name else g.folder + "/" + files[i].name).toString(Charsets.UTF_8)) } catch (e: Exception) { e }
+                    val path = if (g.folder.isEmpty()) files[i].name else g.folder + "/" + files[i].name
+                    var origin: ListOrigin? = null
+                    val snap = try {
+                        val text = Sync.dav(p).get(path).toString(Charsets.UTF_8)
+                        origin = ListOrigin.Server(path, ListFile.ownFormat(text))
+                        ListFile.read(text)
+                    } catch (e: Exception) { e }
                     a.ui {
-                        if (snap is Snapshot && snap.apps.isNotEmpty()) { opened(); a.showSnapshot(snap) }
+                        if (snap is Snapshot && snap.apps.isNotEmpty()) { opened(); a.showSnapshot(snap, origin) }
                         else android.widget.Toast.makeText(a, if (snap is Exception && snap !is IllegalArgumentException &&
                                 snap !is org.json.JSONException) Sync.error(a, snap) else a.getString(R.string.open_failed),
                             android.widget.Toast.LENGTH_LONG).show()

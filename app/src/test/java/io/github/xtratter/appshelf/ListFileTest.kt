@@ -74,6 +74,22 @@ class ListFileTest {
         assertTrue(md, "| A\\|B | `com.ab` | Google Play |" in md)
     }
 
+    @Test
+    fun ownFormatOnlyForFilesThatLoseNothing() {
+        val s = Snapshot(0, "", apps)
+        assertEquals(Format.JSON, ListFile.ownFormat(ListFile.write(s, Format.JSON)))
+        assertEquals(Format.CSV, ListFile.ownFormat(ListFile.write(s, Format.CSV)))
+        assertEquals(Format.CSV, ListFile.ownFormat("\uFEFFlabel,package,version\r\nA,com.a,1\r\n"))   // older, fewer columns
+        assertEquals(null, ListFile.ownFormat("Package,Rating\r\ncom.a,5\r\n"))
+    }
+
+    @Test
+    fun recognizesDatedVersions() {
+        assertTrue(ListFile.isVersionOf(ListFile.versionName("AppShelf.json", 1_760_000_000_000), "AppShelf.json"))
+        assertTrue(!ListFile.isVersionOf("AppShelf.json", "AppShelf.json"))
+        assertTrue(!ListFile.isVersionOf("AppShelf-2026-11-13.json", "AppShelf.json"))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsOtherJson() {
         ListFile.read("""{"apps": []}""")

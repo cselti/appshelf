@@ -209,19 +209,35 @@ object ListFile {
         return if (dot > 0) base.substring(0, dot) + "_" + stamp + base.substring(dot) else base + "_" + stamp
     }
 
-    /** Версии этого файла среди [names], которые не входят в [keep] самых новых, — их можно удалить. */
-    fun oldVersions(names: List<String>, base: String, keep: Int): List<String> {
+    /** Is [name] a dated version of the file [base], as made by [versionName]? */
+    fun isVersionOf(name: String, base: String): Boolean {
         val dot = base.lastIndexOf('.')
         val stem = if (dot > 0) base.substring(0, dot) else base
         val ext = if (dot > 0) base.substring(dot) else ""
-        val re = Regex(Regex.escape(stem) + "_\\d{4}-\\d{2}-\\d{2}_\\d{6}" + Regex.escape(ext))
+        return Regex(Regex.escape(stem) + "_\\d{4}-\\d{2}-\\d{2}_\\d{6}" + Regex.escape(ext)).matches(name)
+    }
+
+    /** Версии этого файла среди [names], которые не входят в [keep] самых новых, — их можно удалить. */
+    fun oldVersions(names: List<String>, base: String, keep: Int): List<String> =
         // дата в имени идёт от старших разрядов к младшим — по алфавиту это и есть по времени
-        return names.filter { re.matches(it) }.sortedDescending().drop(keep.coerceAtLeast(1))
+        names.filter { isVersionOf(it, base) }.sortedDescending().drop(keep.coerceAtLeast(1))
+
+    private fun trimStart(text: String) = text.trimStart('\uFEFF', ' ', '\n', '\r', '\t')
+
+    /**
+     * Format in which a readable list [text] can be rewritten in place without losing anything;
+     * null for a CSV with columns that AppShelf does not know.
+     */
+    fun ownFormat(text: String): Format? {
+        val t = trimStart(text)
+        if (t.startsWith("{")) return Format.JSON
+        val head = csvRows(t).firstOrNull().orEmpty().map { it.trim().lowercase() }
+        return Format.CSV.takeIf { head.isNotEmpty() && head.all { it in CSV_HEAD } }
     }
 
     /** Прочитать сохранённый список (JSON или CSV — определяется по содержимому). */
     fun read(text: String): Snapshot {
-        val t = text.trimStart('\uFEFF', ' ', '\n', '\r', '\t')
+        val t = trimStart(text)
         return if (t.startsWith("{")) parseJson(t) else parseCsv(t)
     }
 }
