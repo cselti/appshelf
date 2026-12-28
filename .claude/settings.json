@@ -1,8 +1,14 @@
 {
+  "permissions": {
+    "deny": [
+      "mcp__GitKraken__git_push",
+      "mcp__GitKraken__pull_request_create"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Monitor|mcp__terminal__run_in_terminal",
         "hooks": [
           {
             "type": "command",

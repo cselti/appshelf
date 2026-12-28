@@ -4,12 +4,13 @@ Repository instructions for AI coding agents working on **AppShelf** (`io.github
 
 ## Safety & GitHub Rules (Hard Rules)
 
-These rules are enforced both here and by the `PreToolUse` command-guard hook (`.agents/hooks/command-guard.py`):
+These rules always apply. The `PreToolUse` command-guard hook (`.agents/hooks/command-guard.py`) catches most shell commands that break them (it asks for recursive deletes and blocks the rest), and `.claude/settings.json` denies the GitKraken push and PR tools in Claude Code. Both are safety nets: never work around them, and follow the rules where they cannot see (scripts, aliases, other tools).
 
-- **Never run `rm -rf`** (or any recursive + force `rm` variant such as `rm -fr`, `rm -r -f`, `rm --recursive --force`).
+- **Recursive deletes need the user's approval** (`rm -r`, `rm -rf` and every other spelling). The guard makes the agent ask; state exactly what will be deleted, and do not retry or work around a refusal.
 - **Never run `git push`** — keep commits local for the user to review and push.
 - **Never create pull requests** (`gh pr create` or REST/GraphQL PR creation endpoints) — prepare the branch and commits and let the user open PRs.
 - **Always use `gh` CLI for GitHub operations** (issues, PR inspection, repos, releases, Actions). Never use `curl`, `wget`, or `http` to call or scrape `github.com` / `api.github.com`.
+- After changing the guard, run `python3 .agents/hooks/test_command_guard.py`.
 
 ## Official Tooling & Documentation Lookup
 
@@ -78,7 +79,7 @@ Requires JDK 17 and Android SDK `platforms;android-35` + `build-tools;35.0.0`. C
 
 ## Workspace Skills
 
-Use the skills in `.agents/skills/` for recurring workflows:
+Use the skills in `.agents/skills/` for recurring workflows. Claude Code only reads `.claude/skills/`, so each skill is symlinked there; for a new skill also run `ln -s ../../.agents/skills/<name> .claude/skills/<name>`:
 
 - **`add-app-store-source`**: Adding or updating a recognized app store/installer `Source` (`Model.kt`, `Store.kt`, `RestorePlan.kt`, strings, tests, docs).
 - **`release-version`**: Bumping versions, updating bilingual changelogs & Fastlane notes, running checks, and updating F-Droid metadata.
