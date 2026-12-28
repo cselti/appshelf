@@ -15,7 +15,7 @@ which apps are missing and opens each one in the right store.
 ## Features
 
 - **All installed apps**, sorted by name like a dictionary (upper/lower case and Ё/Е don't matter), with letter headers
-- **Source** of every app: Google Play, F-Droid (and Droid-ify, Neo Store), Aurora Store, Obtainium, RuStore,
+- **Source** of every app: Google Play, F-Droid (and Droid-ify, Neo Store, Aurora Droid), Aurora Store, Obtainium, RuStore,
   GetApps, Galaxy Store, AppGallery, Amazon — or an **APK file**, including the app it was opened from ("APK · via Telegram")
 - **Install date**, version and last update in the app card
 - **Search** by name or package (tap anywhere on the top bar), **filter chips** by source, optional system apps

@@ -29,6 +29,7 @@ class RestorePlanTest {
     @Test fun storeOnlyWhenTheAppHasOne() {
         assertEquals(Way.STORE, RestorePlan.wayOf(app("a", "com.android.vending"), false, none))
         assertEquals(Way.STORE, RestorePlan.wayOf(app("a", "org.fdroid.fdroid"), false, none))
+        assertEquals(Way.STORE, RestorePlan.wayOf(app("a", "com.aurora.adroid"), false, none))
         assertEquals(Way.STORE, RestorePlan.wayOf(app("a", "ru.vk.store"), false, none))
         assertEquals(Way.STORE, RestorePlan.wayOf(app("a", "com.some.market"), false, none))        // чужой установщик
         assertEquals(Way.SEARCH, RestorePlan.wayOf(app("a", "com.android.packageinstaller"), false, none))   // APK-файл

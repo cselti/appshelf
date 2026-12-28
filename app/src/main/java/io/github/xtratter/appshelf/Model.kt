@@ -25,7 +25,7 @@ enum class Source(val title: Int, val color: Int, val stores: List<String> = emp
     PLAY(R.string.src_play, 0xFF34A853.toInt(), listOf("com.android.vending")),
     FDROID(R.string.src_fdroid, 0xFF1976D2.toInt(), listOf(
         "org.fdroid.fdroid", "org.fdroid.basic", "com.looker.droidify", "com.machiav3lli.fdroid",
-        "in.sunilpaulmathew.izzyondroid")),
+        "in.sunilpaulmathew.izzyondroid", "com.aurora.adroid")),
     AURORA(R.string.src_aurora, 0xFF7E57C2.toInt(), listOf("com.aurora.store")),
     OBTAINIUM(R.string.src_obtainium, 0xFF00897B.toInt(), listOf("dev.imranr.obtainium", "dev.imranr.obtainium.fdroid")),
     RUSTORE(R.string.src_rustore, 0xFF0077FF.toInt(), listOf("ru.vk.store")),

@@ -20,6 +20,7 @@ class ListFileTest {
         assertEquals(Source.PLAY, apps[0].source)
         assertEquals(Source.APK, apps[1].source)
         assertEquals(Source.FDROID, apps[2].source)
+        assertEquals(Source.FDROID, AppInfo("x", "x", installer = "com.aurora.adroid").source)
         assertEquals(Source.AURORA, apps[3].source)
         assertEquals(Source.PREINSTALLED, apps[4].source)
         assertEquals(Source.OTHER, AppInfo("x", "x", installer = "com.some.store").source)
