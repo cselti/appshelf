@@ -1,0 +1,84 @@
+# AGENTS.md — AppShelf
+
+Repository instructions for AI coding agents working on **AppShelf** (`io.github.xtratter.appshelf`).
+
+## Safety & GitHub Rules (Hard Rules)
+
+These rules are enforced both here and by the `PreToolUse` command-guard hook (`.agents/hooks/command-guard.py`):
+
+- **Never run `rm -rf`** (or any recursive + force `rm` variant such as `rm -fr`, `rm -r -f`, `rm --recursive --force`).
+- **Never run `git push`** — keep commits local for the user to review and push.
+- **Never create pull requests** (`gh pr create` or REST/GraphQL PR creation endpoints) — prepare the branch and commits and let the user open PRs.
+- **Always use `gh` CLI for GitHub operations** (issues, PR inspection, repos, releases, Actions). Never use `curl`, `wget`, or `http` to call or scrape `github.com` / `api.github.com`.
+
+## Official Tooling & Documentation Lookup
+
+- **Official `android-cli` skill**: Use the `android` CLI for:
+  - Authoritative Android Framework docs: `android docs search "<query>"` and `android docs fetch <kb-url>`
+  - Device/emulator deployment and inspection: `android run`, `android install`, `android layout`, `android screen capture`, `android input`, `android emulator`
+  - Built artifact inspection (size, permissions, R8 output): `android analyze app/build/outputs/apk/release/*.apk`
+  - SDK management (`android sdk`) and Android Studio symbol lookup (`android studio`)
+  - Do **not** use `android preview` — AppShelf uses pure Android `Views`, not Jetpack Compose.
+  - Do **not** copy or vendor the official `android-cli` skill into this repository.
+- **Context7 MCP**: Use Context7 MCP (`resolve-library-id` + `query-docs`) for version-specific **Kotlin 2.0**, **Gradle 8.10**, **AGP 8.7**, and **JUnit 4** documentation. Keep `android docs` primary for Android Framework APIs, and never use Context7 as a reason to add runtime dependencies.
+  - In Antigravity: configured via the Context7 Marketplace plugin.
+  - In Claude Code: configured via `.mcp.json`.
+
+## Project Snapshot & Hard Constraints
+
+- **App**: AppShelf (`io.github.xtratter.appshelf`), GPL-3.0-or-later, pure Android `Views` (no XML layouts beyond `app/src/main/res/layout/activity_main.xml`).
+- **Toolchain**: Kotlin `2.0.21`, AGP `8.7.3`, Gradle `8.10.2`, `minSdk 26`, `compileSdk`/`targetSdk 35`, Java/Kotlin bytecode target `17`.
+- **Zero third-party runtime dependencies**: `app/build.gradle.kts` has only `testImplementation("junit:junit:4.13.2")` and `testImplementation("org.json:json:20240303")`. Do **not** add AndroidX, Material Components, Compose, Coroutines, OkHttp, Gson, Retrofit, Room, or WorkManager unless explicitly requested.
+- **No reflection**: `app/proguard-rules.pro` uses default R8 optimization with no keep rules (the only reflective call is the guarded `SystemProperties` lookup in `Apps.kt`). Keep new code R8-safe without adding keep rules.
+- **Privacy & opt-in network**: Do not make unsolicited network requests. Respect `Prefs.catalogChosen` and `Prefs.catalogUrl`. Keep credentials encrypted with `Secret.kt` (Android Keystore) on device and `Passphrase.kt` (PBKDF2-HMAC-SHA256 + AES-GCM) in exported settings.
+
+## Build & Verification Commands
+
+```sh
+./gradlew testDebugUnitTest    # Pure-JVM unit tests (required for logic changes)
+./gradlew assembleRelease      # R8-minified release APK (matches .github/workflows/build.yml)
+```
+
+Requires JDK 17 and Android SDK `platforms;android-35` + `build-tools;35.0.0`. CI builds run on pushes to `main`, `v*` tags, PRs, and manual dispatch.
+
+## Architecture & File Map
+
+- **Domain & scanning** (`app/src/main/java/io/github/xtratter/appshelf/`):
+  - `Model.kt` (`AppInfo`, `Source`, `UpdateItem`), `Apps.kt` (parallel `PackageManager` load + unchanged-app cache), `AppListModel.kt` (sort/search/memo cache)
+  - `Prefs.kt`, `Secret.kt` (Keystore AES-GCM), `Passphrase.kt` (PBKDF2 + AES-GCM)
+- **Serialization & export**:
+  - `ListFile.kt` (JSON/CSV/Markdown, sorting, sections), `FileActions.kt`, `SettingsIO.kt`
+- **WebDAV & scheduling**:
+  - `WebDav.kt`, `Sync.kt`, `Schedule.kt`, `ServerLists.kt`, `SchedulePicker.kt`
+- **Links & GitHub updates**:
+  - `Links.kt`, `LinkStore.kt`, `Updates.kt`, `UpdateNotifier.kt`, `UpdateAll.kt`
+- **APK backups, install/restore & history**:
+  - `ApkBackup.kt`, `ApkInstaller.kt`, `Uninstaller.kt`, `InstallReceiver.kt`, `InstallUi.kt`
+  - `RestorePlan.kt`, `Store.kt`, `History.kt`, `PhoneCompare.kt`
+- **UI & dialogs**:
+  - `MainActivity.kt` (1,188 LOC — keep it from growing), `AppItemView.kt`, `Icons.kt`
+  - `Ui.kt`, `Theme.kt`, `Kit.kt`, `UiThread.kt`, `DialogKit.kt`
+  - Dialogs: `ApkBackupDialog.kt`, `CatalogDialog.kt`, `DetailsDialog.kt`, `HistoryDialog.kt`, `LinkEditDialog.kt`, `MenuDialogs.kt`, `NoteDialog.kt`, `PassphraseDialog.kt`, `RestorePlanDialog.kt`, `SaveDialog.kt`, `SelectDialog.kt`, `SettingsDialog.kt`, `SyncDialog.kt`
+- **Vendored UI kit** (`app/src/main/java/io/github/xtratter/uikit/`):
+  - 8 files copied from `Xtratter/android-ui-kit` v1.1 (`M3.kt`, `M3Dialog.kt`, `M3Drawables.kt`, `M3Widgets.kt`, `EdgeBlur.kt`, `Expressive.kt`, `Haptics.kt`, `Help.kt`). See `app/src/main/java/io/github/xtratter/uikit/AGENTS.md`.
+- **Unit tests** (`app/src/test/java/io/github/xtratter/appshelf/`):
+  - 9 pure-JVM JUnit 4 files: `LinksTest.kt`, `LinksEdgeTest.kt`, `ListFileTest.kt`, `ListModelTest.kt`, `PassphraseTest.kt`, `RestorePlanTest.kt`, `ScheduleTest.kt`, `UpdateNotifierTest.kt`, `UpdatesEdgeTest.kt`.
+- **Metadata & release**:
+  - `docs/fdroid/io.github.xtratter.appshelf.yml`, `fastlane/metadata/android/{en-US,ru-RU}/`, `CHANGELOG.md`, `CHANGELOG.ru.md`.
+
+## Code Conventions & Invariants
+
+- **English-only comments**: Write all new and edited code comments and KDoc in **English**. Existing upstream files contain Russian comments; do not bulk-translate untouched files.
+- **Bilingual UI strings**: Add or update both `app/src/main/res/values/strings.xml` (English) and `app/src/main/res/values-ru/strings.xml` (Russian) for any user-visible text.
+- **Pure-JVM testable logic**: Keep business logic decoupled from `android.*` (as in `ListFile.kt`, `RestorePlan.kt`, `Schedule.kt`, `Links.kt`, and the non-Android sections of `History.kt`, `Updates.kt`, `Apps.kt`). Add JUnit 4 tests in `app/src/test/java/io/github/xtratter/appshelf/` for new or changed logic.
+- **Keep `MainActivity.kt` lean**: Place new dialogs and workflows in dedicated files built with `DialogKit.kt`, `Ui.glassDialog(...)`, `Haptics`, and `Help` (long-press help).
+- **Threading & recreate safety**: Run I/O on `MainActivity.io` or background services/executors. Marshal UI updates through `ui { ... }` or `liveHost(...)` in `UiThread.kt` so callbacks never touch destroyed activities. Preserve new screen state across recreation in `onSaveInstanceState` (use `cacheDir` for large payloads).
+- **Preferences & Android backup**: Keep appearance settings (`theme`, `translucent`) in the `"ui"` `SharedPreferences` file (excluded in `res/xml/backup_rules.xml` and `res/xml/data_extraction_rules.xml`). Add any device-local, secret, or runtime-state key in `Prefs.kt` to `Prefs.NOT_EXPORTED`.
+- **Fork & git hygiene**: `origin` is `cselti/appshelf` (fork of `Xtratter/appshelf`). Keep per-user `.idea/` files ignored per `.gitignore`. When preparing work intended for upstream `Xtratter/appshelf`, branch cleanly without fork-only IDE/agent files.
+
+## Workspace Skills
+
+Use the skills in `.agents/skills/` for recurring workflows:
+
+- **`add-app-store-source`**: Adding or updating a recognized app store/installer `Source` (`Model.kt`, `Store.kt`, `RestorePlan.kt`, strings, tests, docs).
+- **`release-version`**: Bumping versions, updating bilingual changelogs & Fastlane notes, running checks, and updating F-Droid metadata.
