@@ -3,3 +3,11 @@ build/
 */build/
 local.properties
 .kotlin/
+
+# Android Studio: per-user and per-machine state
+.idea/workspace.xml
+.idea/shelf/
+.idea/caches/
+.idea/deploymentTargetSelector.xml
+.idea/deviceManager.xml
+*.iml
