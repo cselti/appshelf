@@ -197,7 +197,23 @@ object SaveDialog {
         items += a.getString(R.string.sv_m_settings) to { SettingsDialog.save(a) }
         val withLinks = LinkStore.mine(a).count { it.value.links.isNotEmpty() }
         if (withLinks > 0) items += a.getString(R.string.links_export) to { a.exportLinks() }
-        menu(a, R.string.sv_save, items)
+        menu(a, a.getString(R.string.sv_save), items)
+    }
+
+    /**
+     * Save only the selected apps: their list to a file or, if a destination is set up, copies of their APK files.
+     * With nothing to choose from, goes straight to the file.
+     */
+    fun saveSelected(a: MainActivity) {
+        val apps = a.selectedApps()
+        if (apps.isEmpty()) return
+        val pkgs = apps.mapTo(HashSet()) { it.pkg }
+        val copies = if (ApkBackup.dest(Prefs(a)) == null) 0 else ApkBackup.pick(apps, a.packageName, ApkBackup.Scope.ALL).size
+        if (copies == 0) return a.saveToFile(pkgs)
+        menu(a, a.getString(R.string.sel_save_title, apps.size), listOf(
+            a.getString(R.string.sv_m_file) to { a.saveToFile(pkgs) },
+            a.getString(R.string.sel_save_apk, copies) to { ApkBackupDialog.runNow(a, pkgs) },
+        ))
     }
 
     /** «Восстановить»: список или настройки — из файла или с сервера. */
@@ -207,10 +223,10 @@ object SaveDialog {
         items += a.getString(R.string.sv_r_list_file) to { a.openList() }
         if (p.davUrl.isNotEmpty()) items += a.getString(R.string.sv_r_list_server) to { ServerLists.open(a) }
         items += a.getString(R.string.sv_r_settings) to { SettingsDialog.restore(a) }
-        menu(a, R.string.sv_restore, items)
+        menu(a, a.getString(R.string.sv_restore), items)
     }
 
-    private fun menu(a: MainActivity, title: Int, items: List<Pair<String, () -> Unit>>) {
+    private fun menu(a: MainActivity, title: String, items: List<Pair<String, () -> Unit>>) {
         AlertDialog.Builder(a).setTitle(title)
             .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
             .setNegativeButton(android.R.string.cancel, null)

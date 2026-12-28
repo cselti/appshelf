@@ -4,6 +4,8 @@ import io.github.xtratter.uikit.Haptics
 import android.app.AlertDialog
 import android.content.res.ColorStateList
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.widget.CheckBox
 import android.widget.LinearLayout
@@ -99,46 +101,86 @@ object ApkBackupDialog {
         }.start()
     }
 
-    /** Сделать копии сейчас: окно с прогрессом «3 из 24 — Telegram» и «Стоп». */
-    fun runNow(a: MainActivity) {
-        val p = Prefs(a)
-        val dp = a.resources.displayMetrics.density
-        val bar = ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal).apply {
-            isIndeterminate = true
-            progressTintList = ColorStateList.valueOf(Ui.primary); indeterminateTintList = progressTintList
-        }
-        val info = TextView(a).apply { textSize = 13.5f; setTextColor(Ui.TEXT2); setText(R.string.dav_connecting) }
-        val box = LinearLayout(a).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding((24 * dp).toInt(), (8 * dp).toInt(), (24 * dp).toInt(), 0)
-            addView(bar)
-            addView(info, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (6 * dp).toInt() })
-            addView(TextView(a).apply {
-                setText(R.string.bk_keep_open); textSize = 12.5f; setTextColor(Ui.TEXT3); setPadding(0, (8 * dp).toInt(), 0, 0)
-            })
-        }
+    // ---------- the run ----------
+
+    /** Copies being made; belongs to this object, not to a screen, so that it survives rotation (see [attach]). */
+    private class Job {
         val stop = AtomicBoolean(false)
-        val dialog = AlertDialog.Builder(a).setTitle(R.string.bk_title).setView(box)
-            .setNegativeButton(R.string.q_stop) { _, _ -> stop.set(true) }.setCancelable(false).create()
-        dialog.show()
-        Ui.glassDialog(dialog)
-        a.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        var done = 0
+        var total = 0
+        var label = ""
+    }
+
+    // all of this only on the main thread
+    private var job: Job? = null
+    private var window: AlertDialog? = null
+    private var host: MainActivity? = null
+    private var bar: ProgressBar? = null
+    private var info: TextView? = null
+    /** The run ended while there was no screen: its result is shown on the next one. */
+    private var unseen: ApkBackup.Result? = null
+    private val main = Handler(Looper.getMainLooper())
+
+    /** Make the copies now, with a progress window («3 of 24 — Telegram») and «Stop»; [only] — just these apps (a selection). */
+    fun runNow(a: MainActivity, only: Set<String>? = null) {
+        if (job != null) return attach(a)
+        val j = Job()
+        job = j
+        showProgress(a, j)
+        val app = a.applicationContext
         Thread {
-            val scope = runCatching { ApkBackup.Scope.valueOf(p.apkScope) }.getOrDefault(ApkBackup.Scope.APK_ONLY)
-            val r = ApkBackup.run(a, ApkBackup.targets(a, scope), stop) { i, n, label ->
-                a.ui {
-                    bar.isIndeterminate = false; bar.max = n; bar.progress = i
-                    info.text = a.getString(R.string.bk_progress, i, n, label)
+            val r = try {
+                val scope = runCatching { ApkBackup.Scope.valueOf(Prefs(app).apkScope) }.getOrDefault(ApkBackup.Scope.APK_ONLY)
+                ApkBackup.run(app, ApkBackup.targets(app, scope, only), j.stop, partial = only != null, abort = true) { i, n, label ->
+                    main.post { j.done = i; j.total = n; j.label = label; if (job === j) update(j) }
                 }
+            } catch (e: Exception) {
+                ApkBackup.Result(0, 0, 0, Sync.error(app, e))
             }
-            a.ui {
-                a.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                dialog.dismiss()
-                Haptics.play(if (r.failed == 0 && r.error == null) Haptics.Kind.SUCCESS else Haptics.Kind.ERROR)
-                val msg = r.error?.takeIf { r.saved + r.skipped == 0 } ?: a.getString(R.string.bk_done, r.saved, r.skipped, r.failed)
-                Toast.makeText(a, msg, Toast.LENGTH_LONG).show()
-                a.refreshBackups()
+            main.post {
+                if (job === j) { job = null; close() }
+                val h = MainActivity.current?.get()?.takeIf { !it.isDestroyed }
+                if (h != null) report(h, r) else unseen = r
             }
         }.start()
+    }
+
+    /** The screen is shown, maybe a new one after rotation: the progress window or a result nobody has seen goes there. */
+    fun attach(a: MainActivity) {
+        unseen?.let { unseen = null; report(a, it) }
+        val j = job ?: return
+        if (host !== a || window?.isShowing != true) { close(); showProgress(a, j) }
+    }
+
+    /** The screen [a] is closing: its window closes with it, the run goes on. */
+    fun detach(a: MainActivity) { if (host === a) close() }
+
+    private fun close() {
+        runCatching { window?.dismiss() }
+        window = null; host = null; bar = null; info = null
+    }
+
+    private fun showProgress(a: MainActivity, j: Job) {
+        val keepOpen = TextView(a).apply { setText(R.string.bk_keep_open); textSize = 12.5f; setTextColor(Ui.TEXT3) }
+        val b = progressBar(a)
+        val t = progressInfo(a)
+        host = a; bar = b; info = t
+        window = progressDialog(a, a.getString(R.string.bk_title), progressBox(a, b to 0, t to 6, keepOpen to 8), R.string.q_stop) {
+            j.stop.set(true)
+            if (job === j) { job = null; close() }
+        }.also { it.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        if (j.total > 0) update(j)
+    }
+
+    private fun update(j: Job) {
+        bar?.apply { isIndeterminate = false; max = j.total; progress = j.done }
+        info?.apply { text = context.getString(R.string.bk_progress, j.done, j.total, j.label) }
+    }
+
+    private fun report(a: MainActivity, r: ApkBackup.Result) {
+        Haptics.play(if (r.failed == 0 && r.error == null) Haptics.Kind.SUCCESS else Haptics.Kind.ERROR)
+        val msg = r.error?.takeIf { r.saved + r.skipped == 0 } ?: a.getString(R.string.bk_done, r.saved, r.skipped, r.failed)
+        Toast.makeText(a, msg, Toast.LENGTH_LONG).show()
+        a.refreshBackups()
     }
 }

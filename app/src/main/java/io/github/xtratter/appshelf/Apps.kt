@@ -128,10 +128,9 @@ object Apps {
         pkg
     }
 
-    /** Сохраняемый список: без системных, если они скрыты, и без исключённых пользователем. */
-    fun snapshot(ctx: Context, all: List<AppInfo>, prefs: Prefs): Snapshot {
-        val excl = prefs.excluded
-        val apps = all.filter { (prefs.showSystem || !it.system) && it.pkg !in excl }
+    /** The list to save, see [ListFile.chosen]; [only] — just these packages (a selection). */
+    fun snapshot(ctx: Context, all: List<AppInfo>, prefs: Prefs, only: Set<String>? = null): Snapshot {
+        val apps = ListFile.chosen(all, prefs.showSystem, prefs.excluded, only)
         val mine = LinkStore.mine(ctx)
         val links = apps.mapNotNull { a -> mine[a.pkg]?.takeIf { it.links.isNotEmpty() || it.note.isNotBlank() }?.let { a.pkg to it } }.toMap()
         return Snapshot(System.currentTimeMillis(), device(ctx), ListFile.sorted(apps), links)

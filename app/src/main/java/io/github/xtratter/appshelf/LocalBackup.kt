@@ -227,6 +227,17 @@ object LocalBackup {
     fun mayBePruned(ctx: Context, p: Prefs, name: String): Boolean =
         dest(p)?.let { it.target == Target.FOLDER && mayBePruned(name, baseName(Apps.shortName(ctx)), it.keep) } == true
 
+    /**
+     * Whether [uri] is a file that local backup writes itself: the picked file, or by its name this phone's file or one
+     * of its versions. Asks the provider for the name: call on a background thread.
+     */
+    fun isOwnFile(ctx: Context, p: Prefs, uri: Uri): Boolean {
+        val d = dest(p) ?: return false
+        if (d.target == Target.FILE && d.uri == uri.toString()) return true
+        val name = displayName(ctx, uri)
+        return name == rewrittenFileName(ctx, p) || mayBePruned(ctx, p, name)
+    }
+
     private fun folderChildren(ctx: Context, treeUri: Uri, treeDocId: String): List<Pair<String, String>> {
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId)
         val cursor = ctx.contentResolver.query(

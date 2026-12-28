@@ -64,7 +64,7 @@ Requires JDK 17 and Android SDK `platforms;android-35` + `build-tools;35.0.0`. C
 - **Vendored UI kit** (`app/src/main/java/io/github/xtratter/uikit/`):
   - 8 files copied from `Xtratter/android-ui-kit` v1.1 (`M3.kt`, `M3Dialog.kt`, `M3Drawables.kt`, `M3Widgets.kt`, `EdgeBlur.kt`, `Expressive.kt`, `Haptics.kt`, `Help.kt`). See `app/src/main/java/io/github/xtratter/uikit/AGENTS.md`.
 - **Unit tests** (`app/src/test/java/io/github/xtratter/appshelf/`):
-  - 11 pure-JVM JUnit 4 files: `LinksTest.kt`, `LinksEdgeTest.kt`, `ListEditTest.kt`, `ListFileTest.kt`, `ListModelTest.kt`, `LocalBackupTest.kt`, `PassphraseTest.kt`, `RestorePlanTest.kt`, `ScheduleTest.kt`, `UpdateNotifierTest.kt`, `UpdatesEdgeTest.kt`.
+  - 12 pure-JVM JUnit 4 files: `ApkBackupTest.kt`, `LinksTest.kt`, `LinksEdgeTest.kt`, `ListEditTest.kt`, `ListFileTest.kt`, `ListModelTest.kt`, `LocalBackupTest.kt`, `PassphraseTest.kt`, `RestorePlanTest.kt`, `ScheduleTest.kt`, `UpdateNotifierTest.kt`, `UpdatesEdgeTest.kt`.
 - **Metadata & release**:
   - `docs/fdroid/io.github.xtratter.appshelf.yml`, `fastlane/metadata/android/{en-US,ru-RU}/`, `CHANGELOG.md`, `CHANGELOG.ru.md`.
 

@@ -37,9 +37,22 @@ class RestorePlanTest {
         assertEquals(Way.SEARCH, RestorePlan.wayOf(app("a"), false, none))
     }
 
+    @Test fun outdatedCopyGivesWayOnlyToSomethingThatInstallsANewerOne() {
+        fun use(installer: String, copy: Long, vararg urls: String) =
+            RestorePlan.useBackup(AppInfo("a", "a", versionCode = 200, installer = installer), copy, urls.map { Link(it) })
+        assertEquals(false, use("com.android.vending", 100))
+        assertEquals(false, use("", 100, "https://github.com/x/y"))
+        assertEquals(true, use("com.android.vending", 200))                       // the version from the list
+        assertEquals(true, use("com.android.vending", 300))
+        assertEquals(true, use("com.google.android.packageinstaller", 100))       // nowhere else to get it
+        assertEquals(true, use("", 100, "https://4pda.to/forum/x"))               // a page: only by hand
+        // a CSV list has no versionCode
+        assertEquals(true, RestorePlan.useBackup(app("a", "com.android.vending"), 100, none))
+    }
+
     @Test fun groupsKeepOrderAndSkipEmpty() {
         val apps = listOf(app("s1"), app("p1", "com.android.vending"), app("b1"), app("s2"))
-        val g = RestorePlan.group(apps, { it == "b1" }, { none })
+        val g = RestorePlan.group(apps, { it.pkg == "b1" }, { none })
         assertEquals(listOf(Way.BACKUP, Way.STORE, Way.SEARCH), g.keys.toList())
         assertEquals(listOf("s1", "s2"), g.getValue(Way.SEARCH).map { it.pkg })
     }

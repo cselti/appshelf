@@ -166,10 +166,11 @@ object DetailsDialog {
             }
             // резервная копия APK — раньше магазина
             val backup = a.backupFor(app.pkg)
-            if (backup != null) action(a.getString(R.string.bk_install), main = links.isEmpty()) {
+            val fresh = a.backupToRestore(app) != null   // an outdated copy is offered, but not first
+            if (backup != null) action(a.getString(R.string.bk_install), main = links.isEmpty() && fresh) {
                 ApkInstaller.fromBackup(a, app.pkg, app.label, backup)
             }
-            action(a.getString(R.string.install_from, storeName(a, app, source)), main = links.isEmpty() && backup == null, help = R.string.h_install) { Store.open(a, app) }
+            action(a.getString(R.string.install_from, storeName(a, app, source)), main = links.isEmpty() && !fresh, help = R.string.h_install) { Store.open(a, app) }
         } else {
             // на GitHub есть версия новее — обновить прямо отсюда (или открыть релиз, если подходящего APK нет)
             Updates.available(a, app)?.let { rel ->

@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
 import java.io.File
+import java.io.InterruptedIOException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -22,6 +23,9 @@ object ApkBackup {
     enum class Dest { WEBDAV, FOLDER }
     enum class Scope { APK_ONLY, ALL }
 
+    /** Sources that count as «from APK files»: also AppShelf itself, which installs from links, releases and copies. */
+    private val NO_STORE = setOf(Source.APK, Source.APPSHELF, Source.UNKNOWN)
+
     class Result(val saved: Int, val skipped: Int, val failed: Int, val error: String?)
 
     fun fileName(pkg: String, versionCode: Long, split: Boolean) = "${pkg}__$versionCode." + if (split) "apks" else "apk"
@@ -29,17 +33,30 @@ object ApkBackup {
     /** «пакет__123.apk» → пакет и versionCode. */
     fun parse(name: String): Pair<String, Long>? = NAME.matchEntire(name)?.let { it.groupValues[1] to it.groupValues[2].toLong() }
 
+    /**
+     * Copies among [names] that the new copy of [pkg] with [versionCode] replaces. Newer ones stay: the folder on the
+     * server is shared, and another phone may have saved them.
+     */
+    fun replaced(names: Collection<String>, pkg: String, versionCode: Long): List<String> =
+        names.filter { n -> parse(n)?.let { (p, vc) -> p == pkg && vc <= versionCode } == true }
+
     fun dest(p: Prefs): Dest? = when {
         p.apkDest == Dest.FOLDER.name && p.apkFolderUri.isNotEmpty() -> Dest.FOLDER
         p.apkDest == Dest.WEBDAV.name && p.davUrl.isNotEmpty() -> Dest.WEBDAV
         else -> null
     }
 
-    /** Что копировать: приложения из APK-файлов (и неизвестного источника) или все, кроме системных. */
-    fun targets(ctx: Context, scope: Scope): List<AppInfo> = Apps.load(ctx).filter {
-        !it.system && it.pkg != ctx.packageName &&
-            (scope == Scope.ALL || it.source == Source.APK || it.source == Source.UNKNOWN)
-    }.let { ListFile.sorted(it) }
+    /**
+     * What to copy from [apps]: the selected ones ([only]), otherwise by [scope] — those without a store ([NO_STORE])
+     * or all. Never system apps or AppShelf itself ([self]).
+     */
+    fun pick(apps: List<AppInfo>, self: String, scope: Scope, only: Set<String>? = null): List<AppInfo> = ListFile.sorted(apps.filter {
+        !it.system && it.pkg != self &&
+            if (only != null) it.pkg in only else scope == Scope.ALL || it.source in NO_STORE
+    })
+
+    /** [pick] from the apps installed right now. Background thread only. */
+    fun targets(ctx: Context, scope: Scope, only: Set<String>? = null): List<AppInfo> = pick(Apps.load(ctx), ctx.packageName, scope, only)
 
     // ---------- где лежат копии ----------
 
@@ -80,11 +97,17 @@ object ApkBackup {
     // ---------- сохранить ----------
 
     /**
-     * Сделать копии [apps]: пропустить уже сохранённые версии, остальные упаковать и загрузить, старые — удалить.
-     * [progress] — (номер приложения, всего, название). Только в фоне.
+     * Make copies of [apps]: skip versions already saved, pack and upload the others, delete the old ones.
+     * [progress] — (number of the app, total, name). Background thread only.
+     * [partial] — [apps] are only a selection: the «APK backups» status, which is about the whole set, stays as it was.
+     * [stop] ends the run after the current app or, with [abort], at once: the unfinished copy is removed.
+     * One run at a time: they share the packing file and the list of what is already saved.
      */
-    fun run(ctx: Context, apps: List<AppInfo>, stop: AtomicBoolean = AtomicBoolean(false),
-            progress: (Int, Int, String) -> Unit = { _, _, _ -> }): Result {
+    @Synchronized
+    fun run(ctx: Context, apps: List<AppInfo>, stop: AtomicBoolean = AtomicBoolean(false), partial: Boolean = false,
+            abort: Boolean = false, progress: (Int, Int, String) -> Unit = { _, _, _ -> }): Result {
+        if (stop.get()) return Result(0, 0, 0, null)   // stopped while waiting for another run
+        val cancelled = { abort && stop.get() }
         val p = Prefs(ctx)
         val d = dest(p) ?: return Result(0, 0, 0, ctx.getString(R.string.bk_no_dest))
         val existing = try { list(ctx, p, d).toMutableSet() } catch (e: Exception) { return Result(0, 0, 0, Sync.error(ctx, e)) }
@@ -99,46 +122,69 @@ object ApkBackup {
             if (name in existing) { skipped++; continue }
             var packed: File? = null
             try {
-                val file = if (splits.isEmpty()) File(ai.sourceDir) else pack(File(cache, "pack.apks"), ai.sourceDir, splits).also { packed = it }
-                upload(ctx, p, d, name, file)
-                // более старые версии этого приложения больше не нужны
-                for (old in existing.filter { parse(it)?.first == a.pkg }) delete(ctx, p, d, old)
-                existing.removeAll { parse(it)?.first == a.pkg }
+                val file = if (splits.isEmpty()) File(ai.sourceDir) else pack(File(cache, "pack.apks"), ai.sourceDir, splits, cancelled).also { packed = it }
+                upload(ctx, p, d, name, file, cancelled)
+                val old = replaced(existing, a.pkg, a.versionCode)
+                for (n in old) delete(ctx, p, d, n)
+                existing.removeAll(old.toSet())
                 existing += name
                 saved++
             } catch (e: Exception) {
+                if (cancelled()) {
+                    if (d == Dest.WEBDAV) delete(ctx, p, d, name)   // the server may have kept the part it received
+                    break
+                }
                 failed++; lastError = Sync.error(ctx, e)
             } finally {
                 packed?.delete()
             }
         }
-        if (saved + skipped > 0) { p.apkLast = System.currentTimeMillis(); p.apkLastCount = saved + skipped }
+        if (!partial && saved + skipped > 0) { p.apkLast = System.currentTimeMillis(); p.apkLastCount = saved + skipped }
         return Result(saved, skipped, failed, lastError)
     }
 
     /** Части split APK — в один zip: base.apk и split_*.apk. */
-    private fun pack(out: File, base: String, splits: List<String>): File {
+    private fun pack(out: File, base: String, splits: List<String>, cancelled: () -> Boolean): File {
         ZipOutputStream(out.outputStream().buffered(256 * 1024)).use { z ->
             z.setLevel(1)   // APK уже сжаты — быстрее, чем сильнее
             for (path in listOf(base) + splits) {
                 val f = File(path)
                 z.putNextEntry(ZipEntry(if (path == base) "base.apk" else f.name))
-                f.inputStream().use { it.copyTo(z, 256 * 1024) }
+                f.inputStream().use { copy(it, z, cancelled) }
                 z.closeEntry()
             }
         }
         return out
     }
 
-    private fun upload(ctx: Context, p: Prefs, d: Dest, name: String, file: File) {
+    /** [java.io.InputStream.copyTo] that can be interrupted. */
+    private fun copy(from: java.io.InputStream, to: java.io.OutputStream, cancelled: () -> Boolean) {
+        val buf = ByteArray(256 * 1024)
+        while (true) {
+            if (cancelled()) throw InterruptedIOException()
+            val n = from.read(buf)
+            if (n < 0) return
+            to.write(buf, 0, n)
+        }
+    }
+
+    private fun upload(ctx: Context, p: Prefs, d: Dest, name: String, file: File, cancelled: () -> Boolean) {
         when (d) {
-            Dest.WEBDAV -> Sync.dav(p).putFile("$DIR/$name", file, "application/vnd.android.package-archive")
+            Dest.WEBDAV -> Sync.dav(p).putFile("$DIR/$name", file, "application/vnd.android.package-archive") {
+                if (cancelled()) throw InterruptedIOException()
+            }
             Dest.FOLDER -> {
                 val tree = Uri.parse(p.apkFolderUri)
                 val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
                 val doc = DocumentsContract.createDocument(ctx.contentResolver, parent, "application/octet-stream", name)
                     ?: throw java.io.IOException("cannot create $name")
-                ctx.contentResolver.openOutputStream(doc)!!.use { out -> file.inputStream().use { it.copyTo(out, 256 * 1024) } }
+                try {
+                    ctx.contentResolver.openOutputStream(doc)!!.use { out -> file.inputStream().use { copy(it, out, cancelled) } }
+                } catch (e: Exception) {
+                    // an unfinished file under the final name would count as a saved copy from now on
+                    runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, doc) }
+                    throw e
+                }
             }
         }
     }

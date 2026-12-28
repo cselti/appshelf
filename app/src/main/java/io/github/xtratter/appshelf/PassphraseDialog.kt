@@ -9,19 +9,19 @@ import android.widget.TextView
 object PassphraseDialog {
     private const val PASSWORD = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
 
-    /** Новая фраза: дважды, не короче [Passphrase.MIN_LENGTH]; окно не закрывается, пока ввод неверный. */
-    fun askNew(a: MainActivity, onDone: (String) -> Unit) = show(a, true, onDone)
+    /** A new phrase: twice, at least [Passphrase.MIN_LENGTH] long; the window stays open while the input is wrong. [text] says why. */
+    fun askNew(a: MainActivity, text: Int = R.string.st_phrase_new_text, onDone: (String) -> Unit) = show(a, true, text, onDone)
 
     /** Фраза от уже сохранённого файла. */
-    fun ask(a: MainActivity, onDone: (String) -> Unit) = show(a, false, onDone)
+    fun ask(a: MainActivity, onDone: (String) -> Unit) = show(a, false, R.string.st_phrase_ask_text, onDone)
 
-    private fun show(a: MainActivity, create: Boolean, onDone: (String) -> Unit) {
+    private fun show(a: MainActivity, create: Boolean, text: Int, onDone: (String) -> Unit) {
         val kit = DialogKit(a)
         val box = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(kit.px(22f), kit.px(18f), kit.px(22f), kit.px(4f))
         }
-        box.addView(kit.label(a.getString(if (create) R.string.st_phrase_new_text else R.string.st_phrase_ask_text)))
+        box.addView(kit.label(a.getString(text)))
         val first = kit.field(R.string.st_phrase_hint, "", PASSWORD)
         box.addView(first, kit.gap(10f))
         val second = if (create) kit.field(R.string.st_phrase_repeat, "", PASSWORD).also { box.addView(it, kit.gap(8f)) } else null

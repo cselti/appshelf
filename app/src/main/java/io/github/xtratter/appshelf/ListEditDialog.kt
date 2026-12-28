@@ -94,7 +94,7 @@ object ListEditDialog {
     }
 
     /** A copy is always JSON: the only format that keeps everything. */
-    private fun pickCopy(a: MainActivity) = a.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+    private fun pickCopy(a: MainActivity) = a.pick(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
         addCategory(Intent.CATEGORY_OPENABLE)
         type = Format.JSON.mime
         putExtra(Intent.EXTRA_TITLE, ListEdit.copyName(a.restoreOrigin))

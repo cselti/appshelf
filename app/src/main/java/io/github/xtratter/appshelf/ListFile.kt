@@ -34,6 +34,26 @@ object ListFile {
         return if (ch.isLetter()) ch.uppercaseChar().toString().replace("Ё", "Е") else "#"
     }
 
+    /**
+     * Apps that go into a saved list: without system apps if they are hidden and without those the user left out.
+     * A selection ([only]) is an explicit choice: exactly these apps, whatever is hidden or left out.
+     */
+    fun chosen(all: List<AppInfo>, showSystem: Boolean, excluded: Set<String>, only: Set<String>? = null): List<AppInfo> =
+        all.filter { if (only != null) it.pkg in only else (showSystem || !it.system) && it.pkg !in excluded }
+
+    /** What «All» marks among the [shown] rows: not the apps left out of the list, unless nothing else is shown. */
+    fun markAll(shown: List<AppInfo>, excluded: Set<String>): List<String> =
+        shown.map { it.pkg }.let { all -> all.filter { it !in excluded }.ifEmpty { all } }
+
+    private const val SELECTED = "AppShelf-selected-"
+
+    /** Suggested name for a new file: «AppShelf-2026-12-28.json», for a [selection] «AppShelf-selected-2026-12-28.json». */
+    fun fileName(ms: Long, f: Format, selection: Boolean = false): String =
+        (if (selection) SELECTED else "AppShelf-") + date(ms) + "." + f.ext
+
+    /** Is it a saved selection, judging by the [name]? Such a file must not be taken for the whole list of a phone. */
+    fun isSelection(name: String): Boolean = name.startsWith(SELECTED)
+
     fun date(ms: Long): String = if (ms <= 0) "" else day().format(Date(ms))
 
     private fun day() = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)

@@ -85,8 +85,8 @@ object ServerLists {
                 }.start()
             }
             .setNeutralButton(R.string.hi_compare_short) { _, _ ->
-                // сравнить этот телефон с самым свежим списком выбранной папки
-                val newest = files.first().name
+                // compare this phone with the newest list of the chosen folder; a saved selection is not the whole list
+                val newest = (files.firstOrNull { !ListFile.isSelection(it.name) } ?: files.first()).name
                 PhoneCompare.fromServer(a, g.folder.ifEmpty { a.getString(R.string.dav_root_files) }, if (g.folder.isEmpty()) newest else g.folder + "/" + newest)
             }
             .setNegativeButton(android.R.string.cancel, null)

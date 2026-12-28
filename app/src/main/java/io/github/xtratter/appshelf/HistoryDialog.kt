@@ -130,12 +130,16 @@ object HistoryDialog {
         Ui.glassDialog(dialog)
     }
 
+    /** A list of all apps of a phone: not its settings and not a selection the user put there. */
+    private fun isFullList(e: WebDav.Entry) =
+        !e.dir && e.name.endsWith(".json", true) && e.name != SettingsIO.DAV_FILE && !ListFile.isSelection(e.name)
+
     /** Версии списка этого телефона с сервера (последние 40). Только в фоне. */
     private fun loadVersions(a: MainActivity): List<Snapshot> {
         val p = Prefs(a)
         val dav = Sync.dav(p)
         val folder = Sync.deviceFolder(a, p)
-        val names = dav.list(folder).filter { !it.dir && it.name.endsWith(".json", true) && it.name != SettingsIO.DAV_FILE }.map { it.name }.sorted().takeLast(40)
+        val names = dav.list(folder).filter(::isFullList).map { it.name }.sorted().takeLast(40)
         return names.mapNotNull { n -> runCatching { ListFile.read(dav.get("$folder/$n").toString(Charsets.UTF_8)) }.getOrNull() }
     }
 
@@ -148,7 +152,7 @@ object HistoryDialog {
                 val dav = Sync.dav(p)
                 val mine = Sync.deviceFolder(a, p)
                 dav.list().filter { it.dir && it.name != mine && it.name != "apk" }.mapNotNull { d ->
-                    val newest = dav.list(d.name).filter { !it.dir && it.name.endsWith(".json", true) && it.name != SettingsIO.DAV_FILE }.maxByOrNull { it.modified }
+                    val newest = dav.list(d.name).filter(::isFullList).maxByOrNull { it.modified }
                     newest?.let { d.name to it.name }
                 }
             }

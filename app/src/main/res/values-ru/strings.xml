@@ -65,7 +65,7 @@
     <string name="h_open">Запустить это приложение.</string>
     <string name="h_store">Открыть страницу приложения там, откуда оно установлено: Google Play, F-Droid, RuStore… Если магазина нет — поиск в интернете.</string>
     <string name="h_sys_settings">Системная карточка приложения: разрешения, память, остановка, удаление.</string>
-    <string name="h_exclude">Не сохранять это приложение в списке (файл, сервер, «Поделиться»). Его строка станет полупрозрачной.</string>
+    <string name="h_exclude">Не сохранять это приложение в списке (файл, сервер, «Поделиться»), если только вы сами не отметите его и не сохраните выбранное или не поделитесь им. Его строка станет полупрозрачной.</string>
     <string name="h_uninstall">Удалить приложение — Android попросит подтвердить.</string>
     <string name="h_copy">Скопировать имя пакета, например для поиска или ссылки.</string>
     <string name="h_install">Открыть приложение в его магазине, чтобы установить. Своя ссылка или копия APK — кнопками выше.</string>
@@ -181,6 +181,7 @@
 
     <string name="restore_title">ВОССТАНОВЛЕНИЕ</string>
     <string name="restore_missing">из %d не установлены</string>
+    <string name="restore_hidden">Скрыто системных приложений в списке: %d · показать</string>
     <string name="restore_from">Список от %s</string>
     <string name="restore_hint">Сохранённый список</string>
     <string name="show_missing">Только недостающие</string>
@@ -225,6 +226,8 @@
     <string name="copied">Скопировано</string>
     <string name="install_from">Установить из %s</string>
     <string name="store_any">магазина</string>
+    <string name="no_picker">Нет выбора файлов: включите «Файлы» в настройках</string>
+    <string name="st_phrase_again_text">Пока вы выбирали файл, экран перезагрузился, а фраза нигде не хранится. Настройки сохранены без пароля WebDAV; введите фразу ещё раз, чтобы добавить его.</string>
     <string name="no_store">Нечем открыть</string>
 
     <string name="src_apk">APK-файл</string>
@@ -264,6 +267,12 @@
     <string name="sel_include">Вернуть в список</string>
     <string name="sel_share">Поделиться</string>
     <string name="sel_uninstall">Удалить</string>
+    <string name="sel_save_title">Сохранить выбранные приложения (%d)</string>
+    <string name="sel_save_apk">Сделать копии APK (%d)</string>
+    <string name="h_sel_save">Сохранить только выбранные приложения: их список в файл или, если настроены копии APK, сами APK. Эти копии делаются один раз: по расписанию они могут не обновляться. Обычный список не меняется.</string>
+    <string name="sel_over_backup">Похоже, %s — файл локального сохранения. Выбранные приложения заменят в нём весь список, а при следующем сохранении могут быть перезаписаны.</string>
+    <string name="sel_other_file">Другой файл…</string>
+    <string name="sel_save_anyway">Всё равно сохранить</string>
     <string name="sel_nothing_to_remove">Системные приложения и сам AppShelf удалить нельзя</string>
     <plurals name="sel_uninstall_title">
         <item quantity="one">Удалить %d приложение?</item>

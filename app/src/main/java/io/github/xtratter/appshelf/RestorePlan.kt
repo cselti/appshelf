@@ -25,6 +25,13 @@ object RestorePlan {
         else -> true
     }
 
+    /**
+     * Whether to restore [a] from its APK copy of version [copy] (versionCode). A copy older than the version in the list
+     * gives way to a direct link or the store, which have a newer one; if there is neither, an old copy is better than nothing.
+     */
+    fun useBackup(a: AppInfo, copy: Long, links: List<Link>): Boolean =
+        copy >= a.versionCode || wayOf(a, false, links).let { it != Way.DIRECT && it != Way.STORE }
+
     /** Как будет ставиться [a]; [links] — его ссылки (свои, затем из каталога). */
     fun wayOf(a: AppInfo, hasBackup: Boolean, links: List<Link>): Way {
         if (hasBackup) return Way.BACKUP
@@ -35,9 +42,9 @@ object RestorePlan {
         return if (hasStorePage(a)) Way.STORE else Way.SEARCH
     }
 
-    /** Приложения по способам, в порядке от самого надёжного; пустые группы пропускаются. */
-    fun group(apps: List<AppInfo>, backup: (String) -> Boolean, links: (String) -> List<Link>): Map<Way, List<AppInfo>> {
-        val by = apps.groupBy { wayOf(it, backup(it.pkg), links(it.pkg)) }
+    /** Apps by the way they will be installed, the most reliable first; empty groups are skipped. */
+    fun group(apps: List<AppInfo>, backup: (AppInfo) -> Boolean, links: (String) -> List<Link>): Map<Way, List<AppInfo>> {
+        val by = apps.groupBy { wayOf(it, backup(it), links(it.pkg)) }
         return Way.entries.mapNotNull { w -> by[w]?.let { w to it } }.toMap()
     }
 }

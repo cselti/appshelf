@@ -2,31 +2,56 @@ package io.github.xtratter.appshelf
 
 import io.github.xtratter.uikit.Haptics
 import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.widget.Toast
 
+/** Open a system file picker; if the phone has none (the Files app is disabled), say so instead of crashing. */
+internal fun MainActivity.pick(intent: Intent, requestCode: Int) {
+    try {
+        startActivityForResult(intent, requestCode)
+    } catch (e: ActivityNotFoundException) {
+        Haptics.play(Haptics.Kind.ERROR)
+        Toast.makeText(this, R.string.no_picker, Toast.LENGTH_LONG).show()
+        pickCancelled(requestCode)
+    }
+}
+
+/** Nothing was picked: the local backup window, closed for the picker, comes back with what was set in it. */
+internal fun MainActivity.pickCancelled(requestCode: Int) {
+    if (requestCode != MainActivity.REQ_AUTOSAVE && requestCode != MainActivity.REQ_LOCAL_FOLDER) return
+    val draft = localBackupDraft ?: return
+    localBackupDraft = null
+    LocalBackupDialog.show(this, draft)
+}
+
 internal fun MainActivity.sourceName(s: Source) = getString(s.title)
 
-/** Сохранить в файл: выбор формата, затем системный выбор места. */
-internal fun MainActivity.saveToFile() {
+/** Save to a file: choose the format, then the place in the system picker; [only] — just these apps (a selection). */
+internal fun MainActivity.saveToFile(only: Set<String>? = null) {
     val formats = Format.entries
     if (installed == null) return
     val names = arrayOf(getString(R.string.fmt_json), getString(R.string.fmt_md), getString(R.string.fmt_csv))
     AlertDialog.Builder(this)
-        .setTitle(R.string.save_file)
+        .setTitle(if (only != null) getString(R.string.sel_save_title, only.size) else getString(R.string.save_file))
         .setItems(names) { _, i ->
-            pendingFormat = formats[i]
-            val day = ListFile.date(System.currentTimeMillis())
-            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = pendingFormat.mime
-                putExtra(Intent.EXTRA_TITLE, "AppShelf-$day.${pendingFormat.ext}")
-            }, MainActivity.REQ_SAVE)
+            pickSavePlace(formats[i], only)
         }
         .setNegativeButton(android.R.string.cancel, null)
         .show().also { Ui.glassDialog(it) }
+}
+
+/** What is being saved is remembered here: the selection on the screen may change before the picker returns. */
+private fun MainActivity.pickSavePlace(f: Format, only: Set<String>?) {
+    pendingFormat = f
+    pendingOnly = only
+    pick(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+        addCategory(Intent.CATEGORY_OPENABLE)
+        type = f.mime
+        putExtra(Intent.EXTRA_TITLE, ListFile.fileName(System.currentTimeMillis(), f, selection = only != null))
+    }, if (only != null) MainActivity.REQ_SAVE_SELECTED else MainActivity.REQ_SAVE)
 }
 
 /** Свои ссылки в формате каталога (sources.json) — чтобы перенести их в репозиторий каталога. */
@@ -35,7 +60,8 @@ internal fun MainActivity.saveToFile() {
 /** Сохранить настройки в файл на телефоне (системный выбор места). */
 internal fun MainActivity.saveSettingsFile(passphrase: String?) {
     settingsPassphrase = passphrase
-    startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+    settingsWithPass = passphrase != null
+    pick(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
         addCategory(Intent.CATEGORY_OPENABLE)
         type = "application/json"
         putExtra(Intent.EXTRA_TITLE, "AppShelf-settings-" + Apps.shortName(this@saveSettingsFile) + ".json")
@@ -43,7 +69,7 @@ internal fun MainActivity.saveSettingsFile(passphrase: String?) {
 }
 
 internal fun MainActivity.openSettingsFile() {
-    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+    pick(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
         addCategory(Intent.CATEGORY_OPENABLE)
         type = "*/*"
     }, MainActivity.REQ_SETTINGS_OPEN)
@@ -74,7 +100,7 @@ private fun MainActivity.applySettings(text: String, passphrase: String?) {
 }
 
 internal fun MainActivity.exportLinks() {
-    startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+    pick(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
         addCategory(Intent.CATEGORY_OPENABLE)
         type = Format.JSON.mime
         putExtra(Intent.EXTRA_TITLE, "sources.json")
@@ -91,25 +117,55 @@ internal fun MainActivity.share() {
     }, getString(R.string.share_list)))
 }
 
-/** Записать список в файл [uri] в фоне; [done] получает ошибку или null. */
-private fun MainActivity.writeTo(uri: Uri, f: Format, done: (Exception?) -> Unit) {
-    val s = snapshot() ?: return done(IllegalStateException("not loaded"))
+/**
+ * Write the list to [uri] in the background and report the result.
+ * [only] — just these apps; such a file does not count as a save of the whole list, and it replaces a local backup
+ * only after the user agrees ([sure]).
+ */
+private fun MainActivity.writeTo(uri: Uri, f: Format, only: Set<String>?, sure: Boolean = false) {
+    // taken now: later changes to the list must not get into the file. Null if the screen was recreated behind the picker
+    val ready = installed?.let { Apps.snapshot(this, it, prefs, only) }
     io.execute {
+        if (only != null && !sure && LocalBackup.isOwnFile(this, prefs, uri)) {
+            val name = fileName(uri)
+            runOnUiThread { liveHost(this)?.askOverBackup(uri, name, f, only) }
+            return@execute
+        }
+        var created = 0L
         val err = try {
-            contentResolver.openOutputStream(uri, "wt")!!.use { it.write(ListFile.write(s, f, ::sourceName).toByteArray()) }
+            val s = ready ?: Apps.snapshot(this, Apps.load(this, Apps.cached(this)), prefs, only)
+            // an empty list could not be opened again
+            check(only == null || s.apps.isNotEmpty()) { getString(R.string.ed_empty) }
+            created = s.created
+            // ready before the file is opened: opening truncates it
+            val data = ListFile.write(s, f, ::sourceName).toByteArray()
+            contentResolver.openOutputStream(uri, "wt")!!.use { it.write(data) }
             null
         } catch (e: Exception) {
             e
         }
         main.post {
-            if (err == null) {
-                prefs.lastSaved = s.created
+            if (err == null && only == null) {
+                prefs.lastSaved = created
                 prefs.lastSavedName = fileName(uri)
                 if (!isDestroyed) renderSummary()
             }
-            done(err)
+            Haptics.play(if (err == null) Haptics.Kind.SUCCESS else Haptics.Kind.ERROR)
+            Toast.makeText(this, if (err == null) getString(R.string.saved_to, fileName(uri))
+            else getString(R.string.save_failed, err.message), Toast.LENGTH_LONG).show()
         }
     }
+}
+
+/** The place chosen for a selection is a file of the local backup: a few apps there would replace the whole list. */
+private fun MainActivity.askOverBackup(uri: Uri, name: String, f: Format, only: Set<String>) {
+    AlertDialog.Builder(this)
+        .setTitle(getString(R.string.sel_save_title, only.size))
+        .setMessage(getString(R.string.sel_over_backup, name))
+        .setPositiveButton(R.string.sel_other_file) { _, _ -> pickSavePlace(f, only) }
+        .setNeutralButton(R.string.sel_save_anyway) { _, _ -> writeTo(uri, f, only, sure = true) }
+        .setNegativeButton(android.R.string.cancel, null)
+        .show().also { Ui.glassDialog(it) }
 }
 
 internal fun MainActivity.fileName(uri: Uri): String = try {
@@ -129,11 +185,11 @@ internal fun MainActivity.localBackupOnLaunch() {
 }
 
 internal fun MainActivity.pickLocalFolder() {
-    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), MainActivity.REQ_LOCAL_FOLDER)
+    pick(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), MainActivity.REQ_LOCAL_FOLDER)
 }
 
 internal fun MainActivity.pickLocalFile() {
-    startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+    pick(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
         addCategory(Intent.CATEGORY_OPENABLE)
         type = Format.JSON.mime
         putExtra(Intent.EXTRA_TITLE, LocalBackup.FILE)
@@ -141,7 +197,7 @@ internal fun MainActivity.pickLocalFile() {
 }
 
 internal fun MainActivity.openList() {
-    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+    pick(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
         addCategory(Intent.CATEGORY_OPENABLE)
         type = "*/*"
         putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/csv", "text/comma-separated-values",
@@ -149,28 +205,43 @@ internal fun MainActivity.openList() {
     }, MainActivity.REQ_OPEN)
 }
 
-/** Результат системного выбора файла ([MainActivity.onActivityResult]); [uri] уже проверен. */
-internal fun MainActivity.handleFileResult(requestCode: Int, uri: Uri) {
-    when (requestCode) {
-        MainActivity.REQ_SAVE -> writeTo(uri, pendingFormat) { err ->
+/**
+ * Write the settings to [uri]. The passphrase is kept only in memory: if the screen was recreated while the picker was
+ * open, it is [lost]. Then the file is written without the password, and the phrase is asked again to add it.
+ */
+private fun MainActivity.writeSettings(uri: Uri, passphrase: String?, lost: Boolean = false) {
+    io.execute {
+        val err = try {
+            val data = SettingsIO.write(this, passphrase).toByteArray()
+            contentResolver.openOutputStream(uri, "wt")!!.use { it.write(data) }
+            null
+        } catch (e: Exception) { e }
+        main.post {
+            if (err == null) prefs.settingsSaved = System.currentTimeMillis()
+            val h = liveHost(this)
+            if (err == null && lost && h != null) {
+                PassphraseDialog.askNew(h, R.string.st_phrase_again_text) { h.writeSettings(uri, it) }
+                return@post
+            }
             Haptics.play(if (err == null) Haptics.Kind.SUCCESS else Haptics.Kind.ERROR)
             Toast.makeText(this, if (err == null) getString(R.string.saved_to, fileName(uri))
             else getString(R.string.save_failed, err.message), Toast.LENGTH_LONG).show()
         }
+    }
+}
+
+/** Результат системного выбора файла ([MainActivity.onActivityResult]); [uri] уже проверен. */
+internal fun MainActivity.handleFileResult(requestCode: Int, uri: Uri) {
+    when (requestCode) {
+        MainActivity.REQ_SAVE -> writeTo(uri, pendingFormat, only = null)
+        MainActivity.REQ_SAVE_SELECTED -> writeTo(uri, pendingFormat, only = pendingOnly.orEmpty())
         MainActivity.REQ_AUTOSAVE -> LocalBackupDialog.picked(this, LocalBackup.Target.FILE, uri)
         MainActivity.REQ_LOCAL_FOLDER -> LocalBackupDialog.picked(this, LocalBackup.Target.FOLDER, uri)
-        MainActivity.REQ_SETTINGS_SAVE -> io.execute {
-            val err = try {
-                contentResolver.openOutputStream(uri, "wt")!!.use { it.write(SettingsIO.write(this, settingsPassphrase).toByteArray()) }
-                null
-            } catch (e: Exception) { e }
-            main.post {
-                settingsPassphrase = null
-                if (err == null) prefs.settingsSaved = System.currentTimeMillis()
-                Haptics.play(if (err == null) Haptics.Kind.SUCCESS else Haptics.Kind.ERROR)
-                Toast.makeText(this, if (err == null) getString(R.string.saved_to, fileName(uri))
-                else getString(R.string.save_failed, err.message), Toast.LENGTH_LONG).show()
-            }
+        MainActivity.REQ_SETTINGS_SAVE -> {
+            val phrase = settingsPassphrase
+            val lost = settingsWithPass && phrase == null
+            settingsPassphrase = null; settingsWithPass = false
+            writeSettings(uri, phrase, lost)
         }
         MainActivity.REQ_SETTINGS_OPEN -> io.execute {
             val text = try { contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) } } catch (e: Exception) { "" }

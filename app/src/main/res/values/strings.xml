@@ -66,7 +66,7 @@
     <string name="h_open">Launch this app.</string>
     <string name="h_store">Open the app\'s page where it was installed from: Google Play, F-Droid, RuStore… Without a store — a web search.</string>
     <string name="h_sys_settings">The system app info: permissions, storage, force stop, uninstall.</string>
-    <string name="h_exclude">Do not save this app in the list (file, server, Share). Its row becomes translucent.</string>
+    <string name="h_exclude">Do not save this app in the list (file, server, Share), unless you select it yourself and save or share the selection. Its row becomes translucent.</string>
     <string name="h_uninstall">Uninstall the app — Android will ask to confirm.</string>
     <string name="h_copy">Copy the package name, e.g. for a search or a link.</string>
     <string name="h_install">Open the app in its store to install it. Your link or APK backup — with the buttons above.</string>
@@ -180,6 +180,7 @@
 
     <string name="restore_title">RESTORE</string>
     <string name="restore_missing">of %d are not installed</string>
+    <string name="restore_hidden">Hidden system apps in this list: %d · show</string>
     <string name="restore_from">List from %s</string>
     <string name="restore_hint">Saved list</string>
     <string name="show_missing">Only missing</string>
@@ -224,6 +225,8 @@
     <string name="copied">Copied</string>
     <string name="install_from">Install from %s</string>
     <string name="store_any">a store</string>
+    <string name="no_picker">No system file picker: enable the Files app in Settings</string>
+    <string name="st_phrase_again_text">The screen was reloaded while you were choosing the file, and the phrase is never stored. The settings are saved without the WebDAV password; enter the phrase again to add it.</string>
     <string name="no_store">No app can open this</string>
 
     <string name="src_play">Google Play</string>
@@ -272,6 +275,12 @@
     <string name="sel_include">Put back</string>
     <string name="sel_share">Share</string>
     <string name="sel_uninstall">Uninstall</string>
+    <string name="sel_save_title">Save selected apps (%d)</string>
+    <string name="sel_save_apk">Make APK backups (%d)</string>
+    <string name="h_sel_save">Save only the selected apps: their list to a file or, if APK backups are set up, copies of their APK files. These copies are made once: scheduled backups may not update them. The regular list stays as it is.</string>
+    <string name="sel_over_backup">%s looks like a file of your local backup. The selected apps would replace the whole list in it, and the next backup may overwrite them.</string>
+    <string name="sel_other_file">Another file…</string>
+    <string name="sel_save_anyway">Save anyway</string>
     <string name="sel_nothing_to_remove">System apps and AppShelf itself cannot be uninstalled</string>
     <plurals name="sel_uninstall_title">
         <item quantity="one">Uninstall %d app?</item>

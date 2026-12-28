@@ -90,6 +90,45 @@ class ListFileTest {
         assertTrue(!ListFile.isVersionOf("AppShelf-2026-11-13.json", "AppShelf.json"))
     }
 
+    @Test
+    fun fullListSkipsHiddenSystemAppsAndLeftOutOnes() {
+        fun pkgs(showSystem: Boolean, excluded: Set<String>) = ListFile.chosen(apps, showSystem, excluded).map { it.pkg }
+        assertEquals(listOf("ru.yandex.music", "io.github.xtratter.droidtop", "com.example.q"), pkgs(false, setOf("ru.elka")))
+        assertEquals(apps.map { it.pkg }, pkgs(true, emptySet()))
+    }
+
+    @Test
+    fun selectionIsExactlyTheSelectedApps() {
+        // one is left out of the regular list, the other is a hidden system app
+        val only = setOf("ru.elka", "com.android.camera")
+        assertEquals(only, ListFile.chosen(apps, false, setOf("ru.elka"), only).mapTo(HashSet()) { it.pkg })
+        assertEquals(emptyList<AppInfo>(), ListFile.chosen(apps, true, emptySet(), emptySet()))
+    }
+
+    @Test
+    fun allMarksLeftOutAppsOnlyWhenNothingElseIsShown() {
+        assertEquals(listOf("ru.yandex.music"), ListFile.markAll(listOf(apps[0], apps[2]), setOf("ru.elka")))
+        assertEquals(listOf("ru.elka"), ListFile.markAll(listOf(apps[2]), setOf("ru.elka")))
+        assertEquals(emptyList<String>(), ListFile.markAll(emptyList(), setOf("ru.elka")))
+    }
+
+    @Test
+    fun suggestedFileNames() {
+        val ms = 1_760_000_000_000
+        val day = ListFile.date(ms)
+        assertEquals("AppShelf-$day.json", ListFile.fileName(ms, Format.JSON))
+        assertEquals("AppShelf-$day.md", ListFile.fileName(ms, Format.MARKDOWN))
+        val selected = ListFile.fileName(ms, Format.JSON, selection = true)
+        assertEquals("AppShelf-selected-$day.json", selected)
+        // rotation of backup versions must never delete it, even on a phone named «selected»
+        for (base in listOf(Sync.FILE, LocalBackup.baseName("selected"), LocalBackup.baseName("Pixel 8")))
+            assertTrue(!ListFile.isVersionOf(selected, base))
+        // a selection is not taken for the whole list of a phone
+        assertTrue(ListFile.isSelection(selected))
+        for (name in listOf(ListFile.fileName(ms, Format.JSON), Sync.FILE, ListFile.versionName(Sync.FILE, ms)))
+            assertTrue(!ListFile.isSelection(name))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsOtherJson() {
         ListFile.read("""{"apps": []}""")

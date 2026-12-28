@@ -50,6 +50,7 @@ class MainActivity : Activity() {
         internal const val REQ_NOTIFY = 8
         internal const val REQ_EDIT_SAVE = 9
         internal const val REQ_LOCAL_FOLDER = 10
+        internal const val REQ_SAVE_SELECTED = 11
     }
 
     internal lateinit var prefs: Prefs
@@ -83,12 +84,15 @@ class MainActivity : Activity() {
     internal var restoreDirty = false
         private set
     private var missingOnly = false
+    /** Show system apps of the opened list even if they are hidden otherwise; the setting itself does not change. */
+    private var restoreSystem = false
     private var filter: Source? = null
     /** Выбор нескольких приложений (долгое нажатие на строку): отмеченные пакеты. */
     private val selected = LinkedHashSet<String>()
     private val selecting get() = selected.isNotEmpty()
     private lateinit var selBar: LinearLayout
     private lateinit var selTitle: TextView
+    private lateinit var selAll: TextView
     private lateinit var selExclude: TextView
     private lateinit var selRow: LinearLayout
     private lateinit var selRestoreRow: LinearLayout
@@ -102,7 +106,9 @@ class MainActivity : Activity() {
     /** Фильтр «APK без ссылки»: приложения из APK-файлов, для которых нет ни своей ссылки, ни ссылки из каталога. */
     private var noLink = false
     private var query = ""
+    /** What is being saved while the system file picker is open: the format and, for a selection, its apps. */
     internal var pendingFormat = Format.JSON
+    internal var pendingOnly: Set<String>? = null
     private val labels = HashMap<String, String>()
     private var insetBottom = 0
 
@@ -134,6 +140,10 @@ class MainActivity : Activity() {
         outState.putBoolean("onlyUpdates", onlyUpdates)
         outState.putBoolean("missingOnly", missingOnly)
         outState.putStringArrayList("selected", ArrayList(selected))
+        outState.putString("format", pendingFormat.name)
+        pendingOnly?.let { outState.putStringArrayList("pendingOnly", ArrayList(it)) }
+        outState.putBoolean("restoreSystem", restoreSystem)
+        outState.putBoolean("settingsWithPass", settingsWithPass)
         localBackupDraft?.let { outState.putBundle("lbDraft", it.toBundle()) }
         // открытый сохранённый список слишком велик для Bundle — кладём в файл кэша
         val snap = restore
@@ -157,6 +167,10 @@ class MainActivity : Activity() {
         onlyUpdates = b.getBoolean("onlyUpdates")
         missingOnly = b.getBoolean("missingOnly")
         selected.addAll(b.getStringArrayList("selected").orEmpty())
+        Format.entries.firstOrNull { it.name == b.getString("format") }?.let { pendingFormat = it }
+        pendingOnly = b.getStringArrayList("pendingOnly")?.toSet()
+        restoreSystem = b.getBoolean("restoreSystem")
+        settingsWithPass = b.getBoolean("settingsWithPass")
         b.getBundle("lbDraft")?.let { localBackupDraft = LocalBackupDialog.Draft.of(it) }
         if (!b.getBoolean("restore")) return
         val snap = runCatching { ListFile.read(stateFile.readText()) }.getOrNull() ?: return
@@ -254,6 +268,7 @@ class MainActivity : Activity() {
         super.onResume()
         current = java.lang.ref.WeakReference(this)
         UpdateAll.attach(this)
+        ApkBackupDialog.attach(this)
         // вернулись из настроек с разрешением на установку — продолжаем отложенную установку APK
         ApkInstaller.resume(this)
 
@@ -262,6 +277,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         if (current?.get() === this) current = null
         UpdateAll.detach()
+        ApkBackupDialog.detach(this)
         io.shutdown()   // фоновый поток этого экрана не должен жить после него
         super.onDestroy()
     }
@@ -525,7 +541,7 @@ class MainActivity : Activity() {
 
     /** Выбрать папку на телефоне для копий APK. */
     fun pickApkFolder() {
-        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_APK_FOLDER)
+        pick(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_APK_FOLDER)
     }
 
     // ---------- установить все недостающие по очереди ----------
@@ -563,8 +579,8 @@ class MainActivity : Activity() {
         showQueueBar(waitingFor = true)
         queueWaiting = true
         val link = LinkStore.forApp(this, a.pkg).firstOrNull()?.first
-        val backup = backupFor(a.pkg)
-        // резервная копия (та самая версия, без сети) → своя ссылка или из каталога → магазин
+        val backup = backupToRestore(a)
+        // APK copy (the very version, no network), unless it is outdated → own link or one from the catalog → store
         when {
             backup != null -> ApkInstaller.fromBackup(this, a.pkg, a.label, backup)
             link != null -> LinkStore.open(this, link, a.pkg, a.label)
@@ -672,6 +688,8 @@ class MainActivity : Activity() {
         val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         selTitle = text(16f, Ui.TEXT, Ui.medium)
         head.addView(selTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        selAll = button(getString(R.string.sel_all), false) { selected.addAll(ListFile.markAll(shownApps, prefs.excluded)); render() }
+        head.addView(selAll, LinearLayout.LayoutParams(dp(72f), dp(36f)).apply { rightMargin = dp(4f) })
         head.addView(TextView(this).apply {
             text = "✕"; textSize = 18f; setTextColor(Ui.TEXT2); gravity = Gravity.CENTER
             background = Ui.ripple(this@MainActivity, 100f)
@@ -681,18 +699,17 @@ class MainActivity : Activity() {
         selBar.addView(head)
         val row = LinearLayout(this).apply { isBaselineAligned = false }
         fun act(label: String, filled: Boolean, block: () -> Unit) = button(label, filled, block).also {
+            it.setPadding(dp(6f), 0, dp(6f), 0)   // four in a row: longer labels do not fit with the usual padding
             row.addView(it, LinearLayout.LayoutParams(0, dp(42f), 1f).apply { if (row.childCount > 0) leftMargin = dp(8f) })
         }
-        act(getString(R.string.sel_all), false) {
-            selected.addAll(shownApps.map { it.pkg }); render()
-        }
+        Help.attach(act(getString(R.string.sv_save), true) { SaveDialog.saveSelected(this) }, R.string.sv_save, R.string.h_sel_save)
         selExclude = act(getString(R.string.sel_exclude), false) {
             val excl = prefs.excluded
             // все отмеченные уже убраны — возвращаем, иначе убираем
             setExcluded(if (selected.all { it in excl }) excl - selected else excl + selected)
         }
         act(getString(R.string.sel_share), false) { shareSelected() }
-        act(getString(R.string.sel_uninstall), true) { uninstallSelected() }
+        act(getString(R.string.sel_uninstall), false) { uninstallSelected() }
         selBar.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8f) })
         // в режиме восстановления у панели другие действия: отметить все недостающие и поставить отмеченные
         selRestoreRow = LinearLayout(this).apply { isBaselineAligned = false; visibility = View.GONE }
@@ -717,6 +734,7 @@ class MainActivity : Activity() {
         if (show) {
             val restoring = restore != null
             selRow.visibility = if (restoring) View.GONE else View.VISIBLE
+            selAll.visibility = selRow.visibility
             selRestoreRow.visibility = if (restoring) View.VISIBLE else View.GONE
             selTitle.text = getString(R.string.sel_count, selected.size)
             selInstall.text = getString(R.string.sel_install, selected.size)
@@ -730,7 +748,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun selectedApps() = installed.orEmpty().filter { it.pkg in selected }
+    internal fun selectedApps() = installed.orEmpty().filter { it.pkg in selected }
 
     /** Поделиться отмеченными: текстом, со ссылками и заметками. */
     private fun shareSelected() {
@@ -846,8 +864,9 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Приложения, которые мы показываем и сохраняем: без системных, если они скрыты. */
-    internal fun visible(apps: List<AppInfo>) = if (prefs.showSystem) apps else apps.filter { !it.system }
+    /** The apps we show: without system ones if they are hidden (for an opened list see [restoreSystem]). */
+    internal fun visible(apps: List<AppInfo>) =
+        if (prefs.showSystem || (restore != null && restoreSystem)) apps else apps.filter { !it.system }
 
     private fun current(): List<AppInfo>? = restore?.apps?.let { visible(it) } ?: installed?.let { visible(it) }
 
@@ -893,7 +912,7 @@ class MainActivity : Activity() {
                 excluded = !restoring && a.pkg in excl, selected = a.pkg in selected,
                 update = if (restoring) null else memo.update(a)?.let { Updates.numbers(it.tag).joinToString(".").ifEmpty { it.tag } },
                 link = if (missing) LinkStore.forApp(this, a.pkg).firstOrNull()?.let { getString(Links.kind(it.first.url).title) }
-                    ?: backupFor(a.pkg)?.let { getString(R.string.bk_row) } else null,
+                    ?: backupToRestore(a)?.let { getString(R.string.bk_row) } else null,
                 note = LinkStore.note(this, a.pkg))
         }
         // Expressive: строки одной буквы — общая группа (первая и последняя — с крупными углами)
@@ -1055,6 +1074,12 @@ class MainActivity : Activity() {
                 ).joinToString(" · ").ifEmpty { getString(R.string.restore_hint) }
                 setPadding(0, dp(2f), 0, dp(14f))
             })
+            val hidden = snap.apps.size - n
+            if (hidden > 0) summary.addView(text(13.5f, Ui.primary, Ui.medium).apply {
+                text = getString(R.string.restore_hidden, hidden)
+                setPadding(0, 0, 0, dp(14f))
+                setOnClickListener { restoreSystem = true; missingOnly = missingCount() != 0; render() }
+            })
             // без выравнивания по тексту: у кнопки с уменьшенным шрифтом базовая линия ниже, и её бы сдвинуло и обрезало
             if (missing == 0) {
                 // всё восстановлено — одна понятная кнопка обратно
@@ -1105,7 +1130,8 @@ class MainActivity : Activity() {
         refreshBackups()   // для каких недостающих есть резервные копии APK
         restore = s; restoreOrigin = origin
         selected.clear()
-        missingOnly = s.apps.any { it.pkg !in installedPkgs }
+        restoreSystem = s.apps.all { it.system }   // otherwise a selection of system apps would look empty
+        missingOnly = missingCount() != 0
         filter = null
         list.setSelection(0)
         render()
@@ -1201,11 +1227,7 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         val uri = data?.data
         if (resultCode != RESULT_OK || uri == null) {
-            if ((requestCode == REQ_AUTOSAVE || requestCode == REQ_LOCAL_FOLDER) && localBackupDraft != null) {
-                val draft = localBackupDraft
-                localBackupDraft = null
-                LocalBackupDialog.show(this, draft)
-            }
+            pickCancelled(requestCode)
             return
         }
         handleFileResult(requestCode, uri)
@@ -1216,6 +1238,8 @@ class MainActivity : Activity() {
 
     /** Фраза для пароля в файле настроек, пока открыт системный выбор файла; не сохраняется нигде. */
     internal var settingsPassphrase: String? = null
+    /** Whether there was such a phrase; unlike the phrase, this survives recreation of the screen. */
+    internal var settingsWithPass = false
 
     // ---------- список ----------
 

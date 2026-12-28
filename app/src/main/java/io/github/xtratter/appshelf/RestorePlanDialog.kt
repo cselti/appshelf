@@ -6,6 +6,11 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
+/** The APK copy to restore [app] from; null if there is none or something newer is available ([RestorePlan.useBackup]). */
+internal fun MainActivity.backupToRestore(app: AppInfo): String? = backupFor(app.pkg)?.takeIf {
+    RestorePlan.useBackup(app, ApkBackup.parse(it)?.second ?: 0, LinkStore.forApp(this, app.pkg).map { l -> l.first })
+}
+
 /** Перед очередью восстановления: что откуда поставится и сколько останется вручную. */
 object RestorePlanDialog {
     private const val SHOWN_NAMES = 5
@@ -21,7 +26,7 @@ object RestorePlanDialog {
     /** [apps] — недостающие приложения; [onStart] получает те, что поставим (без тех, что пользователь пропустил). */
     fun show(a: MainActivity, apps: List<AppInfo>, onStart: (List<AppInfo>) -> Unit) {
         val kit = DialogKit(a)
-        val groups = RestorePlan.group(apps, { a.backupFor(it) != null }, { p -> LinkStore.forApp(a, p).map { it.first } })
+        val groups = RestorePlan.group(apps, { a.backupToRestore(it) != null }, { p -> LinkStore.forApp(a, p).map { it.first } })
         val box = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(kit.px(22f), kit.px(18f), kit.px(22f), kit.px(4f))
