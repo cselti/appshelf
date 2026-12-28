@@ -21,7 +21,7 @@ which apps are missing and opens each one in the right store.
 - **Search** by name or package (tap anywhere on the top bar), **filter chips** by source, optional system apps
 - **Save the list** as JSON (to restore later), Markdown (to read, e.g. in Obsidian) or CSV (for spreadsheets), or share it as text
 - **Choose what goes into the list**: "Choose apps…" in the save dialog — checkboxes, search and select all / none;
-  apps you leave out are not saved, shared or autosaved (you can also do it from an app's card)
+  apps you leave out are not saved, shared or included in local backups (you can also do it from an app's card)
 - **WebDAV sync on a schedule**: Nextcloud, ownCloud, Yandex Disk, a NAS — every day, on chosen days of the week
   or every N days at a set time, optionally only over Wi-Fi; a folder per phone, keeps the last versions (10 by default),
   a missed send is made up as soon as possible;
@@ -36,8 +36,8 @@ which apps are missing and opens each one in the right store.
   and shared by all phones via WebDAV; plus a shared [link catalog](https://github.com/Xtratter/appshelf-sources) on GitHub;
   a GitHub link installs the APK from the latest release right in AppShelf, as does a direct .apk link; GitHub / GitLab / Codeberg links can also go to Obtainium. In restore mode an APK backup comes first, then the link, then the store
 - **Long-press help**: hold a finger on a button or item to see what it does
-- **Save & restore** in one window: what is protected and when, two big buttons Save and Restore, plus collapsible Automation (WebDAV, autosave, APK backups) and What to save
-- **Autosave**: pick a file once (a cloud drive, a memory card…) and the list is rewritten there every time you open the app
+- **Save & restore** in one window: what is protected and when, two big buttons Save and Restore, plus collapsible Automation (WebDAV, local backup, APK backups) and What to save
+- **Local backup**: save the list as JSON to a folder on the phone (keeping up to 50 timestamped versions, or overwriting one file) or a single file (a cloud drive, a memory card…) — on a schedule (daily, on chosen days of the week, or every N days), when AppShelf opens, or both; works completely offline, and missed runs are caught up later
 - **Restore mode**: open a saved list — see how many apps are missing, show only those, and tap to install each from its store — or **install all one by one**: AppShelf opens each missing app in turn and moves on as soon as it is installed
 - **Edit a saved list**: open it and tap Edit list to add apps from this phone or remove some, then save it to the same file (on the phone or on the WebDAV server) or as a new one
 - **Haptic feedback** like a Taptic Engine: crisp clicks on buttons, a double click on success, a thud on errors; strength or off in menu ⋮ → Vibration
@@ -56,7 +56,7 @@ Ready-made APKs are on the [Releases](https://github.com/Xtratter/appshelf/relea
 - `REQUEST_INSTALL_PACKAGES` — to install an APK from a direct link (Android still asks you to confirm each install).
 - `REQUEST_DELETE_PACKAGES` — to uninstall an app from its card (Android asks you to confirm).
 - `VIBRATE` — for haptic feedback (can be turned off).
-- `RECEIVE_BOOT_COMPLETED` — to restore the sync schedule after a reboot.
+- `RECEIVE_BOOT_COMPLETED` — to restore the sync and local backup schedules after a reboot.
 
 ## How it works
 
@@ -72,8 +72,9 @@ app/src/main/java/io/github/xtratter/appshelf/
 ├── ListEdit.kt, ListEditDialog.kt ← editing an opened saved list
 ├── Links.kt, LinkStore.kt ← links to sources: your own, WebDAV links.json, the catalog
 ├── WebDav.kt         ← small WebDAV client (PUT, GET, PROPFIND, MKCOL)
-├── Schedule.kt       ← when the next send is due
-├── Sync.kt           ← alarm → send; waits for network if needed; SyncDialog.kt — the settings
+├── Schedule.kt       ← when the next scheduled backup or send is due
+├── Sync.kt           ← WebDAV alarm → send; waits for network if needed; SyncDialog.kt — settings
+├── LocalBackup.kt    ← offline scheduled & on-launch local backup (folder with versions or single file); LocalBackupDialog.kt — settings
 ├── Store.kt          ← opening an app in its store
 ├── MainActivity.kt   ← list, summary, filters, saving and restore mode
 ├── AppItemView.kt    ← a list row (drawn by hand for smooth scrolling)

@@ -15,22 +15,31 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-/** Расписание отправки: режим повтора, дни недели или «каждые N дней», время, только Wi-Fi и подпись «Следующая отправка…». */
-internal class SchedulePicker(private val kit: DialogKit, private val p: Prefs, private val whenFmt: SimpleDateFormat) {
-    var sched = p.schedule()
+/** Schedule picker card: repeat mode, weekdays or every-N-days stepper, time, optional Wi-Fi/update checkboxes, and next-run preview. */
+internal class SchedulePicker(
+    private val kit: DialogKit,
+    private val initial: Schedule,
+    private val whenFmt: SimpleDateFormat,
+    private val offText: Int = R.string.dav_sched_off,
+    private val showWifi: Boolean = true,
+    private val initWifi: Boolean = false,
+    private val showNotify: Boolean = true,
+    private val initNotify: Boolean = false,
+    private val saved: Schedule = initial,
+) {
+    var sched = initial
         private set
     private lateinit var refresh: () -> Unit
-    private lateinit var wifi: CheckBox
-    private lateinit var notify: CheckBox
-    val wifiOnly get() = wifi.isChecked
-    val notifyUpdates get() = notify.isChecked
+    private var wifi: CheckBox? = null
+    private var notify: CheckBox? = null
+    val wifiOnly get() = wifi?.isChecked == true
+    val notifyUpdates get() = notify?.isChecked == true
     val view: LinearLayout = build()
 
-    /** Расписание для сохранения: отсчёт «каждые N дней» начинаем заново, только если что-то в нём поменялось. */
+    /** Schedule ready to save: re-anchors EVERY_N only if its cadence, time, or anchor changed vs [saved]. */
     fun forSaving(): Schedule {
-        val old = p.schedule()
-        if (sched.repeat == Repeat.EVERY_N && (old.repeat != Repeat.EVERY_N || old.every != sched.every ||
-                old.hour != sched.hour || old.minute != sched.minute || old.anchor <= 0))
+        if (sched.repeat == Repeat.EVERY_N && (saved.repeat != Repeat.EVERY_N || saved.every != sched.every ||
+                saved.hour != sched.hour || saved.minute != sched.minute || saved.anchor <= 0))
             sched = sched.anchoredAt(System.currentTimeMillis())
         return sched
     }
@@ -95,16 +104,20 @@ internal class SchedulePicker(private val kit: DialogKit, private val p: Prefs, 
         timeRow.addView(timeBtn, LinearLayout.LayoutParams(px(96f), px(40f)))
         plan.addView(timeRow)
 
-        wifi = CheckBox(a).apply {
-            setText(R.string.dav_wifi); textSize = 15f; setTextColor(Ui.TEXT); buttonTintList = tint
-            isChecked = p.syncWifi; minHeight = px(44f)
+        if (showWifi) {
+            wifi = CheckBox(a).apply {
+                setText(R.string.dav_wifi); textSize = 15f; setTextColor(Ui.TEXT); buttonTintList = tint
+                isChecked = initWifi; minHeight = px(44f)
+            }
+            plan.addView(wifi, gap(4f))
         }
-        plan.addView(wifi, gap(4f))
-        notify = CheckBox(a).apply {
-            setText(R.string.dav_notify); textSize = 15f; setTextColor(Ui.TEXT); buttonTintList = tint
-            isChecked = p.updNotify; minHeight = px(44f)
+        if (showNotify) {
+            notify = CheckBox(a).apply {
+                setText(R.string.dav_notify); textSize = 15f; setTextColor(Ui.TEXT); buttonTintList = tint
+                isChecked = initNotify; minHeight = px(44f)
+            }
+            plan.addView(notify)
         }
-        plan.addView(notify)
         val nextText = label("", 13.5f, Ui.TEXT2, 6f)
         plan.addView(nextText)
 
@@ -113,14 +126,14 @@ internal class SchedulePicker(private val kit: DialogKit, private val p: Prefs, 
             daysRow.visibility = if (r == Repeat.WEEKDAYS) View.VISIBLE else View.GONE
             everyRow.visibility = if (r == Repeat.EVERY_N) View.VISIBLE else View.GONE
             timeRow.visibility = if (r == Repeat.OFF) View.GONE else View.VISIBLE
-            wifi.visibility = timeRow.visibility
-            notify.visibility = timeRow.visibility
+            wifi?.visibility = timeRow.visibility
+            notify?.visibility = timeRow.visibility
             everyText.text = a.resources.getQuantityString(R.plurals.every_days, sched.every, sched.every)
             timeBtn.text = String.format(Locale.ROOT, "%02d:%02d", sched.hour, sched.minute)
             val preview = if (r == Repeat.EVERY_N) sched.anchoredAt(System.currentTimeMillis()) else sched
             val next = preview.next(System.currentTimeMillis())
             nextText.text = when {
-                r == Repeat.OFF -> a.getString(R.string.dav_sched_off)
+                r == Repeat.OFF -> a.getString(offText)
                 next == null -> a.getString(R.string.dav_no_days)
                 else -> a.getString(R.string.dav_next, whenFmt.format(Date(next)))
             }

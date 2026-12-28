@@ -67,6 +67,7 @@ private fun MainActivity.applySettings(text: String, passphrase: String?) {
     }
     Kit.init(this)
     Sync.schedule(this)
+    LocalBackup.schedule(this)
     applyThemeInPlace {}
     Haptics.play(Haptics.Kind.SUCCESS)
     Toast.makeText(this, if (withPass) R.string.st_restored_pass else R.string.st_restored, Toast.LENGTH_LONG).show()
@@ -119,43 +120,23 @@ internal fun MainActivity.fileName(uri: Uri): String = try {
     uri.lastPathSegment.orEmpty()
 }
 
-/** Автосохранение: при каждом запуске список заново записывается в выбранный файл. */
-internal fun MainActivity.autosave() {
-    val u = prefs.autosaveUri.takeIf { it.isNotEmpty() } ?: return
-    writeTo(Uri.parse(u), Format.JSON) { err ->
-        if (err != null) {
-            prefs.autosaveUri = ""
-            Toast.makeText(this, R.string.autosave_failed, Toast.LENGTH_LONG).show()
-            if (!isDestroyed) renderSummary()
-        }
-    }
+/** On-launch local backup: writes the list if enabled and a local target is configured. */
+internal fun MainActivity.localBackupOnLaunch() {
+    if (!prefs.localOnLaunch || LocalBackup.target(prefs) == null) return
+    val apps = installed ?: return
+    val app = applicationContext
+    io.execute { LocalBackup.run(app, onLaunch = true, apps = apps) }
 }
 
-internal fun MainActivity.autosaveDialog() {
-    val on = prefs.autosaveUri.isNotEmpty()
-    val b = AlertDialog.Builder(this).setTitle(R.string.autosave)
-    if (on) {
-        b.setMessage(getString(R.string.autosave_is_on, fileName(Uri.parse(prefs.autosaveUri))))
-            .setPositiveButton(R.string.autosave_disable) { _, _ ->
-                try {
-                    contentResolver.releasePersistableUriPermission(Uri.parse(prefs.autosaveUri),
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                } catch (e: Exception) {}
-                prefs.autosaveUri = ""
-                renderSummary()
-            }
-            .setNeutralButton(R.string.autosave_other) { _, _ -> pickAutosave() }
-    } else {
-        b.setMessage(R.string.autosave_explain).setPositiveButton(R.string.autosave_choose) { _, _ -> pickAutosave() }
-    }
-    b.setNegativeButton(android.R.string.cancel, null).show().also { Ui.glassDialog(it) }
+internal fun MainActivity.pickLocalFolder() {
+    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), MainActivity.REQ_LOCAL_FOLDER)
 }
 
-private fun MainActivity.pickAutosave() {
+internal fun MainActivity.pickLocalFile() {
     startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
         addCategory(Intent.CATEGORY_OPENABLE)
         type = Format.JSON.mime
-        putExtra(Intent.EXTRA_TITLE, "AppShelf.json")
+        putExtra(Intent.EXTRA_TITLE, LocalBackup.FILE)
     }, MainActivity.REQ_AUTOSAVE)
 }
 
@@ -176,21 +157,8 @@ internal fun MainActivity.handleFileResult(requestCode: Int, uri: Uri) {
             Toast.makeText(this, if (err == null) getString(R.string.saved_to, fileName(uri))
             else getString(R.string.save_failed, err.message), Toast.LENGTH_LONG).show()
         }
-        MainActivity.REQ_AUTOSAVE -> {
-            try {
-                contentResolver.takePersistableUriPermission(uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            } catch (e: SecurityException) {
-                // провайдер не даёт постоянный доступ — запишем хотя бы сейчас
-            }
-            prefs.autosaveUri = uri.toString()
-            writeTo(uri, Format.JSON) { err ->
-                Toast.makeText(this, if (err == null) getString(R.string.autosave_enabled, fileName(uri))
-                else getString(R.string.save_failed, err.message), Toast.LENGTH_LONG).show()
-                if (err != null) prefs.autosaveUri = ""
-                renderSummary()
-            }
-        }
+        MainActivity.REQ_AUTOSAVE -> LocalBackupDialog.picked(this, LocalBackup.Target.FILE, uri)
+        MainActivity.REQ_LOCAL_FOLDER -> LocalBackupDialog.picked(this, LocalBackup.Target.FOLDER, uri)
         MainActivity.REQ_SETTINGS_SAVE -> io.execute {
             val err = try {
                 contentResolver.openOutputStream(uri, "wt")!!.use { it.write(SettingsIO.write(this, settingsPassphrase).toByteArray()) }

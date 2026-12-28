@@ -11,7 +11,8 @@ AppShelf keeps a list of the apps installed on your phone — name, package, ver
 
 <b>Save</b>
 <ul>
-<li>Save the list as JSON, Markdown or CSV, share it as text, or autosave it to a file on every start</li>
+<li>Save the list as JSON, Markdown or CSV, or share it as text</li>
+<li>Local backup to a folder (with version history) or a single file — on a schedule, on every start, or both, completely offline; missed runs are caught up later</li>
 <li>WebDAV sync on a schedule (e.g. Nextcloud, Yandex Disk) with a folder per phone and several versions; a missed send is caught up later</li>
 <li>Backups of APK files you cannot get anywhere else — to a folder or to the server</li>
 <li>Save and restore AppShelf's own settings — to a file or the server, with or without the WebDAV password</li>

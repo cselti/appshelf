@@ -50,21 +50,21 @@ Requires JDK 17 and Android SDK `platforms;android-35` + `build-tools;35.0.0`. C
 - **Serialization & export**:
   - `ListFile.kt` (JSON/CSV/Markdown, sorting, sections), `FileActions.kt`, `SettingsIO.kt`
   - `ListEdit.kt` (editing an opened saved list, `ListOrigin`: where it came from)
-- **WebDAV & scheduling**:
-  - `WebDav.kt`, `Sync.kt`, `Schedule.kt`, `ServerLists.kt`, `SchedulePicker.kt`
+- **WebDAV, local backup & scheduling**:
+  - `WebDav.kt`, `Sync.kt`, `LocalBackup.kt` (offline SAF folder/file backup, version rotation, `AlarmManager` + `JobScheduler` with `NETWORK_TYPE_NONE`), `Schedule.kt`, `ServerLists.kt`, `SchedulePicker.kt`
 - **Links & GitHub updates**:
   - `Links.kt`, `LinkStore.kt`, `Updates.kt`, `UpdateNotifier.kt`, `UpdateAll.kt`
 - **APK backups, install/restore & history**:
   - `ApkBackup.kt`, `ApkInstaller.kt`, `Uninstaller.kt`, `InstallReceiver.kt`, `InstallUi.kt`
   - `RestorePlan.kt`, `Store.kt`, `History.kt`, `PhoneCompare.kt`
 - **UI & dialogs**:
-  - `MainActivity.kt` (1,230 LOC — keep it from growing), `AppItemView.kt`, `Icons.kt`
+  - `MainActivity.kt` (~1,275 LOC — keep it from growing), `AppItemView.kt`, `Icons.kt`
   - `Ui.kt`, `Theme.kt`, `Kit.kt`, `UiThread.kt`, `DialogKit.kt`
-  - Dialogs: `ApkBackupDialog.kt`, `CatalogDialog.kt`, `DetailsDialog.kt`, `HistoryDialog.kt`, `LinkEditDialog.kt`, `ListEditDialog.kt`, `MenuDialogs.kt`, `NoteDialog.kt`, `PassphraseDialog.kt`, `RestorePlanDialog.kt`, `SaveDialog.kt`, `SelectDialog.kt`, `SettingsDialog.kt`, `SyncDialog.kt`
+  - Dialogs: `ApkBackupDialog.kt`, `CatalogDialog.kt`, `DetailsDialog.kt`, `HistoryDialog.kt`, `LinkEditDialog.kt`, `ListEditDialog.kt`, `LocalBackupDialog.kt`, `MenuDialogs.kt`, `NoteDialog.kt`, `PassphraseDialog.kt`, `RestorePlanDialog.kt`, `SaveDialog.kt`, `SelectDialog.kt`, `SettingsDialog.kt`, `SyncDialog.kt`
 - **Vendored UI kit** (`app/src/main/java/io/github/xtratter/uikit/`):
   - 8 files copied from `Xtratter/android-ui-kit` v1.1 (`M3.kt`, `M3Dialog.kt`, `M3Drawables.kt`, `M3Widgets.kt`, `EdgeBlur.kt`, `Expressive.kt`, `Haptics.kt`, `Help.kt`). See `app/src/main/java/io/github/xtratter/uikit/AGENTS.md`.
 - **Unit tests** (`app/src/test/java/io/github/xtratter/appshelf/`):
-  - 10 pure-JVM JUnit 4 files: `LinksTest.kt`, `LinksEdgeTest.kt`, `ListEditTest.kt`, `ListFileTest.kt`, `ListModelTest.kt`, `PassphraseTest.kt`, `RestorePlanTest.kt`, `ScheduleTest.kt`, `UpdateNotifierTest.kt`, `UpdatesEdgeTest.kt`.
+  - 11 pure-JVM JUnit 4 files: `LinksTest.kt`, `LinksEdgeTest.kt`, `ListEditTest.kt`, `ListFileTest.kt`, `ListModelTest.kt`, `LocalBackupTest.kt`, `PassphraseTest.kt`, `RestorePlanTest.kt`, `ScheduleTest.kt`, `UpdateNotifierTest.kt`, `UpdatesEdgeTest.kt`.
 - **Metadata & release**:
   - `docs/fdroid/io.github.xtratter.appshelf.yml`, `fastlane/metadata/android/{en-US,ru-RU}/`, `CHANGELOG.md`, `CHANGELOG.ru.md`.
 
@@ -72,7 +72,7 @@ Requires JDK 17 and Android SDK `platforms;android-35` + `build-tools;35.0.0`. C
 
 - **English-only comments**: Write all new and edited code comments and KDoc in **English**. Existing upstream files contain Russian comments; do not bulk-translate untouched files.
 - **Bilingual UI strings**: Add or update both `app/src/main/res/values/strings.xml` (English) and `app/src/main/res/values-ru/strings.xml` (Russian) for any user-visible text.
-- **Pure-JVM testable logic**: Keep business logic decoupled from `android.*` (as in `ListFile.kt`, `RestorePlan.kt`, `Schedule.kt`, `Links.kt`, and the non-Android sections of `History.kt`, `Updates.kt`, `Apps.kt`). Add JUnit 4 tests in `app/src/test/java/io/github/xtratter/appshelf/` for new or changed logic.
+- **Pure-JVM testable logic**: Keep business logic decoupled from `android.*` (as in `ListFile.kt`, `RestorePlan.kt`, `Schedule.kt`, `Links.kt`, and the non-Android sections of `LocalBackup.kt`, `History.kt`, `Updates.kt`, `Apps.kt`). Add JUnit 4 tests in `app/src/test/java/io/github/xtratter/appshelf/` for new or changed logic.
 - **Keep `MainActivity.kt` lean**: Place new dialogs and workflows in dedicated files built with `DialogKit.kt`, `Ui.glassDialog(...)`, `Haptics`, and `Help` (long-press help).
 - **Threading & recreate safety**: Run I/O on `MainActivity.io` or background services/executors. Marshal UI updates through `ui { ... }` or `liveHost(...)` in `UiThread.kt` so callbacks never touch destroyed activities. Preserve new screen state across recreation in `onSaveInstanceState` (use `cacheDir` for large payloads).
 - **Preferences & Android backup**: Keep appearance settings (`theme`, `translucent`) in the `"ui"` `SharedPreferences` file (excluded in `res/xml/backup_rules.xml` and `res/xml/data_extraction_rules.xml`). Add any device-local, secret, or runtime-state key in `Prefs.kt` to `Prefs.NOT_EXPORTED`.

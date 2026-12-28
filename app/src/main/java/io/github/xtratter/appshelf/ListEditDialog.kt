@@ -55,13 +55,14 @@ object ListEditDialog {
     fun save(a: MainActivity) {
         val s = a.restore ?: return
         val origin = a.restoreOrigin
-        val autosaved = origin is ListOrigin.File && origin.uri == a.prefs.autosaveUri
+        val autosaved = LocalBackup.target(a.prefs) == LocalBackup.Target.FILE && origin is ListOrigin.File && origin.uri == a.prefs.autosaveUri
         val warning = when {
             origin == null -> null
             autosaved -> R.string.ed_warn_autosave
             origin.format == null -> R.string.ed_warn_csv
             // the same file may have another address when picked through another provider
-            origin is ListOrigin.File && origin.name == a.autosaveName() -> R.string.ed_warn_autosave_name
+            origin is ListOrigin.File && origin.name == LocalBackup.rewrittenFileName(a, a.prefs) -> R.string.ed_warn_autosave_name
+            origin is ListOrigin.File && LocalBackup.mayBePruned(a, a.prefs, origin.name) -> R.string.ed_warn_local_version
             origin is ListOrigin.Server && (origin.name == Sync.FILE || ListFile.isVersionOf(origin.name, Sync.FILE)) -> R.string.ed_warn_sent
             else -> null
         }

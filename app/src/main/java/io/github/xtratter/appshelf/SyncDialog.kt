@@ -21,7 +21,16 @@ object SyncDialog {
         val whenFmt = SimpleDateFormat("EEE, d MMM, HH:mm", Locale.getDefault())
         var busy = false
         val kit = DialogKit(a) { busy }
-        val plan = SchedulePicker(kit, p, whenFmt)
+        val plan = SchedulePicker(
+            kit = kit,
+            initial = p.schedule(),
+            whenFmt = whenFmt,
+            offText = R.string.dav_sched_off,
+            showWifi = true,
+            initWifi = p.syncWifi,
+            showNotify = true,
+            initNotify = p.updNotify,
+        )
         with(kit) {
             val box = LinearLayout(a).apply {
                 orientation = LinearLayout.VERTICAL

@@ -1,0 +1,486 @@
+package io.github.xtratter.appshelf
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.app.job.JobInfo
+import android.app.job.JobScheduler
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.TimeZone
+
+/**
+ * Offline local app-list backups to a SAF folder (with optional version rotation) or a single SAF file.
+ * Runs on a schedule via [AlarmManager] + [SyncReceiver] + [SyncJob] (with [JobInfo.NETWORK_TYPE_NONE]),
+ * and optionally on launch / exclusion changes.
+ */
+object LocalBackup {
+    const val ACTION_RUN = "io.github.xtratter.appshelf.LOCAL_BACKUP"
+    private const val ALARM_REQ = 1
+    /** One-shot catch-up and transient-error retry job (offline, no network constraint). */
+    const val JOB_ID = 4
+    /** Periodic 3-hour watchdog that catches up missed alarms (offline, persisted across reboots). */
+    const val WATCH_ID = 5
+    private const val WATCH_EVERY = 3 * 60 * 60 * 1000L
+    /** Suggested name for the single-file target; folder mode adds the phone's name, see [baseName]. */
+    const val FILE = "AppShelf.json"
+    /** On-launch saves closer together than this belong to one burst, see [inLaunchBurst]. */
+    const val LAUNCH_BURST = 60 * 60 * 1000L
+
+    enum class Target { FILE, FOLDER }
+
+    /** Where and how to save: the picked SAF [uri] and, in folder mode, how many versions to [keep]. */
+    data class Dest(val target: Target, val uri: String, val keep: Int) {
+        fun samePlace(o: Dest?) = o != null && target == o.target && uri == o.uri
+    }
+
+    class Result(val ok: Boolean, val message: String, val retry: Boolean, val skipped: Boolean = false)
+
+    // ---------- pure-JVM helpers (covered by LocalBackupTest) ----------
+
+    /** Resolves active target; preserves legacy autosaveUri setups when [savedTarget] is empty. */
+    fun resolveTarget(savedTarget: String, fileUri: String, folderUri: String): Target? = when {
+        savedTarget == Target.FOLDER.name && folderUri.isNotEmpty() -> Target.FOLDER
+        savedTarget == Target.FILE.name && fileUri.isNotEmpty() -> Target.FILE
+        savedTarget.isEmpty() && fileUri.isNotEmpty() -> Target.FILE
+        else -> null
+    }
+
+    /** Defaults on-launch saving to true for legacy autosaveUri upgrades when the key is not yet stored. */
+    fun resolveOnLaunch(hasExplicitPref: Boolean, storedValue: Boolean, fileUri: String): Boolean =
+        if (hasExplicitPref) storedValue else fileUri.isNotEmpty()
+
+    /** Folder-mode filename for this phone: phones sharing a folder must not overwrite or prune each other's lists. */
+    fun baseName(device: String): String = "AppShelf-${device.take(60).trim()}.json"
+
+    /** Safety copy that exists only while the single kept file [base] is being overwritten. */
+    fun safetyName(base: String): String = base.removeSuffix(".json") + "_new.json"
+
+    /** Target filename inside a SAF folder: fixed [base] when keep <= 1, timestamped version otherwise. */
+    fun targetFileName(base: String, keep: Int, createdMs: Long, tz: TimeZone = TimeZone.getDefault()): String =
+        if (keep <= 1) base else ListFile.versionName(base, createdMs, tz)
+
+    /**
+     * Whether an on-launch save at [nowMs] continues a burst (uninstalling several apps, an install queue, toggling
+     * exclusions). A burst keeps its first version and one latest version, so it cannot rotate out the history.
+     */
+    fun inLaunchBurst(lastMs: Long, nowMs: Long): Boolean = lastMs > 0 && nowMs - lastMs in 0 until LAUNCH_BURST
+
+    /** Finds an existing SAF child's document ID by exact display name so keep <= 1 overwrites in-place. */
+    fun findExistingDocId(children: List<Pair<String, String>>, displayName: String): String? =
+        children.firstOrNull { it.second == displayName }?.first
+
+    /**
+     * Document IDs of older versions of [base] beyond [keep] that can be pruned. The just [written] document always
+     * stays and takes one slot: after the clock moves back its name may sort as the oldest.
+     */
+    fun filesToDelete(children: List<Pair<String, String>>, base: String, keep: Int, written: String): List<String> {
+        if (keep <= 1) return emptyList()
+        val others = children.filter { it.first != written }
+        val oldNames = ListFile.oldVersions(others.map { it.second }, base, keep - 1).toSet()
+        return others.filter { it.second in oldNames }.map { it.first }
+    }
+
+    /** Whether [name] is one of the dated versions of [base] that later saves delete. */
+    fun mayBePruned(name: String, base: String, keep: Int): Boolean = keep > 1 && ListFile.isVersionOf(name, base)
+
+    /** Deterministic SHA-256 of snapshot content (excluding timestamp) to avoid redundant on-launch versions. */
+    fun contentFingerprint(s: Snapshot): String {
+        val bytes = ListFile.write(s.copy(created = 0L), Format.JSON).toByteArray(Charsets.UTF_8)
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        val hex = CharArray(digest.size * 2)
+        val chars = "0123456789abcdef"
+        for (i in digest.indices) {
+            val b = digest[i].toInt() and 0xFF
+            hex[i * 2] = chars[b ushr 4]
+            hex[i * 2 + 1] = chars[b and 0x0F]
+        }
+        return String(hex)
+    }
+
+    /** Skips redundant on-launch saves only in versioned folder mode, when content is unchanged since a successful last run. */
+    fun shouldSkipLaunchSave(target: Target, keep: Int, hash: String, lastHash: String, lastOk: Boolean): Boolean =
+        lastOk && target == Target.FOLDER && keep > 1 && lastHash.isNotEmpty() && hash == lastHash
+
+    /** Retries only transient I/O errors; revoked permissions and missing targets require user action. */
+    fun shouldRetry(e: Throwable): Boolean =
+        e is IOException && e !is FileNotFoundException
+
+    /** Whether a scheduled backup was missed or is still pending catch-up. */
+    fun isDueCatchUp(enabled: Boolean, nextMs: Long, pending: Boolean, nowMs: Long): Boolean =
+        enabled && (pending || nextMs in 1..nowMs)
+
+    /** Whether [Prefs.localPending] should remain set after a run finishes (only on retryable failures). */
+    fun nextPendingAfterRun(wasPending: Boolean, ok: Boolean, retry: Boolean): Boolean =
+        if (ok || !retry) false else wasPending
+
+    /** Only the system storage provider puts a path into its document IDs; for others the ID means nothing to the user. */
+    fun hasPathIds(authority: String?): Boolean = authority == "com.android.externalstorage.documents"
+
+    /** Extracts a human-readable path from a SAF tree URI's lastPathSegment (e.g. "primary:Documents/AppShelf"). */
+    fun formatFolderLabel(lastPathSegment: String?): String {
+        val raw = lastPathSegment?.trim().orEmpty()
+        if (raw.isEmpty()) return ""
+        val idx = raw.lastIndexOf(':')
+        if (idx < 0) return raw
+        val after = raw.substring(idx + 1).trim('/')
+        return after.ifEmpty { raw.substring(0, idx).trim('/') }
+    }
+
+    /** Checks whether [grants] (uriString to isWritePermission) includes a persisted write grant for [targetUri]. */
+    fun hasPersistedWritePermission(grants: List<Pair<String, Boolean>>, targetUri: String): Boolean =
+        targetUri.isNotEmpty() && grants.any { (uri, write) -> uri == targetUri && write }
+
+    // ---------- Android SAF & background execution ----------
+
+    fun target(p: Prefs): Target? = resolveTarget(p.localTarget, p.autosaveUri, p.localFolderUri)
+
+    /** The saved destination; null when none is configured. */
+    fun dest(p: Prefs): Dest? = target(p)?.let { Dest(it, if (it == Target.FILE) p.autosaveUri else p.localFolderUri, p.localKeep) }
+
+    /** Stores the destination confirmed in the dialog. A new place starts with a clean status; replaced URI grants are released. */
+    fun saveDest(ctx: Context, p: Prefs, target: Target?, fileUri: String, folderUri: String, keep: Int) {
+        val old = dest(p)
+        val oldFile = p.autosaveUri
+        val oldFolder = p.localFolderUri
+        p.autosaveUri = fileUri
+        p.localFolderUri = folderUri
+        p.localTarget = target?.name.orEmpty()
+        p.localKeep = keep
+        if (old == null || !old.samePlace(dest(p))) clearStatus(p)
+        releaseUriIfUnused(ctx, p, oldFile)
+        releaseUriIfUnused(ctx, p, oldFolder)
+    }
+
+    private fun clearStatus(p: Prefs) {
+        p.localLast = 0L; p.localOk = false; p.localMsg = ""; p.localLastHash = ""; p.localLastDoc = ""
+        p.localLaunchAt = 0L; p.localLaunchDoc = ""
+    }
+
+    fun scheduledEnabled(p: Prefs): Boolean = target(p) != null && p.localSchedule().repeat != Repeat.OFF
+
+    fun hasPersistedWritePermission(ctx: Context, uri: Uri): Boolean =
+        hasPersistedWritePermission(
+            ctx.contentResolver.persistedUriPermissions.map { it.uri.toString() to it.isWritePermission },
+            uri.toString(),
+        )
+
+    /** Releases persisted URI permission only if no feature (local backup or APK backup) still references it. */
+    fun releaseUriIfUnused(ctx: Context, p: Prefs, uriStr: String) {
+        if (uriStr.isEmpty() || uriStr == p.apkFolderUri || uriStr == p.autosaveUri || uriStr == p.localFolderUri) return
+        try {
+            ctx.contentResolver.releasePersistableUriPermission(
+                Uri.parse(uriStr),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        } catch (_: Exception) {
+            // Provider may have already revoked the permission
+        }
+    }
+
+    fun displayName(ctx: Context, uri: Uri): String = try {
+        ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        } ?: uri.lastPathSegment.orEmpty()
+    } catch (_: Exception) {
+        uri.lastPathSegment.orEmpty()
+    }
+
+    /** Asks the provider for the name unless the ID is a path: call on a background thread, like [displayName]. */
+    fun folderDisplayName(ctx: Context, treeUri: Uri): String {
+        val fromPath = formatFolderLabel(treeUri.lastPathSegment)
+        if (hasPathIds(treeUri.authority) && fromPath.isNotEmpty()) return fromPath
+        return try {
+            val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri))
+            ctx.contentResolver.query(docUri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            }.orEmpty().ifEmpty { fromPath }
+        } catch (_: Exception) {
+            fromPath
+        }
+    }
+
+    fun targetDisplayName(ctx: Context, p: Prefs): String? = when (target(p)) {
+        Target.FILE -> displayName(ctx, Uri.parse(p.autosaveUri)).ifEmpty { FILE }
+        Target.FOLDER -> folderDisplayName(ctx, Uri.parse(p.localFolderUri)).ifEmpty { FILE }
+        null -> null
+    }
+
+    /** Name of the single file that every save rewrites: the picked file, or this phone's file in a folder with one version. */
+    fun rewrittenFileName(ctx: Context, p: Prefs): String? = dest(p)?.let {
+        when {
+            it.target == Target.FILE -> displayName(ctx, Uri.parse(it.uri))
+            it.keep <= 1 -> baseName(Apps.shortName(ctx))
+            else -> null
+        }
+    }
+
+    /** Whether a file called [name] looks like one of this phone's versions in the backup folder, which later saves delete. */
+    fun mayBePruned(ctx: Context, p: Prefs, name: String): Boolean =
+        dest(p)?.let { it.target == Target.FOLDER && mayBePruned(name, baseName(Apps.shortName(ctx)), it.keep) } == true
+
+    private fun folderChildren(ctx: Context, treeUri: Uri, treeDocId: String): List<Pair<String, String>> {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId)
+        val cursor = ctx.contentResolver.query(
+            childrenUri,
+            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+            null, null, null,
+        ) ?: throw FileNotFoundException(ctx.getString(R.string.lb_e_folder))
+        val out = ArrayList<Pair<String, String>>()
+        cursor.use { c ->
+            while (c.moveToNext()) {
+                val id = c.getString(0) ?: continue
+                val name = c.getString(1) ?: continue
+                out += id to name
+            }
+        }
+        return out
+    }
+
+    private fun writeFile(ctx: Context, uri: Uri, data: ByteArray): String {
+        ctx.contentResolver.openOutputStream(uri, "wt")?.use { it.write(data) }
+            ?: throw IOException(ctx.getString(R.string.lb_e_open))
+        return displayName(ctx, uri).ifEmpty { FILE }
+    }
+
+    /** What was written: the label to show and, in folder mode, the new document's ID. */
+    private class Written(val label: String, val docId: String = "")
+
+    /**
+     * Writes into the folder. A new document that could not be written is removed again, so it never counts as a version.
+     * [prune] removes versions beyond the limit; [replaces] is an earlier version of the same burst that this one supersedes.
+     */
+    private fun writeFolder(ctx: Context, d: Dest, prune: Boolean, replaces: String, createdMs: Long, data: ByteArray): Written {
+        val cr = ctx.contentResolver
+        val treeUri = Uri.parse(d.uri)
+        val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        fun doc(id: String) = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
+        fun write(uri: Uri, mode: String) = cr.openOutputStream(uri, mode)?.use { it.write(data) }
+            ?: throw IOException(ctx.getString(R.string.lb_e_open))
+        fun create(name: String): Uri {
+            val uri = DocumentsContract.createDocument(cr, doc(treeDocId), Format.JSON.mime, name)
+                ?: throw IOException(ctx.getString(R.string.lb_e_create, name))
+            try {
+                write(uri, "w")
+            } catch (e: Exception) {
+                runCatching { DocumentsContract.deleteDocument(cr, uri) }
+                throw e
+            }
+            return uri
+        }
+
+        val children = folderChildren(ctx, treeUri, treeDocId)
+        val base = baseName(Apps.shortName(ctx))
+        val name = targetFileName(base, d.keep, createdMs)
+        val existingId = findExistingDocId(children, name)
+        var safety = findExistingDocId(children, safetyName(base))?.let { doc(it) }
+        val docUri = if (existingId == null) create(name) else {
+            // "wt" empties the file first, so keep a complete copy beside it until the overwrite has succeeded.
+            // A readable copy left by a failed run may be the only good one: use it as it is.
+            val left = safety
+            if (left == null) safety = create(safetyName(base))
+            else if (!readable(ctx, left)) write(left, "wt")
+            doc(existingId).also { write(it, "wt") }
+        }
+        safety?.let { runCatching { DocumentsContract.deleteDocument(cr, it) } }
+
+        val docId = DocumentsContract.getDocumentId(docUri)
+        if (prune && d.keep > 1) runCatching {
+            // Best effort: the backup itself has succeeded
+            val replaced = children.filter { it.first == replaces && it.first != docId }.map { it.first }
+            replaced.forEach { runCatching { DocumentsContract.deleteDocument(cr, doc(it)) } }
+            for (oldId in filesToDelete(folderChildren(ctx, treeUri, treeDocId), base, d.keep, docId))
+                runCatching { DocumentsContract.deleteDocument(cr, doc(oldId)) }
+        }
+        val actualName = displayName(ctx, docUri).ifEmpty { name }
+        val folder = folderDisplayName(ctx, treeUri)
+        return Written(if (folder.isNotEmpty()) "$folder/$actualName" else actualName, docId)
+    }
+
+    /** Whether the last saved version is still in the folder: the user may have deleted it, or access may be gone. */
+    private fun lastVersionExists(ctx: Context, d: Dest, docId: String): Boolean = docId.isNotEmpty() && runCatching {
+        val uri = DocumentsContract.buildDocumentUriUsingTree(Uri.parse(d.uri), docId)
+        ctx.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)!!.use { it.moveToFirst() }
+    }.getOrDefault(false)
+
+    private fun readable(ctx: Context, uri: Uri): Boolean = runCatching {
+        ctx.contentResolver.openInputStream(uri)!!.use { ListFile.read(it.readBytes().toString(Charsets.UTF_8)) }
+    }.isSuccess
+
+    /**
+     * Writes the app list locally on a background thread. Strictly offline and list-only.
+     * [scheduled] runs only while a scheduled backup is still due: another run may have done it while this one waited.
+     * [once] saves to a destination that is not confirmed yet ("Save now" in the dialog): nothing is pruned, and the
+     * saved settings and the status of another destination stay as they are.
+     */
+    @Synchronized
+    fun run(ctx: Context, scheduled: Boolean = false, onLaunch: Boolean = false, apps: List<AppInfo>? = null, once: Dest? = null): Result {
+        val p = Prefs(ctx)
+        val d = once ?: dest(p) ?: return Result(false, ctx.getString(R.string.lb_no_dest), false)
+        if (scheduled && !p.localPending) return Result(true, p.localMsg, false, skipped = true)
+        var hash = ""
+        var writtenDoc = ""
+        var launchAt = 0L
+        var launchDoc = ""
+        val r = try {
+            val snap = Apps.snapshot(ctx, apps ?: Apps.load(ctx), p)
+            hash = contentFingerprint(snap)
+            val burst = onLaunch && inLaunchBurst(p.localLaunchAt, snap.created)
+            if (onLaunch && shouldSkipLaunchSave(d.target, d.keep, hash, p.localLastHash, p.localOk) &&
+                lastVersionExists(ctx, d, p.localLastDoc)
+            ) {
+                // The version already there starts the burst: changes that follow must not count as its first version
+                if (!burst) p.localLaunchDoc = ""
+                p.localLaunchAt = snap.created
+                return Result(true, p.localMsg, false, skipped = true)
+            }
+            val data = ListFile.write(snap, Format.JSON).toByteArray(Charsets.UTF_8)
+            val w = when (d.target) {
+                Target.FILE -> Written(writeFile(ctx, Uri.parse(d.uri), data))
+                Target.FOLDER -> writeFolder(ctx, d, prune = once == null, if (burst) p.localLaunchDoc else "", snap.created, data)
+            }
+            writtenDoc = w.docId
+            launchAt = snap.created
+            launchDoc = if (burst) w.docId else ""
+            p.lastSaved = snap.created
+            p.lastSavedName = w.label
+            Result(true, w.label, false)
+        } catch (e: Exception) {
+            Result(false, error(ctx, e), shouldRetry(e))
+        }
+        // The destination may be unconfirmed, or changed while saving: its result says nothing about the saved one
+        val saved = dest(p)
+        if (d.samePlace(saved)) {
+            p.localPending = nextPendingAfterRun(p.localPending, r.ok, r.retry)
+            if (r.ok) {
+                if (d == saved) { p.localLastHash = hash; p.localLastDoc = writtenDoc }
+                if (onLaunch) { p.localLaunchAt = launchAt; p.localLaunchDoc = launchDoc }
+            }
+            p.localLast = System.currentTimeMillis()
+            p.localOk = r.ok
+            p.localMsg = r.message
+        }
+        MainActivity.current?.get()?.let { a -> a.ui { a.refreshSummary() } }
+        return r
+    }
+
+    fun error(ctx: Context, e: Exception): String = when (e) {
+        is SecurityException -> ctx.getString(R.string.lb_e_perm)
+        is FileNotFoundException -> ctx.getString(R.string.lb_e_missing)
+        else -> e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+    }
+
+    /** Summary/status line for MainActivity and SaveDialog; null when no error and no schedule active. */
+    fun statusLine(ctx: Context, p: Prefs, timeFmt: SimpleDateFormat, nextFmt: SimpleDateFormat): Pair<String, Boolean>? {
+        val hasTarget = target(p) != null
+        // Settings brought from another phone include the schedule but not where to save
+        if (!hasTarget && p.localSchedule().repeat != Repeat.OFF) return ctx.getString(R.string.lb_line_no_dest) to true
+        if (p.localLast > 0 && !p.localOk && hasTarget)
+            return ctx.getString(R.string.lb_line_fail, timeFmt.format(Date(p.localLast)), p.localMsg) to true
+        if (p.localPending && scheduledEnabled(p))
+            return ctx.getString(R.string.lb_line_pending) to false
+        val next = p.localNext.takeIf { scheduledEnabled(p) && it > 0 } ?: return null
+        return ctx.getString(R.string.lb_line_next, nextFmt.format(Date(next))) to false
+    }
+
+    /** Disables local backup completely, releases unused URI grants, and cancels alarms/jobs. */
+    fun turnOff(ctx: Context) {
+        val p = Prefs(ctx)
+        val oldFile = p.autosaveUri
+        val oldFolder = p.localFolderUri
+        p.localTarget = ""
+        p.autosaveUri = ""
+        p.localFolderUri = ""
+        p.localOnLaunch = false
+        p.setLocalSchedule(p.localSchedule().copy(repeat = Repeat.OFF))
+        p.localNext = 0L
+        p.localPending = false
+        clearStatus(p)
+        releaseUriIfUnused(ctx, p, oldFile)
+        releaseUriIfUnused(ctx, p, oldFolder)
+        schedule(ctx)
+    }
+
+    // ---------- scheduling (offline AlarmManager + JobScheduler) ----------
+
+    private fun alarm(ctx: Context) = PendingIntent.getBroadcast(
+        ctx,
+        ALARM_REQ,
+        Intent(ctx, SyncReceiver::class.java).setAction(ACTION_RUN),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    /** Arms the next local backup alarm after [after] and 3-hour watchdog, or cancels both when disabled. */
+    fun schedule(ctx: Context, after: Long = System.currentTimeMillis()) {
+        val p = Prefs(ctx)
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        val next = if (target(p) == null) null else p.localSchedule().next(after)
+        p.localNext = next ?: 0L
+        val js = ctx.getSystemService(JobScheduler::class.java)
+        if (next == null) {
+            am.cancel(alarm(ctx))
+            js.cancel(JOB_ID)
+            js.cancel(WATCH_ID)
+            p.localPending = false
+            return
+        }
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarm(ctx))
+        if (js.getPendingJob(WATCH_ID) == null) js.schedule(
+            JobInfo.Builder(WATCH_ID, ComponentName(ctx, SyncJob::class.java))
+                .setPeriodic(WATCH_EVERY)
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_NONE)
+                .setPersisted(true)
+                .build(),
+        )
+    }
+
+    private fun catchUp(p: Prefs): Boolean {
+        val enabled = scheduledEnabled(p)
+        val now = System.currentTimeMillis()
+        if (enabled && p.localNext in 1..now) p.localPending = true
+        return isDueCatchUp(enabled, p.localNext, p.localPending, now)
+    }
+
+    /** Watchdog tick: catch up a missed scheduled backup and re-arm the alarm. */
+    fun watch(ctx: Context) {
+        val p = Prefs(ctx)
+        val missed = catchUp(p)
+        schedule(ctx)
+        if (missed) run(ctx, scheduled = true)
+    }
+
+    /** Called on boot, update, time change, and app start: enqueue missed backup and re-arm alarm. */
+    fun ensure(ctx: Context) {
+        if (catchUp(Prefs(ctx))) enqueue(ctx)
+        schedule(ctx)
+    }
+
+    /** Alarm fired: execute local backup immediately and enqueue backoff retry on transient I/O errors. */
+    fun fromAlarm(ctx: Context) {
+        val p = Prefs(ctx)
+        if (!scheduledEnabled(p)) return
+        p.localPending = true
+        val r = run(ctx, scheduled = true)
+        if (!r.ok && r.retry) enqueue(ctx)
+    }
+
+    /** Schedules an offline catch-up/retry job (setOverrideDeadline(0) satisfies API 26-28 constraint check). */
+    fun enqueue(ctx: Context) {
+        ctx.getSystemService(JobScheduler::class.java).schedule(
+            JobInfo.Builder(JOB_ID, ComponentName(ctx, SyncJob::class.java))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_NONE)
+                .setOverrideDeadline(0L)
+                .setBackoffCriteria(10 * 60_000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+                .setPersisted(true)
+                .build(),
+        )
+    }
+}

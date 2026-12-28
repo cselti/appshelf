@@ -40,9 +40,14 @@ class Prefs(ctx: Context) {
     }
 
     companion object {
-        /** Не переносятся: пароль (по отдельному выбору), файлы этого телефона, служебные отметки. */
-        val NOT_EXPORTED = setOf("dav_pass", "autosave_uri", "apk_folder_uri", "last_saved", "last_saved_name",
+        /**
+         * Not exported: WebDAV password (handled separately), runtime state, and what belongs to this phone's storage:
+         * file/folder URIs, plus which of them local backup uses and whether it saves on launch.
+         */
+        val NOT_EXPORTED = setOf("dav_pass", "autosave_uri", "apk_folder_uri", "local_folder_uri", "local_target", "local_on_launch", "last_saved", "last_saved_name",
             "sync_next", "sync_last", "sync_ok", "sync_msg", "sync_pending", "links_dirty", "links_synced",
+            "local_next", "local_last", "local_ok", "local_msg", "local_pending", "local_last_hash",
+            "local_last_doc", "local_launch_at", "local_launch_doc",
             "upd_notified", "catalog_fetched", "catalog_fetched_url", "catalog_etag", "apk_last", "apk_last_count", "settings_saved")
     }
 
@@ -78,8 +83,58 @@ class Prefs(ctx: Context) {
         get() = sp.getStringSet("excluded", null)?.toSet() ?: emptySet()   // копия: set из prefs менять нельзя
         set(v) = sp.edit().putStringSet("excluded", HashSet(v)).apply()
 
-    /** Файл автосохранения (content://…, выбран пользователем) — список обновляется в нём при каждом запуске. */
+    /** Single-file SAF URI (content://…) for local backup; also used by legacy autosave setups. */
     var autosaveUri by str("autosave_uri", "")
+
+    // ---------- Local backup ----------
+
+    /** Local backup destination mode ([LocalBackup.Target]); empty falls back to FILE when [autosaveUri] is set. */
+    var localTarget by str("local_target", "")
+    /** Persisted SAF folder tree URI for versioned local backups. */
+    var localFolderUri by str("local_folder_uri", "")
+    /** How many versions to keep in folder mode; 1 overwrites AppShelf.json in-place. */
+    var localKeep by int("local_keep", 10)
+    /** Whether to also save when AppShelf opens or exclusions change (defaults to true for legacy autosaveUri). */
+    var localOnLaunch: Boolean
+        get() = LocalBackup.resolveOnLaunch(sp.contains("local_on_launch"), sp.getBoolean("local_on_launch", false), autosaveUri)
+        set(v) = sp.edit().putBoolean("local_on_launch", v).apply()
+
+    var localRepeat by str("local_repeat", Repeat.OFF.name)
+    /** Default weekdays (Calendar: 1 = Sunday … 7 = Saturday). */
+    var localDays by int("local_days", (2..6).sumOf { Schedule.bit(it) })
+    var localEvery by int("local_every", 3)
+    var localHour by int("local_hour", 21)
+    var localMinute by int("local_minute", 0)
+    var localAnchor by long("local_anchor", 0L)
+
+    fun localSchedule() = Schedule(
+        runCatching { Repeat.valueOf(localRepeat) }.getOrDefault(Repeat.OFF),
+        localHour, localMinute, localDays, localEvery, localAnchor,
+    )
+
+    fun setLocalSchedule(s: Schedule) {
+        sp.edit()
+            .putString("local_repeat", s.repeat.name)
+            .putInt("local_days", s.days)
+            .putInt("local_every", s.every)
+            .putInt("local_hour", s.hour)
+            .putInt("local_minute", s.minute)
+            .putLong("local_anchor", s.anchor)
+            .apply()
+    }
+
+    /** Scheduled local backup runtime state (not exported). */
+    var localNext by long("local_next", 0L)
+    var localLast by long("local_last", 0L)
+    var localOk by bool("local_ok", false)
+    var localMsg by str("local_msg", "")
+    var localPending by bool("local_pending", false)
+    var localLastHash by str("local_last_hash", "")
+    /** Document ID of the version that [localLastHash] describes (folder mode). */
+    var localLastDoc by str("local_last_doc", "")
+    /** Last on-launch save, and the version that the next one in the same burst replaces ([LocalBackup.inLaunchBurst]). */
+    var localLaunchAt by long("local_launch_at", 0L)
+    var localLaunchDoc by str("local_launch_doc", "")
     /** Когда список последний раз сохранялся (любым способом) и куда. */
     var lastSaved by long("last_saved", 0L)
     var lastSavedName by str("last_saved_name", "")

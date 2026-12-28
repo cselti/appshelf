@@ -192,36 +192,64 @@ object Sync {
     }
 }
 
-/** Будильник расписания, а также загрузка телефона, обновление приложения и смена времени / часового пояса. */
+/** Schedule alarm receiver for WebDAV and local backups, plus boot, update, and time/timezone changes. */
 class SyncReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        if (intent.action == Sync.ACTION_RUN) {
-            // следующий раз ставим сразу: даже если отправка не удастся, расписание не собьётся
-            Sync.schedule(ctx, System.currentTimeMillis() + 60_000)
-            val pending = goAsync()
-            Thread { try { Sync.fromAlarm(ctx) } finally { pending.finish() } }.start()
-        } else Sync.ensure(ctx)
+        when (intent.action) {
+            Sync.ACTION_RUN -> {
+                // Re-arm the next occurrence first so the schedule stays intact even if this run fails
+                Sync.schedule(ctx, System.currentTimeMillis() + 60_000)
+                val pending = goAsync()
+                Thread { try { Sync.fromAlarm(ctx) } finally { pending.finish() } }.start()
+            }
+            LocalBackup.ACTION_RUN -> {
+                LocalBackup.schedule(ctx, System.currentTimeMillis() + 60_000)
+                val pending = goAsync()
+                Thread { try { LocalBackup.fromAlarm(ctx) } finally { pending.finish() } }.start()
+            }
+            else -> {
+                Sync.ensure(ctx)
+                LocalBackup.ensure(ctx)
+            }
+        }
     }
 }
 
-/** Отправка, отложенная до появления сети. */
+/** Background JobService for deferred WebDAV syncs, APK backups, and offline local backups. */
 class SyncJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         Thread {
-            if (params.jobId == Sync.APK_ID) {
-                val p = Prefs(applicationContext)
-                val scope = runCatching { ApkBackup.Scope.valueOf(p.apkScope) }.getOrDefault(ApkBackup.Scope.APK_ONLY)
-                val stop = java.util.concurrent.atomic.AtomicBoolean(false)
-                apkStop = stop
-                val r = ApkBackup.run(applicationContext, ApkBackup.targets(applicationContext, scope), stop)
-                // не успели или сеть пропала — повторим позже (уже загруженные повторно не загружаются)
-                jobFinished(params, stop.get() || (r.failed > 0 && r.saved + r.skipped == 0))
-            } else if (params.jobId == Sync.WATCH_ID) {
-                Sync.watch(applicationContext)
-                jobFinished(params, false)
-            } else {
-                val r = Sync.run(applicationContext, scheduled = true)
-                jobFinished(params, !r.ok && r.retry)
+            when (params.jobId) {
+                Sync.APK_ID -> {
+                    val p = Prefs(applicationContext)
+                    val scope = runCatching { ApkBackup.Scope.valueOf(p.apkScope) }.getOrDefault(ApkBackup.Scope.APK_ONLY)
+                    val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+                    apkStop = stop
+                    val r = ApkBackup.run(applicationContext, ApkBackup.targets(applicationContext, scope), stop)
+                    // Retry later if interrupted or network dropped (already-uploaded APKs are skipped)
+                    jobFinished(params, stop.get() || (r.failed > 0 && r.saved + r.skipped == 0))
+                }
+                Sync.WATCH_ID -> {
+                    Sync.watch(applicationContext)
+                    jobFinished(params, false)
+                }
+                LocalBackup.WATCH_ID -> {
+                    LocalBackup.watch(applicationContext)
+                    jobFinished(params, false)
+                }
+                LocalBackup.JOB_ID -> {
+                    val p = Prefs(applicationContext)
+                    if (!LocalBackup.scheduledEnabled(p) || !p.localPending) {
+                        jobFinished(params, false)
+                    } else {
+                        val r = LocalBackup.run(applicationContext, scheduled = true)
+                        jobFinished(params, !r.ok && r.retry)
+                    }
+                }
+                else -> {
+                    val r = Sync.run(applicationContext, scheduled = true)
+                    jobFinished(params, !r.ok && r.retry)
+                }
             }
         }.start()
         return true

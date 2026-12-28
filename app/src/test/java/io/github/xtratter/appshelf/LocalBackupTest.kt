@@ -1,0 +1,224 @@
+package io.github.xtratter.appshelf
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+
+class LocalBackupTest {
+    private val tz = TimeZone.getTimeZone("UTC")
+    private fun ts(s: String) = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).apply { timeZone = tz }.parse(s)!!.time
+
+    private val sampleApps = listOf(
+        AppInfo("AppShelf", "io.github.xtratter.appshelf", "1.38.3", 90, "org.fdroid.fdroid", firstInstall = 1_700_000_000_000),
+        AppInfo("Signal", "org.thoughtcrime.securesms", "7.10", 1420, "com.android.vending", firstInstall = 1_710_000_000_000),
+    )
+
+    private val base = LocalBackup.baseName("Pixel 8")
+
+    @Test
+    fun targetFileNameUsesFixedNameForSingleVersionAndTimestampOtherwise() {
+        val ms = ts("2026-10-20 21:05:09")
+        for (keep in listOf(1, 0, -5)) assertEquals("AppShelf-Pixel 8.json", LocalBackup.targetFileName(base, keep, ms, tz))
+        for (keep in listOf(2, 10)) assertEquals("AppShelf-Pixel 8_2026-10-20_210509.json", LocalBackup.targetFileName(base, keep, ms, tz))
+    }
+
+    @Test
+    fun filesToDeletePrunesOnlyOldestVersionedFiles() {
+        val children = listOf(
+            "id-plain" to "AppShelf-Pixel 8.json",
+            "id-1" to "AppShelf-Pixel 8_2026-10-18_210000.json",
+            "id-3" to "AppShelf-Pixel 8_2026-10-20_210000.json",
+            "id-2" to "AppShelf-Pixel 8_2026-10-19_210000.json",
+            "id-4" to "AppShelf-Pixel 8_2026-10-21_210000.json",
+            "id-safety" to LocalBackup.safetyName(base),
+            "id-note" to "notes.md",
+        )
+        fun deleted(keep: Int) = LocalBackup.filesToDelete(children, base, keep, "id-4").sorted()
+        assertEquals(emptyList<String>(), deleted(1))
+        assertEquals(emptyList<String>(), deleted(10))
+        assertEquals(emptyList<String>(), deleted(4))
+        assertEquals(listOf("id-1"), deleted(3))
+        assertEquals(listOf("id-1", "id-2"), deleted(2))
+    }
+
+    @Test
+    fun filesToDeleteLeavesOtherPhonesAlone() {
+        val other = LocalBackup.baseName("POCO F3")
+        val children = (10..19).map { "other-$it" to LocalBackup.targetFileName(other, 5, ts("2026-10-$it 21:00:00"), tz) } +
+            (20..22).map { "mine-$it" to LocalBackup.targetFileName(base, 5, ts("2026-10-$it 21:00:00"), tz) }
+        assertEquals(listOf("mine-20"), LocalBackup.filesToDelete(children, base, 2, "mine-22"))
+        assertNotEquals(LocalBackup.targetFileName(other, 1, 0L, tz), LocalBackup.targetFileName(base, 1, 0L, tz))
+    }
+
+    @Test
+    fun filesToDeleteNeverDeletesTheFileJustWritten() {
+        // The clock was a year ahead and has been corrected: the new name sorts as the oldest
+        val children = listOf(
+            "old-1" to LocalBackup.targetFileName(base, 3, ts("2027-10-18 21:00:00"), tz),
+            "old-2" to LocalBackup.targetFileName(base, 3, ts("2027-10-19 21:00:00"), tz),
+            "old-3" to LocalBackup.targetFileName(base, 3, ts("2027-10-20 21:00:00"), tz),
+            "new" to LocalBackup.targetFileName(base, 3, ts("2026-10-20 21:00:00"), tz),
+        )
+        assertEquals(listOf("old-1"), LocalBackup.filesToDelete(children, base, 3, "new"))
+    }
+
+    @Test
+    fun mayBePrunedMatchesOnlyThisPhonesDatedVersions() {
+        val version = LocalBackup.targetFileName(base, 10, ts("2026-10-20 21:00:00"), tz)
+        assertTrue(LocalBackup.mayBePruned(version, base, 10))
+        assertFalse("old versions stay when one file is kept", LocalBackup.mayBePruned(version, base, 1))
+        assertFalse(LocalBackup.mayBePruned(base, base, 10))
+        assertFalse(LocalBackup.mayBePruned(version, LocalBackup.baseName("POCO F3"), 10))
+    }
+
+    @Test
+    fun launchBurstCoversOnlyRecentSaves() {
+        val last = ts("2026-10-20 21:00:00")
+        assertFalse(LocalBackup.inLaunchBurst(0L, last))
+        assertTrue(LocalBackup.inLaunchBurst(last, last + 60_000))
+        assertFalse(LocalBackup.inLaunchBurst(last, last + LocalBackup.LAUNCH_BURST))
+        assertFalse("clock moved back", LocalBackup.inLaunchBurst(last, last - 60_000))
+    }
+
+    @Test
+    fun samePlaceComparesTargetAndUriButNotKeep() {
+        val d = LocalBackup.Dest(LocalBackup.Target.FOLDER, "content://a", 10)
+        assertTrue(d.samePlace(d.copy(keep = 2)))
+        assertFalse(d.samePlace(d.copy(uri = "content://b")))
+        assertFalse(d.samePlace(d.copy(target = LocalBackup.Target.FILE)))
+        assertFalse(d.samePlace(null))
+    }
+
+    @Test
+    fun findExistingDocIdMatchesExactDisplayName() {
+        val children = listOf("doc1" to "AppShelf.json", "doc2" to "AppShelf_2026-10-20_210000.json")
+        assertEquals("doc1", LocalBackup.findExistingDocId(children, "AppShelf.json"))
+        assertEquals("doc2", LocalBackup.findExistingDocId(children, "AppShelf_2026-10-20_210000.json"))
+        assertNull(LocalBackup.findExistingDocId(children, "appshelf.json"))
+        assertNull(LocalBackup.findExistingDocId(children, "missing.json"))
+    }
+
+    @Test
+    fun contentFingerprintIgnoresTimestampButDetectsContentChanges() {
+        val links = mapOf("io.github.xtratter.appshelf" to LinkEntry(1000L, listOf(Link("https://github.com/Xtratter/appshelf")), "keep"))
+        val snap1 = Snapshot(ts("2026-10-20 10:00:00"), "Pixel 8 · Android 15", sampleApps, links)
+        val snap2 = Snapshot(ts("2026-10-21 21:00:00"), "Pixel 8 · Android 15", sampleApps, links)
+        val snapAppChanged = snap1.copy(apps = sampleApps.dropLast(1))
+        val snapNoteChanged = snap1.copy(links = mapOf("io.github.xtratter.appshelf" to LinkEntry(1000L, listOf(Link("https://github.com/Xtratter/appshelf")), "updated")))
+
+        assertEquals(LocalBackup.contentFingerprint(snap1), LocalBackup.contentFingerprint(snap2))
+        assertNotEquals(LocalBackup.contentFingerprint(snap1), LocalBackup.contentFingerprint(snapAppChanged))
+        assertNotEquals(LocalBackup.contentFingerprint(snap1), LocalBackup.contentFingerprint(snapNoteChanged))
+    }
+
+    @Test
+    fun shouldSkipLaunchSaveOnlyDeduplicatesVersionedFolders() {
+        fun skip(t: LocalBackup.Target = LocalBackup.Target.FOLDER, keep: Int = 10, hash: String = "abc", last: String = "abc", ok: Boolean = true) =
+            LocalBackup.shouldSkipLaunchSave(t, keep, hash, last, ok)
+        assertTrue(skip())
+        assertFalse(skip(hash = "def"))
+        assertFalse(skip(last = ""))
+        assertFalse(skip(keep = 1))
+        assertFalse(skip(t = LocalBackup.Target.FILE))
+        assertFalse("the last run failed", skip(ok = false))
+    }
+
+    @Test
+    fun onlySystemStorageHasPathIds() {
+        assertTrue(LocalBackup.hasPathIds("com.android.externalstorage.documents"))
+        for (a in listOf("com.android.providers.downloads.documents", "org.nextcloud.documents", "", null)) assertFalse(LocalBackup.hasPathIds(a))
+    }
+
+    @Test
+    fun shouldRetryOnlyTransientIoErrors() {
+        assertTrue(LocalBackup.shouldRetry(IOException("disk busy")))
+        assertFalse(LocalBackup.shouldRetry(FileNotFoundException("gone")))
+        assertFalse(LocalBackup.shouldRetry(SecurityException("revoked")))
+        assertFalse(LocalBackup.shouldRetry(IllegalStateException("no target")))
+        assertFalse(LocalBackup.shouldRetry(IllegalArgumentException("bad uri")))
+    }
+
+    @Test
+    fun isDueCatchUpEvaluatesEnabledNextAndPending() {
+        val now = ts("2026-10-20 22:00:00")
+        val past = ts("2026-10-20 21:00:00")
+        val future = ts("2026-10-21 21:00:00")
+
+        assertFalse(LocalBackup.isDueCatchUp(enabled = false, nextMs = past, pending = true, nowMs = now))
+        assertTrue(LocalBackup.isDueCatchUp(enabled = true, nextMs = past, pending = false, nowMs = now))
+        assertTrue(LocalBackup.isDueCatchUp(enabled = true, nextMs = now, pending = false, nowMs = now))
+        assertFalse(LocalBackup.isDueCatchUp(enabled = true, nextMs = future, pending = false, nowMs = now))
+        assertTrue(LocalBackup.isDueCatchUp(enabled = true, nextMs = future, pending = true, nowMs = now))
+        assertFalse(LocalBackup.isDueCatchUp(enabled = true, nextMs = 0L, pending = false, nowMs = now))
+    }
+
+    @Test
+    fun nextPendingAfterRunClearsOnSuccessAndNonRetryableErrors() {
+        assertFalse(LocalBackup.nextPendingAfterRun(wasPending = true, ok = true, retry = false))
+        assertFalse(LocalBackup.nextPendingAfterRun(wasPending = true, ok = false, retry = false))
+        assertTrue(LocalBackup.nextPendingAfterRun(wasPending = true, ok = false, retry = true))
+        assertFalse(LocalBackup.nextPendingAfterRun(wasPending = false, ok = false, retry = true))
+    }
+
+    @Test
+    fun formatFolderLabelHandlesSafTreeSegments() {
+        assertEquals("Documents/AppShelf", LocalBackup.formatFolderLabel("primary:Documents/AppShelf"))
+        assertEquals("Backups/Apps", LocalBackup.formatFolderLabel("1234-5678:Backups/Apps"))
+        assertEquals("1234-5678", LocalBackup.formatFolderLabel("1234-5678:"))
+        assertEquals("AppShelf", LocalBackup.formatFolderLabel("AppShelf"))
+        assertEquals("", LocalBackup.formatFolderLabel(""))
+        assertEquals("", LocalBackup.formatFolderLabel(null))
+    }
+
+    @Test
+    fun hasPersistedWritePermissionRequiresMatchingUriAndWriteFlag() {
+        val uri = "content://com.android.externalstorage.documents/tree/primary%3AAppShelf"
+        assertTrue(LocalBackup.hasPersistedWritePermission(listOf(uri to true), uri))
+        assertFalse(LocalBackup.hasPersistedWritePermission(listOf(uri to false), uri))
+        assertFalse(LocalBackup.hasPersistedWritePermission(listOf("content://other" to true), uri))
+        assertFalse(LocalBackup.hasPersistedWritePermission(emptyList(), uri))
+        assertFalse(LocalBackup.hasPersistedWritePermission(listOf("" to true), ""))
+    }
+
+    @Test
+    fun resolveTargetAndOnLaunchPreserveLegacyAutosaveCompatibility() {
+        val fileUri = "content://provider/doc/1"
+        val folderUri = "content://provider/tree/2"
+
+        // Explicit selections
+        assertEquals(LocalBackup.Target.FOLDER, LocalBackup.resolveTarget("FOLDER", "", folderUri))
+        assertNull(LocalBackup.resolveTarget("FOLDER", fileUri, ""))
+        assertEquals(LocalBackup.Target.FILE, LocalBackup.resolveTarget("FILE", fileUri, ""))
+        assertNull(LocalBackup.resolveTarget("FILE", "", folderUri))
+
+        // Legacy upgrade: localTarget empty, autosaveUri already set
+        assertEquals(LocalBackup.Target.FILE, LocalBackup.resolveTarget("", fileUri, ""))
+        assertNull(LocalBackup.resolveTarget("", "", ""))
+
+        // Legacy on-launch default: true when upgrading with autosaveUri, false for new users or explicit false
+        assertTrue(LocalBackup.resolveOnLaunch(hasExplicitPref = false, storedValue = false, fileUri = fileUri))
+        assertFalse(LocalBackup.resolveOnLaunch(hasExplicitPref = false, storedValue = false, fileUri = ""))
+        assertFalse(LocalBackup.resolveOnLaunch(hasExplicitPref = true, storedValue = false, fileUri = fileUri))
+        assertTrue(LocalBackup.resolveOnLaunch(hasExplicitPref = true, storedValue = true, fileUri = ""))
+    }
+
+    @Test
+    fun deviceLocalAndRuntimeKeysAreExcludedFromSettingsExport() {
+        val notExported = Prefs.NOT_EXPORTED
+        for (k in listOf("autosave_uri", "local_folder_uri", "local_target", "local_on_launch", "local_next", "local_last", "local_ok", "local_msg", "local_pending", "local_last_hash",
+            "local_last_doc", "local_launch_at", "local_launch_doc")) {
+            assertTrue("Expected $k in NOT_EXPORTED", k in notExported)
+        }
+        for (k in listOf("local_keep", "local_repeat", "local_days", "local_every", "local_hour", "local_minute", "local_anchor")) {
+            assertFalse("Expected $k to be exported", k in notExported)
+        }
+    }
+}

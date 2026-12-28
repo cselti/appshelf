@@ -49,6 +49,7 @@ class MainActivity : Activity() {
         internal const val REQ_SETTINGS_OPEN = 7
         internal const val REQ_NOTIFY = 8
         internal const val REQ_EDIT_SAVE = 9
+        internal const val REQ_LOCAL_FOLDER = 10
     }
 
     internal lateinit var prefs: Prefs
@@ -133,6 +134,7 @@ class MainActivity : Activity() {
         outState.putBoolean("onlyUpdates", onlyUpdates)
         outState.putBoolean("missingOnly", missingOnly)
         outState.putStringArrayList("selected", ArrayList(selected))
+        localBackupDraft?.let { outState.putBundle("lbDraft", it.toBundle()) }
         // открытый сохранённый список слишком велик для Bundle — кладём в файл кэша
         val snap = restore
         if (snap != null) {
@@ -155,6 +157,7 @@ class MainActivity : Activity() {
         onlyUpdates = b.getBoolean("onlyUpdates")
         missingOnly = b.getBoolean("missingOnly")
         selected.addAll(b.getStringArrayList("selected").orEmpty())
+        b.getBundle("lbDraft")?.let { localBackupDraft = LocalBackupDialog.Draft.of(it) }
         if (!b.getBoolean("restore")) return
         val snap = runCatching { ListFile.read(stateFile.readText()) }.getOrNull() ?: return
         restore = snap
@@ -271,8 +274,9 @@ class MainActivity : Activity() {
         reload()
         refreshLinks()
         askCatalog()
-        // будильник WebDAV мог пропасть (остановка приложения); пропущенная отправка — догоняем
+        // Re-arm scheduled alarms and catch up any missed WebDAV or local backups
         Sync.ensure(this)
+        LocalBackup.ensure(this)
     }
 
     // ---------- окно и панель ----------
@@ -489,7 +493,7 @@ class MainActivity : Activity() {
                 labels.clear()
                 Icons.forgetMissing()
                 render()
-                autosave()
+                localBackupOnLaunch()
                 // обновления с GitHub (раз в 6 часов на репозиторий) — в фоне
                 val app = applicationContext
                 Thread { if (Updates.check(app, apps)) main.post { refresh() } }.start()
@@ -1004,6 +1008,8 @@ class MainActivity : Activity() {
                 setOnClickListener { selectApps() }
             })
             val saved = prefs.lastSaved
+            val syncInfo = syncLine()
+            val localInfo = localBackupLine()
             summary.addView(text(13.5f, if (saved > 0) Ui.TEXT3 else Ui.hintText).apply {
                 text = if (saved > 0) getString(R.string.saved_at, timeFmt.format(Date(saved)), prefs.lastSavedName)
                 else getString(R.string.never_saved)
@@ -1011,16 +1017,22 @@ class MainActivity : Activity() {
                     background = GlassDrawable(this@MainActivity, 16f, Ui.hintFill)
                     setPadding(dp(14f), dp(10f), dp(14f), dp(10f))
                 }
-            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(if (syncLine() != null) 6f else 14f) })
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(if (syncInfo != null || localInfo != null) 6f else 14f) })
             // обновления с GitHub, для которых есть APK, — одной кнопкой
             val upd = updatable()
             if (upd.isNotEmpty()) summary.addView(button(getString(R.string.upd_all, upd.size), true) {
                 confirmUpdates(upd)
             }, LinearLayout.LayoutParams(-1, dp(Ui.buttonDp)).apply { bottomMargin = dp(14f) })
-            syncLine()?.let { (line, bad) ->
+            syncInfo?.let { (line, bad) ->
                 summary.addView(text(13.5f, if (bad) Ui.WARN else Ui.TEXT3).apply {
                     text = line
                     setOnClickListener { SyncDialog.show(this@MainActivity) }
+                }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(if (localInfo != null) 6f else 14f) })
+            }
+            localInfo?.let { (line, bad) ->
+                summary.addView(text(13.5f, if (bad) Ui.WARN else Ui.TEXT3).apply {
+                    text = line
+                    setOnClickListener { LocalBackupDialog.show(this@MainActivity) }
                 }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14f) })
             }
             // без выравнивания по тексту: у кнопки с уменьшенным шрифтом базовая линия ниже, и её бы сдвинуло и обрезало
@@ -1077,6 +1089,9 @@ class MainActivity : Activity() {
         val next = prefs.syncNext.takeIf { Sync.enabled(prefs) && it > 0 } ?: return null
         return getString(R.string.dav_line_next, nextFmt.format(Date(next))) to false
     }
+
+    /** Summary line for local backup: last error or next scheduled time; null when idle. */
+    fun localBackupLine(): Pair<String, Boolean>? = LocalBackup.statusLine(this, prefs, timeFmt, nextFmt)
 
     private val nextFmt by lazy { SimpleDateFormat("EEE, d MMM, HH:mm", Locale.getDefault()) }
 
@@ -1165,7 +1180,7 @@ class MainActivity : Activity() {
     fun setExcluded(pkgs: Set<String>) {
         prefs.excluded = pkgs
         render()
-        autosave()
+        localBackupOnLaunch()
     }
 
     /** Выбор приложений для списка; [then] — что сделать после «Готово» (например, вернуться к сохранению). */
@@ -1176,9 +1191,6 @@ class MainActivity : Activity() {
         return all.count { it.pkg !in excl } to all.size
     }
 
-    /** Файл автосохранения; null — выключено. */
-    fun autosaveName(): String? = prefs.autosaveUri.takeIf { it.isNotEmpty() }?.let { fileName(Uri.parse(it)) }
-
     fun selectApps(then: (() -> Unit)? = null) {
         val apps = installed?.let { ListFile.sorted(visible(it)) } ?: return
         SelectDialog.show(this, apps, prefs.excluded) { excl -> setExcluded(excl); then?.invoke() }
@@ -1188,9 +1200,19 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         val uri = data?.data
-        if (resultCode != RESULT_OK || uri == null) return
+        if (resultCode != RESULT_OK || uri == null) {
+            if ((requestCode == REQ_AUTOSAVE || requestCode == REQ_LOCAL_FOLDER) && localBackupDraft != null) {
+                val draft = localBackupDraft
+                localBackupDraft = null
+                LocalBackupDialog.show(this, draft)
+            }
+            return
+        }
         handleFileResult(requestCode, uri)
     }
+
+    /** Unsaved LocalBackupDialog state kept across the system SAF file/folder picker round-trip. */
+    internal var localBackupDraft: LocalBackupDialog.Draft? = null
 
     /** Фраза для пароля в файле настроек, пока открыт системный выбор файла; не сохраняется нигде. */
     internal var settingsPassphrase: String? = null

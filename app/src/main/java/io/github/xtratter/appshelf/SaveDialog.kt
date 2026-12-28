@@ -64,6 +64,9 @@ object SaveDialog {
         a.syncLine()?.takeIf { it.second }?.let { (line, _) ->
             status.addView(TextView(a).apply { text = line; textSize = 13f; setTextColor(Ui.WARN); setPadding(0, px(4f), 0, 0) })
         }
+        a.localBackupLine()?.takeIf { it.second }?.let { (line, _) ->
+            status.addView(TextView(a).apply { text = line; textSize = 13f; setTextColor(Ui.WARN); setPadding(0, px(4f), 0, 0) })
+        }
         Help.attach(status, R.string.h_status_t, R.string.h_status)
         box.addView(status)
 
@@ -84,11 +87,12 @@ object SaveDialog {
         box.addView(row)
 
         // ---------- сворачиваемые блоки ----------
-        fun item(parent: LinearLayout, title: Int, sub: String, on: Boolean = false, warn: Boolean = false, action: () -> Unit) {
+        fun item(parent: LinearLayout, title: Int, sub: String, on: Boolean = false, warn: Boolean = false, action: () -> Unit): TextView {
+            val subView = TextView(a)
             parent.addView(LinearLayout(a).apply {
                 Help.attach(this, title, when (title) {
                     R.string.dav_title -> R.string.h_dav
-                    R.string.autosave -> R.string.h_autosave
+                    R.string.lb_title -> R.string.h_local_backup
                     R.string.bk_title -> R.string.h_apk
                     else -> R.string.h_apps_in_list
                 })
@@ -100,13 +104,14 @@ object SaveDialog {
                     text = a.getString(title) + if (on) "  ✓" else ""
                     textSize = 16f; typeface = Ui.medium; setTextColor(Ui.TEXT)
                 })
-                addView(TextView(a).apply {
+                addView(subView.apply {
                     text = sub; textSize = 13f; setLineSpacing(0f, 1.1f)
                     setTextColor(when { warn -> Ui.WARN; on -> Ui.primary; else -> Ui.TEXT2 })
                     setPadding(0, px(2f), 0, 0)
                 })
                 setOnClickListener { dialog.dismiss(); action() }
             }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(8f) })
+            return subView
         }
         fun section(title: Int, open: Boolean, fill: (LinearLayout) -> Unit) {
             val body = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; visibility = if (open) View.VISIBLE else View.GONE }
@@ -130,9 +135,20 @@ object SaveDialog {
                 p.davUrl.isNotEmpty() -> a.getString(R.string.dav_sub_manual)
                 else -> a.getString(R.string.dav_sub_off)
             }, on = sync != null && !sync.second, warn = sync?.second == true) { SyncDialog.show(a) }
-            val auto = a.autosaveName()
-            item(b, R.string.autosave, auto?.let { a.getString(R.string.autosave_sub_on, it) } ?: a.getString(R.string.autosave_sub_off),
-                on = auto != null) { a.autosaveDialog() }
+            val local = a.localBackupLine()
+            val hasTarget = LocalBackup.target(p) != null
+            fun localSub(name: String) = when {
+                local != null -> local.first.removePrefix(a.getString(R.string.lb_line_prefix))
+                !hasTarget -> a.getString(R.string.lb_sub_off)
+                else -> a.getString(if (p.localOnLaunch) R.string.lb_sub_launch else R.string.lb_sub_manual, name)
+            }
+            val localOn = local?.second != true && (local != null || (p.localOnLaunch && hasTarget))
+            val localView = item(b, R.string.lb_title, localSub("…"), on = localOn, warn = local?.second == true) { LocalBackupDialog.show(a) }
+            // The name comes from the storage provider, which may be slow (a cloud drive)
+            if (local == null && hasTarget) Thread {
+                val name = LocalBackup.targetDisplayName(a, p) ?: return@Thread
+                a.ui { localView.text = localSub(name) }
+            }.start()
             item(b, R.string.bk_title, when (ApkBackup.dest(p)) {
                 ApkBackup.Dest.WEBDAV -> a.getString(R.string.bk_sub_webdav)
                 ApkBackup.Dest.FOLDER -> a.getString(R.string.bk_sub_folder)
@@ -160,6 +176,19 @@ object SaveDialog {
                 a.ui {
                     Haptics.play(if (r.ok) Haptics.Kind.SUCCESS else Haptics.Kind.ERROR)
                     Toast.makeText(a, if (r.ok) a.getString(R.string.sv_sent, r.message) else r.message, Toast.LENGTH_LONG).show()
+                    a.refreshSummary()
+                }
+            }.start()
+        }
+        if (LocalBackup.target(p) != null) items += a.getString(R.string.sv_m_local) to {
+            Toast.makeText(a, R.string.lb_saving, Toast.LENGTH_SHORT).show()
+            val app = a.applicationContext
+            Thread {
+                val r = LocalBackup.run(app)
+                a.ui {
+                    Haptics.play(if (r.ok) Haptics.Kind.SUCCESS else Haptics.Kind.ERROR)
+                    Toast.makeText(a, if (r.ok) a.getString(R.string.saved_to, r.message) else a.getString(R.string.save_failed, r.message),
+                        Toast.LENGTH_LONG).show()
                     a.refreshSummary()
                 }
             }.start()
