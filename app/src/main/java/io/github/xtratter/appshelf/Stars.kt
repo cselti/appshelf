@@ -1,0 +1,46 @@
+package io.github.xtratter.appshelf
+
+import io.github.xtratter.uikit.Help
+import android.util.TypedValue
+import android.view.Gravity
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/** The user's rating on the screen: the short form for a list row and the stars to tap in the app card. */
+internal object Stars {
+    private const val STAR = "★"
+
+    /** Gold; darker in the light theme, or it would be lost on the background. */
+    val gold get() = if (Ui.light) 0xFFCC8000.toInt() else 0xFFFFC107.toInt()
+
+    /** «★4» for a list row. */
+    fun short(rate: Int) = STAR + rate
+
+    /** Five stars that show the rating of the app [pkg]. A tap saves another one at once; a tap on the present one removes it. */
+    fun picker(a: MainActivity, pkg: String) = LinearLayout(a).apply {
+        // what the user sees: a sync may have changed the stored one meanwhile
+        var shown = 0
+        fun show() {
+            shown = ReviewStore.book(a).rate(pkg)
+            for (i in 0 until childCount) (getChildAt(i) as TextView).apply {
+                setTextColor(if (i < shown) gold else Ui.ink(0x33))
+                isSelected = i + 1 == shown
+            }
+        }
+        for (i in 1..Reviews.MAX_RATE) addView(TextView(a).apply {
+            text = STAR
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 26f)   // not in sp: with a large font it would not fit
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            background = Ui.ripple(a, 100f)
+            contentDescription = a.getString(R.string.rt_n, i, Reviews.MAX_RATE)
+            Help.attach(this, R.string.rt_title, R.string.h_rate)
+            setOnClickListener {
+                if (!ReviewStore.setRate(a, pkg, if (shown == i) 0 else i)) NoteDialog.notSaved(a)
+                show()
+                a.refresh()
+            }
+        }, LinearLayout.LayoutParams(a.dp(44f), a.dp(44f)))
+        show()
+    }
+}

@@ -12,7 +12,7 @@ data class Tag(val name: String, val color: Int)
  * Tags of one app and when they were changed. When merging, the newer entry wins; an empty list means that the tags were
  * removed, so an older saved list does not bring them back.
  */
-data class TagEntry(val updated: Long, val tags: List<String>)
+data class TagEntry(override val updated: Long, val tags: List<String>) : Entry
 
 /** All tags of this phone, also those without apps, and the tags of each app by package. */
 data class TagBook(val tags: List<Tag> = emptyList(), val apps: Map<String, TagEntry> = emptyMap()) {
@@ -83,8 +83,7 @@ object Tags {
     /** For files: the order does not depend on the phone's language. */
     private fun sortedNames(names: List<String>) = names.sortedWith(String.CASE_INSENSITIVE_ORDER)
 
-    /** Later than the entry being replaced even if the clock was moved back, so that the change is not lost in a merge. */
-    private fun TagEntry?.next(tags: List<String>, now: Long) = TagEntry(maxOf(now, (this?.updated ?: 0) + 1), sortedNames(tags))
+    private fun TagEntry?.next(tags: List<String>, now: Long) = TagEntry(Entry.next(this, now), sortedNames(tags))
 
     /** Add the tags of a settings file: new ones are created, those that are here already get the colour from the file. */
     fun define(b: TagBook, saved: List<Tag>): TagBook {
@@ -137,24 +136,11 @@ object Tags {
     }
 
     /**
-     * Merge the entries of two sources: for each app the newer one wins, as in [Links.merge]. If they are equal, [a] wins;
-     * but if neither has a date (both came from CSV files), it is [b], which was opened later.
-     */
-    fun merge(a: Map<String, TagEntry>, b: Map<String, TagEntry>): Map<String, TagEntry> {
-        val out = HashMap(a)
-        for ((pkg, e) in b) {
-            val mine = out[pkg]
-            if (mine == null || e.updated > mine.updated || (e.updated == 0L && mine.updated == 0L)) out[pkg] = e
-        }
-        return out
-    }
-
-    /**
-     * Load the tags of a saved list, see [merge]. Tags that this phone does not have yet are created with a fresh colour,
+     * Load the tags of a saved list, see [Entry.merge]. Tags that this phone does not have yet are created with a fresh colour,
      * but only if an app gets them: a list from before a tag was deleted must not bring it back empty.
      */
     fun load(b: TagBook, list: Map<String, TagEntry>, random: Random = Random.Default): TagBook {
-        val merged = merge(b.apps, list)
+        val merged = Entry.merge(b.apps, list)
         val won = merged.filter { (pkg, e) -> b.apps[pkg] != e }
         if (won.isEmpty()) return b
         val tags = ArrayList(b.tags)

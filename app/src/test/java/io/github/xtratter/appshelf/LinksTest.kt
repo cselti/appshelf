@@ -46,7 +46,7 @@ class LinksTest {
         val tg = Link("https://t.me/c", "Канал")
         val phone = mapOf("x" to LinkEntry(100, listOf(gh)), "y" to LinkEntry(300, listOf(tg)))
         val server = mapOf("x" to LinkEntry(200, emptyList()), "y" to LinkEntry(250, listOf(gh)), "z" to LinkEntry(1, listOf(tg)))
-        val m = Links.merge(phone, server)
+        val m = Entry.merge(phone, server)
         assertEquals(emptyList<Link>(), m["x"]!!.links)       // удаление на другом телефоне — новее
         assertEquals(listOf(tg), m["y"]!!.links)             // своё новее
         assertEquals(listOf(tg), m["z"]!!.links)             // новое приложение
@@ -80,17 +80,6 @@ class LinksTest {
         val csv = ListFile.read(ListFile.write(s, Format.CSV)).links
         assertEquals(listOf(Link("https://github.com/Xtratter/droidtop")), csv[app.pkg]!!.links)
         assertTrue(ListFile.write(s, Format.MARKDOWN).contains("[GitHub](https://github.com/Xtratter/droidtop)"))
-    }
-
-    @Test
-    fun notesTravelWithLinksAndLists() {
-        val m = mapOf("x" to LinkEntry(5, emptyList(), "вход через Госуслуги"))
-        assertEquals(m, Links.parseMine(Links.writeMine(m)))
-        val app = AppInfo("X", "x")
-        val s = Snapshot(1, "", listOf(app), m)
-        assertEquals("вход через Госуслуги", ListFile.read(ListFile.write(s, Format.JSON)).links["x"]!!.note)
-        assertEquals("вход через Госуслуги", ListFile.read(ListFile.write(s, Format.CSV)).links["x"]!!.note)
-        assertTrue(ListFile.write(s, Format.MARKDOWN).contains("вход через Госуслуги"))
     }
 
     @Test

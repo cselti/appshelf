@@ -40,13 +40,12 @@ class ListEditTest {
     }
 
     @Test fun takesNewerOwnLinksAndNotesOnlyForAppsInTheList() {
-        val mine = mapOf("a" to entry(20, "https://a.example/new"), "b" to LinkEntry(5, emptyList(), "note"),
-            "c" to entry(1, "https://c.example/stale"), "z" to entry(50, "https://z.example"))
-        val s = ListEdit.apply(saved, listOf(app("b")), emptySet(), mine)
-        assertEquals(setOf("a", "b", "c"), s.links.keys)
+        val mine = mapOf("a" to entry(20, "https://a.example/new"), "c" to entry(1, "https://c.example/stale"), "z" to entry(50, "https://z.example"))
+        val s = ListEdit.apply(saved, listOf(app("b")), emptySet(), mine, myReviews = ReviewBook(mapOf("b" to NoteEntry(5, "note"), "z" to NoteEntry(5, "z"))))
+        assertEquals(setOf("a", "c"), s.links.keys)
         assertEquals("https://a.example/new", s.links.getValue("a").links[0].url)
-        assertEquals("note", s.links.getValue("b").note)
         assertEquals("https://c.example", s.links.getValue("c").links[0].url)
+        assertEquals(mapOf("b" to NoteEntry(5, "note")), s.reviews.notes)
     }
 
     @Test fun editedListSurvivesJson() {

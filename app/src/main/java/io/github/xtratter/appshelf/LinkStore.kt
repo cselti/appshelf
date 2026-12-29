@@ -7,24 +7,31 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Где лежат ссылки на источники:
- * личные — файл links.json на телефоне, он же в основной папке WebDAV (общий для всех телефонов) и копией в каждом списке;
- * каталог — sources.json из GitHub (адрес меняется в настройках), копия хранится на телефоне.
- * Личные ссылки всегда главнее каталога.
+ * Where links to sources are kept:
+ * the user's own — links.json on the phone and a copy in every saved list. The file with the same name in the main WebDAV
+ * folder is shared by all phones; it also has the notes and ratings ([ReviewStore]), because older versions look for notes there;
+ * the catalog — sources.json from GitHub (the address can be changed in the settings), with a copy on the phone.
+ * Own links always come before the catalog.
  */
 object LinkStore {
     const val DEFAULT_CATALOG = "https://raw.githubusercontent.com/Xtratter/appshelf-sources/main/sources.json"
     private const val DAV_FILE = "links.json"
     private const val DAY = 24 * 60 * 60 * 1000L
 
+    /** One sync at a time: otherwise an older one could overwrite what a newer one has sent. Not the lock of the store, which the screen needs. */
+    private val syncing = Any()
+
+    /** Not kept over a restart: then a sync takes what the server has without a date. */
+    private var opened = Opened()
     private var mine: Map<String, LinkEntry>? = null
     private var catalog: Map<String, List<Link>>? = null
 
-    private fun mineFile(ctx: Context) = File(ctx.filesDir, "links.json")
+    internal fun mineFile(ctx: Context) = File(ctx.filesDir, "links.json")
     private fun catalogFile(ctx: Context) = File(ctx.filesDir, "catalog.json")
 
     @Synchronized
@@ -45,26 +52,25 @@ object LinkStore {
 
     /** Заменить свои ссылки приложения; затем — отправить на WebDAV в фоне. */
     fun set(ctx: Context, pkg: String, links: List<Link>) {
-        synchronized(this) { save(ctx, mine(ctx) + (pkg to LinkEntry(System.currentTimeMillis(), links, note(ctx, pkg)))) }
+        synchronized(this) { mine(ctx).let { m -> save(ctx, m + (pkg to LinkEntry(Entry.next(m[pkg], System.currentTimeMillis()), links))) } }
+        changed(ctx)
+    }
+
+    /** Links, a note or a rating were changed on this phone: send them to WebDAV in the background. */
+    internal fun changed(ctx: Context) {
         Prefs(ctx).linksDirty = true
         syncSoon(ctx)
     }
 
-    /** Заметка к приложению (пустая — нет). */
-    fun note(ctx: Context, pkg: String): String = mine(ctx)[pkg]?.note.orEmpty()
-
-    /** Сохранить заметку; как и ссылки, уходит на WebDAV и в сохранённые списки. */
-    fun setNote(ctx: Context, pkg: String, note: String) {
-        synchronized(this) { save(ctx, mine(ctx) + (pkg to LinkEntry(System.currentTimeMillis(), get(ctx, pkg), note.trim()))) }
-        Prefs(ctx).linksDirty = true
-        syncSoon(ctx)
-    }
+    /** The user has opened the list [s]: its links, notes and ratings without a date must survive the next sync. */
+    @Synchronized
+    fun opened(s: Snapshot) { opened = opened.plus(s) }
 
     /** Ссылки из открытого списка или с сервера — добавить к своим (более новые побеждают). */
     fun import(ctx: Context, other: Map<String, LinkEntry>) {
         if (other.isEmpty()) return
         synchronized(this) {
-            val merged = Links.merge(mine(ctx), other)
+            val merged = Entry.merge(mine(ctx), other)
             if (merged != mine(ctx)) save(ctx, merged)
         }
     }
@@ -73,28 +79,38 @@ object LinkStore {
         mine = m
         val f = mineFile(ctx)
         val tmp = File(f.path + ".tmp")
-        tmp.writeText(Links.writeMine(m))
+        // the notes were here before reviews.json: they stay until they are there
+        tmp.writeText(Links.writeMine(m, ReviewStore.notMoved(ctx)))
         tmp.renameTo(f)
     }
 
     // ---------- WebDAV ----------
 
-    /** Слить свои ссылки с links.json на сервере и записать результат в обе стороны. Только в фоне. */
+    /** Merge own links, notes and ratings with links.json on the server and write the result to both sides. Only in the background. */
     fun syncDav(ctx: Context) {
-        val p = Prefs(ctx)
-        if (p.davUrl.isBlank()) return
-        val dav = Sync.dav(p)
-        val remoteText = try {
-            dav.get(DAV_FILE).toString(Charsets.UTF_8)
-        } catch (e: WebDav.HttpError) {
-            if (e.code == 404) "" else throw e
+        synchronized(syncing) {
+            val p = Prefs(ctx)
+            if (p.davUrl.isBlank()) return
+            val dav = Sync.dav(p)
+            val text = try {
+                dav.get(DAV_FILE).toString(Charsets.UTF_8)
+            } catch (e: WebDav.HttpError) {
+                if (e.code == 404) "" else throw e
+            }
+            val (links, reviews) = runCatching { Links.parseMine(text) to Links.parseReviews(text) }.getOrDefault(emptyMap<String, LinkEntry>() to ReviewBook())
+            val fresh = synchronized(this) { opened }
+            import(ctx, Entry.merge(links, fresh.links))
+            // not saved here (the storage is full): then they must not disappear from the server either
+            if (!ReviewStore.import(ctx, Reviews.merge(reviews, fresh.reviews))) throw IOException("reviews.json")
+            val myLinks = mine(ctx)
+            val myReviews = ReviewStore.book(ctx)
+            if (myLinks != links || myReviews != reviews)
+                dav.put(DAV_FILE, Links.writeMine(myLinks, myReviews).toByteArray(Charsets.UTF_8), Format.JSON.mime)
+            synchronized(this) { if (opened == fresh) opened = Opened() }
+            // what was changed meanwhile has not been sent yet
+            if (mine(ctx) == myLinks && ReviewStore.book(ctx) == myReviews) p.linksDirty = false
+            p.linksSynced = System.currentTimeMillis()
         }
-        val remote = runCatching { Links.parseMine(remoteText) }.getOrDefault(emptyMap())
-        import(ctx, remote)
-        val merged = mine(ctx)
-        if (merged != remote) dav.put(DAV_FILE, Links.writeMine(merged).toByteArray(Charsets.UTF_8), Format.JSON.mime)
-        p.linksDirty = false
-        p.linksSynced = System.currentTimeMillis()
     }
 
     private fun syncSoon(ctx: Context) {

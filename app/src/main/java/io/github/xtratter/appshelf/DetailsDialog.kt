@@ -105,8 +105,18 @@ object DetailsDialog {
             setOnClickListener { dialog.dismiss(); TagDialogs.pick(a, setOf(app.pkg), app.label) { show(a, r, source) } }
         })
 
+        // ---------- rating ----------
+        box.addView(TextView(a).apply {
+            setText(R.string.rt_title); textSize = 15f; typeface = Ui.medium; setTextColor(Ui.primary)
+            setPadding(px(4f), px(16f), 0, px(6f))
+        })
+        box.addView(Stars.picker(a, app.pkg).apply {
+            background = GlassDrawable(a, 18f)
+            setPadding(px(6f), 0, px(6f), 0)   // with the touch area of the first star, it starts where the texts do
+        })
+
         // ---------- заметка: зачем приложение, какой вход, что настроить ----------
-        val note = LinkStore.note(a, app.pkg)
+        val note = ReviewStore.book(a).note(app.pkg)
         box.addView(TextView(a).apply {
             setText(R.string.note_section); textSize = 15f; typeface = Ui.medium; setTextColor(Ui.primary)
             setPadding(px(4f), px(16f), 0, px(6f))

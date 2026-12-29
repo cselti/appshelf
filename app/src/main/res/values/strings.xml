@@ -7,7 +7,7 @@
     <string name="sec_settings">App settings</string>
     <string name="st_save">Save settings</string>
     <string name="st_save_sub">To a file or to this phone\'s folder on the WebDAV server</string>
-    <string name="st_save_text">All AppShelf settings: WebDAV server and schedule, local backup schedule, APK backups, apps left out of the list, catalog, vibration, theme, your tags (names, colours and which apps have them) and which apps and tags are chosen for the saved list. Your links and notes are synced separately.</string>
+    <string name="st_save_text">All AppShelf settings: WebDAV server and schedule, local backup schedule, APK backups, apps left out of the list, catalog, vibration, theme, your tags (names, colours and which apps have them) and which apps and tags are chosen for the saved list. Your links, notes and ratings are synced separately.</string>
     <string name="st_with_pass">Include the WebDAV password</string>
     <string name="st_pass_warn">The password is stored in the file encrypted with a passphrase you choose next — remember it, it cannot be recovered.</string>
     <string name="st_phrase_new_title">Passphrase for the password</string>
@@ -55,6 +55,8 @@
     <string name="h_fab">Everything about saving: what is protected, save or restore the list, APK backups and settings, automation.</string>
     <string name="h_chip_all">Show all apps, no filter.</string>
     <string name="h_chip">Show only apps from this source. Tap again to clear the filter.</string>
+    <string name="h_chip_note">Show only apps that have a note. Tap again to clear the filter.</string>
+    <string name="h_chip_rate">Show only apps with this rating; tap more ratings to add their apps. Tap again to take a rating out.</string>
     <string name="h_chip_updates">Show only apps with a newer version on GitHub. Tap again to clear the filter.</string>
     <string name="h_chip_no_link">Show only apps installed from an APK file that have no download link yet, neither yours nor from the catalog. Tap again to clear the filter.</string>
     <string name="h_summary_t">Summary</string>
@@ -268,6 +270,12 @@
     <string name="hap_how_primitives">The level sets the strength of each click.</string>
     <string name="hap_how_simple">A short pulse; the level sets its strength.</string>
     <string name="hap_how_simple_fixed">A short pulse of a fixed strength — this phone cannot change it.</string>
+    <string name="rt_title">Rating</string>
+    <string name="rt_n">Rating: %1$d of %2$d</string>
+    <string name="h_rate">Your own rating of the app, from 1 to 5 stars. Tap a star to set it; tap the same star again to remove it. Ratings are saved with the list and shared by your phones via WebDAV, like notes.</string>
+    <string name="rv_title">Notes and ratings</string>
+    <string name="rv_damaged">The notes and ratings on this phone could not be read. To get them back, open an earlier saved list.</string>
+    <string name="rv_not_saved">Could not save the notes and ratings — check the free space on the phone</string>
     <string name="note_section">Note</string>
     <string name="note_empty">Add a note — why you need the app, which account, what to set up after installing</string>
     <string name="note_hint">For example: login via Gosuslugi; turn off notifications; the backup is in Settings → Export</string>

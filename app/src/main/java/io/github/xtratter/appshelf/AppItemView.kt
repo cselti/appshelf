@@ -19,7 +19,7 @@ class Row(
     val excluded: Boolean = false,
     /** Режим восстановления: откуда поставить по ссылке («GitHub»); null — ссылок нет, из магазина. */
     val link: String? = null,
-    /** Своя заметка к приложению — её начало видно в строке. */
+    /** The user's note: the row only has an icon that there is one, TalkBack reads the text. */
     val note: String = "",
     /** Отмечена в режиме выбора нескольких приложений. */
     val selected: Boolean = false,
@@ -27,6 +27,8 @@ class Row(
     val update: String? = null,
     /** The user's tags of the app. */
     val tags: List<Tag> = emptyList(),
+    /** The user's rating, 1 to 5 stars; 0 — not rated. */
+    val rate: Int = 0,
 ) {
     /** Expressive: первая и последняя строка своей буквы — у группы крупные внешние углы, внутри мелкие. */
     var groupTop = true
@@ -34,8 +36,8 @@ class Row(
 }
 
 /**
- * Строка списка — стеклянная карточка: значок, название и дата, пакет, плашка источника.
- * Рисуется целиком в onDraw — без вложенных View, поэтому длинный список прокручивается плавно.
+ * A list row, a glass card: the icon; name and date; package and version; source, tags, note icon and rating.
+ * Drawn entirely in onDraw, without nested views, so that a long list scrolls smoothly.
  */
 class AppItemView(ctx: Context) : View(ctx) {
     private fun dp(v: Float) = Ui.dp(context, v)
@@ -54,6 +56,7 @@ class AppItemView(ctx: Context) : View(ctx) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bmpP = Paint(Paint.FILTER_BITMAP_FLAG)
     private val iconSize = dp(44f).toInt()
+    private val noteIcon = ctx.getDrawable(R.drawable.ic_note)!!.mutate()
     private val dst = Rect()
     private val r = RectF()
 
@@ -63,7 +66,9 @@ class AppItemView(ctx: Context) : View(ctx) {
             // строка рисуется на холсте — без этого TalkBack ничего не прочитает
             contentDescription = v?.let { r ->
                 listOfNotNull(r.app.label, r.app.versionName.takeIf { it.isNotBlank() }, r.source,
-                    r.tags.joinToString(", ") { it.name }.takeIf { it.isNotEmpty() }, r.update?.let { "→ $it" }, r.note.takeIf { it.isNotBlank() }).joinToString(", ")
+                    r.tags.joinToString(", ") { it.name }.takeIf { it.isNotEmpty() },
+                    if (r.rate > 0) context.getString(R.string.rt_n, r.rate, Reviews.MAX_RATE) else null,
+                    r.update?.let { "→ $it" }, r.note.takeIf { it.isNotBlank() }).joinToString(", ")
             }
             invalidate()
         }
@@ -141,34 +146,44 @@ class AppItemView(ctx: Context) : View(ctx) {
 
         titleP.color = if (rw.installed == false) Ui.TEXT2 else Ui.TEXT
         c.drawText(Ui.ellipsize(titleP, a.label, right - x - statusW), x, y1, titleP)
-        // под датой справа — версия приложения (если она не показана выше в «→»), слева — пакет
+        // second line: the package and at the end the version, unless it is above in «→»
+        val y2 = y1 + dp(19f) * grow
         val ver = if (rw.update == null || rw.installed != null) Ui.versionShort(a.versionName) else ""
         val verW = if (ver.isEmpty()) 0f else dateP.measureText(ver) + dp(10f)
-        if (ver.isNotEmpty()) { dateP.color = Ui.TEXT3; c.drawText(ver, right, y1 + dp(19f) * grow, dateP) }
-        c.drawText(Ui.ellipsize(pkgP, a.pkg, right - x - verW), x, y1 + dp(19f) * grow, pkgP)
+        if (ver.isNotEmpty()) { dateP.color = Ui.TEXT3; c.drawText(ver, right, y2, dateP) }
+        c.drawText(Ui.ellipsize(pkgP, a.pkg, right - x - verW), x, y2, pkgP)
 
-        // плашка источника: цветная точка и название
+        // third line: the source and the tags; on the right an icon if there is a note, and at the very end the rating
         val pillTop = y1 + dp(28f) * grow
         val ph = dp(20f) * grow
-        // the note must stay noticeable: there is always room for its sign
-        val sign = if (rw.note.isEmpty()) 0f else pillP.measureText("✎") + dp(10f)
-        val text = Ui.ellipsize(pillP, rw.source, right - sign - x - dp(28f) - if (rw.tags.isEmpty()) 0f else dp(34f))   // and for «+N»
-        val pw = pillP.measureText(text) + dp(26f)
-        r.set(x, pillTop, x + pw, pillTop + ph)
+        r.set(x, pillTop, x, pillTop + ph)
+        var end = right
+        if (rw.rate > 0) {
+            val stars = Stars.short(rw.rate)
+            end -= pillP.measureText(stars)
+            pillP.color = Stars.gold
+            c.drawText(stars, end, r.centerY() - (pillP.ascent() + pillP.descent()) / 2, pillP)
+            end -= dp(7f)
+        }
+        if (rw.note.isNotEmpty()) {
+            val size = pillP.textSize * 1.2f
+            end -= size
+            val ny = r.centerY() - size / 2
+            noteIcon.setBounds(end.toInt(), ny.toInt(), (end + size).toInt(), (ny + size).toInt())
+            noteIcon.setTint(Ui.TEXT2)
+            noteIcon.draw(c)
+            end -= dp(7f)
+        }
+        // the source: a coloured dot and its name
+        val source = Ui.ellipsize(pillP, rw.source, end - x - dp(26f) - if (rw.tags.isEmpty()) 0f else dp(34f))   // and for «+N»
+        r.right = x + pillP.measureText(source) + dp(26f)
         fill.color = Ui.withAlpha(a.source.color, if (Ui.light) 0.14f else 0.20f)
         c.drawRoundRect(r, ph / 2, ph / 2, fill)
         fill.color = a.source.color
         c.drawCircle(x + dp(10f), r.centerY(), dp(3.5f), fill)
         pillP.color = Ui.TEXT
-        c.drawText(text, x + dp(18f), r.centerY() - (pillP.ascent() + pillP.descent()) / 2, pillP)
-        drawTags(c, rw.tags, right - sign)
-        // начало заметки — справа от плашки источника
-        if (rw.note.isNotEmpty()) {
-            val nx = r.right + dp(10f)
-            pillP.color = Ui.TEXT3
-            c.drawText(if (right - nx > dp(40f)) Ui.ellipsize(pillP, "✎ " + rw.note.replace('\n', ' '), right - nx) else "✎", nx,
-                r.centerY() - (pillP.ascent() + pillP.descent()) / 2, pillP)
-        }
+        c.drawText(source, x + dp(18f), r.centerY() - (pillP.ascent() + pillP.descent()) / 2, pillP)
+        drawTags(c, rw.tags, end)
     }
 
     /** Tags as tinted labels to the right of [r] (the source), up to [right]; those that do not fit become «+N». Moves [r] to the last one. */

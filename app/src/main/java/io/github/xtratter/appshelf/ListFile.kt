@@ -9,11 +9,12 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * A saved list: when and on which device it was made, the apps, the user's own links to their sources, and their tags.
+ * A saved list: when and on which device it was made, the apps, the user's own links to their sources, their tags, and
+ * the notes and ratings ([reviews]).
  * [limited] — the tags it was limited to: other apps were on the phone too, so it must not be taken for the whole list.
  */
 data class Snapshot(val created: Long, val device: String, val apps: List<AppInfo>, val links: Map<String, LinkEntry> = emptyMap(),
-                    val tags: Map<String, TagEntry> = emptyMap(), val limited: List<String> = emptyList())
+                    val tags: Map<String, TagEntry> = emptyMap(), val limited: List<String> = emptyList(), val reviews: ReviewBook = ReviewBook())
 
 /** Форматы файла со списком. JSON и CSV можно открыть обратно для восстановления. */
 enum class Format(val ext: String, val mime: String) {
@@ -100,11 +101,11 @@ object ListFile {
             put("installedMs", a.firstInstall)
             put("updatedMs", a.lastUpdate)
             put("system", a.system)
-            s.links[a.pkg]?.takeIf { it.links.isNotEmpty() || it.note.isNotBlank() }?.let { e ->
-                if (e.links.isNotEmpty()) put("links", Links.linksJson(e.links))
-                if (e.note.isNotBlank()) put("note", e.note)
+            s.links[a.pkg]?.takeIf { it.links.isNotEmpty() }?.let { e ->
+                put("links", Links.linksJson(e.links))
                 put("linksUpdated", e.updated)
             }
+            Reviews.put(this, s.reviews, a.pkg)
             s.tags[a.pkg]?.let { e ->   // also without tags: with its date it tells another phone that they were removed
                 put("tags", JSONArray(e.tags))
                 put("tagsUpdated", e.updated)
@@ -128,11 +129,11 @@ object ListFile {
         val arr = o.getJSONArray("apps")
         val links = HashMap<String, LinkEntry>()
         val tags = HashMap<String, TagEntry>()
+        val objects = HashMap<String, JSONObject>()
         val apps = (0 until arr.length()).map { i ->
             val a = arr.getJSONObject(i)
-            val ls = Links.parseLinks(a.optJSONArray("links"))
-            val note = a.optString("note")
-            if (ls.isNotEmpty() || note.isNotBlank()) links[a.getString("package")] = LinkEntry(a.optLong("linksUpdated"), ls, note)
+            objects[a.getString("package")] = a
+            Links.parseLinks(a.optJSONArray("links")).let { if (it.isNotEmpty()) links[a.getString("package")] = LinkEntry(a.optLong("linksUpdated"), it) }
             Tags.names(a.optJSONArray("tags")).let { if (it.isNotEmpty() || a.has("tagsUpdated")) tags[a.getString("package")] = TagEntry(a.optLong("tagsUpdated"), it) }
             AppInfo(
                 label = a.optString("label"),
@@ -146,21 +147,25 @@ object ListFile {
                 system = a.optBoolean("system"),
             )
         }
-        return Snapshot(o.optLong("createdMs"), o.optString("device"), apps, links, tags, Tags.names(o.optJSONArray("limitedToTags")))
+        // lists of older versions have one date for links and note; without a note they say nothing about it
+        val reviews = Reviews.read(objects) { if (it.has("note")) it.optLong("linksUpdated") else 0 }
+        return Snapshot(o.optLong("createdMs"), o.optString("device"), apps, links, tags, Tags.names(o.optJSONArray("limitedToTags")), reviews)
     }
 
     // ---------- CSV ----------
 
-    private val CSV_HEAD = listOf("label", "package", "version", "source", "installer", "initiator", "installed", "system", "links", "note", "tags")
+    private val CSV_HEAD = listOf("label", "package", "version", "source", "installer", "initiator", "installed", "system", "links", "note", "tags", "rate")
 
     private fun csv(s: Snapshot, sourceName: (Source) -> String): String = buildString {
-        // without tags the file is the same as from versions that do not know them, so that they can still edit it in place
+        // without tags or ratings the file is the same as from versions that do not know them, so that they can still edit it in place
         val withTags = s.tags.values.any { it.tags.isNotEmpty() }
-        append((if (withTags) CSV_HEAD else CSV_HEAD - "tags").joinToString(",")).append("\r\n")
+        val withRates = s.reviews.rates.values.any { it.rate > 0 }
+        append(CSV_HEAD.filter { (withTags || it != "tags") && (withRates || it != "rate") }.joinToString(",")).append("\r\n")
         for (a in s.apps) {
-            append(listOf(a.label, a.pkg, a.versionName, sourceName(a.source), a.installer, a.initiator,
-                date(a.firstInstall), a.system.toString(), s.links[a.pkg]?.links.orEmpty().joinToString(" ") { it.url },
-                s.links[a.pkg]?.note.orEmpty()).plus(if (withTags) listOf(Tags.cell(s.tags[a.pkg]?.tags.orEmpty())) else emptyList())
+            append(listOfNotNull(a.label, a.pkg, a.versionName, sourceName(a.source), a.installer, a.initiator,
+                date(a.firstInstall), a.system.toString(), s.links[a.pkg]?.links.orEmpty().joinToString(" ") { it.url }, s.reviews.note(a.pkg),
+                if (withTags) Tags.cell(s.tags[a.pkg]?.tags.orEmpty()) else null,
+                if (withRates) s.reviews.rate(a.pkg).let { if (it > 0) it.toString() else "" } else null)
                 .joinToString(",") { cell(it) }).append("\r\n")
         }
     }
@@ -204,15 +209,18 @@ object ListFile {
         fun col(r: List<String>, name: String) = head.indexOf(name).let { if (it >= 0) r.getOrElse(it) { "" } else "" }
         val links = HashMap<String, LinkEntry>()
         val tags = HashMap<String, TagEntry>()
+        val notes = HashMap<String, NoteEntry>()
+        val rates = HashMap<String, RateEntry>()
         val apps = rows.drop(1).filter { it.getOrElse(iPkg) { "" }.isNotBlank() }.map { r ->
-            // в CSV нет даты изменения ссылок: 0 — свои, более свежие ссылки на телефоне не перезапишутся
-            val urls = col(r, "links").split(' ').filter { Links.valid(it) }
-            val note = col(r, "note").trim()
-            if (urls.isNotEmpty() || note.isNotEmpty()) links[r[iPkg].trim()] = LinkEntry(0, urls.map { Link(it) }, note)
-            Tags.parseCell(col(r, "tags")).let { if (it.isNotEmpty()) tags[r[iPkg].trim()] = TagEntry(0, it) }   // no date either
+            // a CSV has no dates of changes: with 0 it does not replace what was set on the phone
+            val pkg = r[iPkg].trim()
+            col(r, "links").split(' ').filter { Links.valid(it) }.let { urls -> if (urls.isNotEmpty()) links[pkg] = LinkEntry(0, urls.map { Link(it) }) }
+            Tags.parseCell(col(r, "tags")).let { if (it.isNotEmpty()) tags[pkg] = TagEntry(0, it) }
+            col(r, "note").trim().let { if (it.isNotEmpty()) notes[pkg] = NoteEntry(0, it) }
+            Reviews.parseRate(col(r, "rate")).let { if (it > 0) rates[pkg] = RateEntry(0, it) }
             AppInfo(
                 label = col(r, "label").ifBlank { r[iPkg] },
-                pkg = r[iPkg].trim(),
+                pkg = pkg,
                 versionName = col(r, "version"),
                 installer = col(r, "installer"),
                 initiator = col(r, "initiator"),
@@ -220,7 +228,7 @@ object ListFile {
                 system = col(r, "system").equals("true", ignoreCase = true),
             )
         }
-        return Snapshot(0, "", apps, links, tags)
+        return Snapshot(0, "", apps, links, tags, reviews = ReviewBook(notes, rates))
     }
 
     private fun parseDay(s: String): Long = try {
@@ -233,20 +241,22 @@ object ListFile {
         append("# AppShelf — ").append(s.apps.size).append(" apps\n\n")
         if (s.device.isNotEmpty()) append(s.device).append(" · ")
         append(iso().format(Date(s.created))).append("\n\n")
-        val withLinks = s.links.values.any { it.links.isNotEmpty() }
-        val withNotes = s.links.values.any { it.note.isNotBlank() }
+        val withRates = s.reviews.rates.values.any { it.rate > 0 }
         val withTags = s.tags.values.any { it.tags.isNotEmpty() }
-        append("| App | Package | Source | Installed |").append(if (withTags) " Tags |" else "")
-            .append(if (withLinks) " Links |" else "").append(if (withNotes) " Note |" else "")
-            .append("\n|---|---|---|---|").append(if (withTags) "---|" else "").append(if (withLinks) "---|" else "").append(if (withNotes) "---|" else "").append("\n")
+        val withLinks = s.links.values.any { it.links.isNotEmpty() }
+        val withNotes = s.reviews.notes.values.any { it.note.isNotEmpty() }
+        val columns = listOfNotNull("App", "Package", "Source", "Installed", if (withRates) "Rate" else null, if (withTags) "Tags" else null,
+            if (withLinks) "Links" else null, if (withNotes) "Note" else null)
+        append(columns.joinToString(" | ", "| ", " |\n")).append("|").append("---|".repeat(columns.size)).append("\n")
         for (a in s.apps) {
             append("| ").append(md(a.label)).append(" | `").append(a.pkg).append("` | ")
                 .append(md(sourceName(a.source))).append(" | ").append(date(a.firstInstall)).append(" |")
+            if (withRates) append(" ").append(s.reviews.rate(a.pkg).let { if (it > 0) Reviews.text(it) else "" }).append(" |")
             if (withTags) append(" ").append(md(s.tags[a.pkg]?.tags.orEmpty().joinToString(", "))).append(" |")
             if (withLinks) append(" ").append(s.links[a.pkg]?.links.orEmpty().joinToString(" ") { l ->
                 "[" + md(l.label.ifBlank { Links.short(l.url) }).replace("]", "\\]") + "](" + l.url.replace(")", "%29") + ")"
             }).append(" |")
-            if (withNotes) append(" ").append(md(s.links[a.pkg]?.note.orEmpty())).append(" |")
+            if (withNotes) append(" ").append(md(s.reviews.note(a.pkg))).append(" |")
             append("\n")
         }
     }
@@ -279,18 +289,16 @@ object ListFile {
 
     /**
      * Format in which a readable list [text] can be rewritten in place without losing anything;
-     * null for a CSV with columns that AppShelf does not know, or with a «tags» column of another program that would be
-     * changed: names that are too long or repeated.
+     * null for a CSV with columns that AppShelf does not know, or with a «tags» or «rate» column of another program that
+     * would be changed: names that are too long or repeated, ratings other than 1 to 5.
      */
     fun ownFormat(text: String): Format? {
         val t = trimStart(text)
         if (t.startsWith("{")) return Format.JSON
         val rows = csvRows(t)
         val head = rows.firstOrNull().orEmpty().map { it.trim().lowercase() }
-        val iTags = head.indexOf("tags")
-        return Format.CSV.takeIf {
-            head.isNotEmpty() && head.all { it in CSV_HEAD } && (iTags < 0 || rows.drop(1).all { Tags.keeps(it.getOrElse(iTags) { "" }) })
-        }
+        fun all(column: String, keeps: (String) -> Boolean) = head.indexOf(column).let { i -> i < 0 || rows.drop(1).all { keeps(it.getOrElse(i) { "" }) } }
+        return Format.CSV.takeIf { head.isNotEmpty() && head.all { it in CSV_HEAD } && all("tags", Tags::keeps) && all("rate", Reviews::keeps) }
     }
 
     /** Прочитать сохранённый список (JSON или CSV — определяется по содержимому). */

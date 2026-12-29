@@ -29,11 +29,11 @@ class LinksEdgeTest {
         assertFalse(Links.same("https://example.com/a", "https://example.com/b"))
     }
 
-    @Test fun mergeKeepsOursOnTieAndTakesNewerEmptyAsDeleted() {
+    @Test fun mergeTakesTheOtherOnTieAndNewerEmptyAsDeleted() {
         val a = mapOf("p" to LinkEntry(10, listOf(l("https://a.b/1"))), "q" to LinkEntry(5, listOf(l("https://a.b/q"))))
         val b = mapOf("p" to LinkEntry(10, listOf(l("https://a.b/2"))), "q" to LinkEntry(9, emptyList()), "r" to LinkEntry(1, listOf(l("https://a.b/r"))))
-        val m = Links.merge(a, b)
-        assertEquals("https://a.b/1", m.getValue("p").links.single().url)
+        val m = Entry.merge(a, b)
+        assertEquals("https://a.b/2", m.getValue("p").links.single().url)
         assertTrue(m.getValue("q").links.isEmpty())          // более новое «удалено» побеждает
         assertEquals(3, m.size)
     }
@@ -60,11 +60,11 @@ class LinksEdgeTest {
     }
 
     @Test fun catalogAcceptsPersonalFormatAndDropsEmpty() {
-        val mine = mapOf("p" to LinkEntry(1, listOf(l("https://a.b/1")), "note"), "gone" to LinkEntry(2, emptyList()))
+        val mine = mapOf("p" to LinkEntry(1, listOf(l("https://a.b/1"))), "gone" to LinkEntry(2, emptyList()))
         val cat = Links.parseCatalog(Links.writeMine(mine))
         assertEquals(setOf("p"), cat.keys)
         val back = Links.parseMine(Links.writeMine(mine))
-        assertEquals("note", back.getValue("p").note)
+        assertEquals(mine, back)
         assertTrue(back.getValue("gone").links.isEmpty())
     }
 }

@@ -63,9 +63,10 @@ class MainActivity : Activity() {
     private lateinit var searchField: EditText
     private lateinit var summary: LinearLayout
     internal lateinit var chipsBox: LinearLayout
-    /** Both rows of filters, by source and by tag. */
+    /** All rows of filters: by source, by tag, by note and rating. */
     private lateinit var chipsScroll: View
     internal lateinit var tagsRow: HorizontalScrollView
+    internal lateinit var reviewsRow: HorizontalScrollView
 
     /** Открыт поиск: сводка и фильтры скрыты, найденное — сразу под строкой поиска. */
     private val searching get() = searchBox.visibility == View.VISIBLE
@@ -94,6 +95,9 @@ class MainActivity : Activity() {
     internal var filter: Source? = null
     /** Filter by tags: apps with at least one of these; works together with [filter]. */
     internal var tagFilter: Set<String> = emptySet()
+    /** Filter by rating: apps with one of these; and only apps with a note. */
+    internal var rateFilter: Set<Int> = emptySet()
+    internal var onlyNotes = false
     /** Выбор нескольких приложений (долгое нажатие на строку): отмеченные пакеты. */
     private val selected = LinkedHashSet<String>()
     private val selecting get() = selected.isNotEmpty()
@@ -146,6 +150,8 @@ class MainActivity : Activity() {
         outState.putBoolean("searchOpen", searchOpen)
         outState.putString("filter", filter?.name)
         outState.putStringArrayList("tagFilter", ArrayList(tagFilter))
+        outState.putIntegerArrayList("rateFilter", ArrayList(rateFilter))
+        outState.putBoolean("onlyNotes", onlyNotes)
         outState.putBoolean("noLink", noLink)
         outState.putBoolean("onlyUpdates", onlyUpdates)
         outState.putBoolean("missingOnly", missingOnly)
@@ -176,6 +182,8 @@ class MainActivity : Activity() {
         searchOpen = b.getBoolean("searchOpen")
         filter = b.getString("filter")?.let { n -> Source.entries.firstOrNull { it.name == n } }
         tagFilter = b.getStringArrayList("tagFilter").orEmpty().toSet()
+        rateFilter = b.getIntegerArrayList("rateFilter").orEmpty().toSet()
+        onlyNotes = b.getBoolean("onlyNotes")
         noLink = b.getBoolean("noLink")
         onlyUpdates = b.getBoolean("onlyUpdates")
         missingOnly = b.getBoolean("missingOnly")
@@ -494,10 +502,11 @@ class MainActivity : Activity() {
         val sources = chipRow()
         chipsBox = sources.getChildAt(0) as LinearLayout
         tagsRow = chipRow()
+        reviewsRow = chipRow()
         chipsScroll = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(sources)
-            addView(tagsRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8f) })
+            for (row in listOf(tagsRow, reviewsRow)) addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8f) })
         }
         box.addView(chipsScroll, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6f) })
         Help.attach(summary, R.string.h_summary_t, R.string.h_summary)
@@ -780,15 +789,14 @@ class MainActivity : Activity() {
 
     internal fun selectedApps() = installed.orEmpty().filter { it.pkg in selected }
 
-    /** Поделиться отмеченными: текстом, со ссылками и заметками. */
+    /** Share the selected apps as text, with ratings, links and notes. */
     private fun shareSelected() {
         val apps = ListFile.sorted(selectedApps())
         if (apps.isEmpty()) return
+        val reviews = ReviewStore.book(this)
         val text = apps.joinToString("\n") { a ->
-            val links = LinkStore.get(this, a.pkg).joinToString(" ") { it.url }
-            val note = LinkStore.note(this, a.pkg)
-            "• ${a.label} — ${a.pkg} — ${sourceText(a)}" + (if (links.isNotEmpty()) " — $links" else "") +
-                (if (note.isNotEmpty()) " — $note" else "")
+            listOf("• ${a.label}", a.pkg, sourceText(a), reviews.rate(a.pkg).let { if (it > 0) Reviews.text(it) else "" },
+                LinkStore.get(this, a.pkg).joinToString(" ") { it.url }, reviews.note(a.pkg)).filter { it.isNotEmpty() }.joinToString(" — ")
         }
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
@@ -851,7 +859,10 @@ class MainActivity : Activity() {
         renderSummary()
     }
 
-    internal fun clearFilters() { filter = null; tagFilter = emptySet(); noLink = false; onlyUpdates = false }
+    internal fun clearFilters() { filter = null; tagFilter = emptySet(); rateFilter = emptySet(); onlyNotes = false; noLink = false; onlyUpdates = false }
+
+    /** Is any filter on? */
+    internal val filtered get() = filter != null || tagFilter.isNotEmpty() || rateFilter.isNotEmpty() || onlyNotes || noLink || onlyUpdates
 
     private fun closeRestore() = leaving {
         stopQueue()
@@ -913,6 +924,8 @@ class MainActivity : Activity() {
         val apps = currentSorted() ?: run { adapter.update(emptyList()); renderChips(emptyList(), memo()); return }
         val memo = memo()
         val tags = TagStore.book(this)
+        val reviews = ReviewStore.book(this)
+        if (ReviewStore.tellDamaged(this)) NoteDialog.damaged(this)
         renderChips(apps, memo)
         val restoring = restore != null
         var shown = apps
@@ -920,6 +933,7 @@ class MainActivity : Activity() {
         if (!searching) {
             filter?.let { f -> shown = shown.filter { it.source == f } }
             tags.withAny(tagFilter)?.let { t -> shown = shown.filter { it.pkg in t } }
+            shown = shown.filter { reviews.matches(it.pkg, rateFilter, onlyNotes) }
             if (!restoring && noLink) shown = shown.filter { memo.needsLink(it) }
             if (!restoring && onlyUpdates) shown = shown.filter { memo.update(it) != null }
         }
@@ -927,7 +941,7 @@ class MainActivity : Activity() {
         if (query.isNotEmpty()) {
             val q = query.lowercase()
             // ищем и по названию, и по пакету, и по своим заметкам
-            shown = shown.filter { model.matches(it, q) { LinkStore.note(this, it.pkg) } }
+            shown = shown.filter { model.matches(it, q) { reviews.note(it.pkg) } }
         }
         shownApps = shown
         // отмеченные, которых больше нет, из выбора убираем (в режиме восстановления — которых нет в открытом списке)
@@ -947,7 +961,7 @@ class MainActivity : Activity() {
                 update = if (restoring) null else memo.update(a)?.let { Updates.numbers(it.tag).joinToString(".").ifEmpty { it.tag } },
                 link = if (missing) LinkStore.forApp(this, a.pkg).firstOrNull()?.let { getString(Links.kind(it.first.url).title) }
                     ?: backupToRestore(a)?.let { getString(R.string.bk_row) } else null,
-                note = LinkStore.note(this, a.pkg), tags = tags.of(a.pkg))
+                note = reviews.note(a.pkg), tags = tags.of(a.pkg), rate = reviews.rate(a.pkg))
         }
         // Expressive: строки одной буквы — общая группа (первая и последняя — с крупными углами)
         for (i in items.indices) {
@@ -956,7 +970,7 @@ class MainActivity : Activity() {
             r.groupBottom = items.getOrNull(i + 1) !is Row
         }
         if (items.isEmpty()) items += getString(
-            if (restoring && missingOnly && query.isEmpty() && filter == null && tagFilter.isEmpty()) R.string.all_installed else R.string.nothing_found)
+            if (restoring && missingOnly && query.isEmpty() && !filtered) R.string.all_installed else R.string.nothing_found)
         adapter.update(items)
     }
 
@@ -1153,7 +1167,9 @@ class MainActivity : Activity() {
     /** Открыть список (из файла или с сервера) в режиме восстановления; [origin] — where to write its edits. */
     fun showSnapshot(s: Snapshot, origin: ListOrigin? = null) = leaving {
         // ссылки из списка — к своим; и свежий каталог / ссылки с сервера, раз уж настраиваем телефон
+        LinkStore.opened(s)
         LinkStore.import(this, s.links)
+        if (!ReviewStore.import(this, s.reviews)) NoteDialog.notSaved(this)
         TagDialogs.load(this, s.tags)
         refreshLinks(catalogAge = 60 * 60 * 1000L, forceDav = true)
         refreshBackups()   // для каких недостающих есть резервные копии APK

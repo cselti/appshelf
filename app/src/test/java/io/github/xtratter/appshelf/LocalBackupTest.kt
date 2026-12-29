@@ -108,15 +108,19 @@ class LocalBackupTest {
 
     @Test
     fun contentFingerprintIgnoresTimestampButDetectsContentChanges() {
-        val links = mapOf("io.github.xtratter.appshelf" to LinkEntry(1000L, listOf(Link("https://github.com/Xtratter/appshelf")), "keep"))
-        val snap1 = Snapshot(ts("2026-10-20 10:00:00"), "Pixel 8 · Android 15", sampleApps, links)
-        val snap2 = Snapshot(ts("2026-10-21 21:00:00"), "Pixel 8 · Android 15", sampleApps, links)
+        val pkg = "io.github.xtratter.appshelf"
+        val links = mapOf(pkg to LinkEntry(1000L, listOf(Link("https://github.com/Xtratter/appshelf"))))
+        val reviews = ReviewBook(mapOf(pkg to NoteEntry(1000L, "keep")), mapOf(pkg to RateEntry(1000L, 4)))
+        val snap1 = Snapshot(ts("2026-10-20 10:00:00"), "Pixel 8 · Android 15", sampleApps, links, reviews = reviews)
+        val snap2 = snap1.copy(created = ts("2026-10-21 21:00:00"))
         val snapAppChanged = snap1.copy(apps = sampleApps.dropLast(1))
-        val snapNoteChanged = snap1.copy(links = mapOf("io.github.xtratter.appshelf" to LinkEntry(1000L, listOf(Link("https://github.com/Xtratter/appshelf")), "updated")))
+        val snapNoteChanged = snap1.copy(reviews = reviews.copy(notes = mapOf(pkg to NoteEntry(1000L, "updated"))))
+        val snapRateChanged = snap1.copy(reviews = reviews.copy(rates = mapOf(pkg to RateEntry(1000L, 5))))
 
         assertEquals(LocalBackup.contentFingerprint(snap1), LocalBackup.contentFingerprint(snap2))
         assertNotEquals(LocalBackup.contentFingerprint(snap1), LocalBackup.contentFingerprint(snapAppChanged))
         assertNotEquals(LocalBackup.contentFingerprint(snap1), LocalBackup.contentFingerprint(snapNoteChanged))
+        assertNotEquals(LocalBackup.contentFingerprint(snap1), LocalBackup.contentFingerprint(snapRateChanged))
     }
 
     @Test

@@ -7,8 +7,8 @@ import java.io.IOException
 import java.util.Locale
 
 /**
- * Where tags are kept: tags.json on the phone. Not in links.json: there one date covers the whole entry of an app, so
- * a note changed on another phone would replace the tags too, and older versions of AppShelf would drop them.
+ * Where tags are kept: tags.json on the phone. Not in links.json: older versions of AppShelf rewrite that file on the
+ * server and would drop them.
  */
 object TagStore {
     private var book: TagBook? = null
@@ -50,18 +50,8 @@ object TagStore {
         val old = book(ctx)
         val new = edit(old, System.currentTimeMillis())
         if (new == old) return true
-        val f = file(ctx)
-        val tmp = File(f.path + ".tmp")
-        try {
-            // on the disk before the rename: otherwise a power cut could leave an empty file
-            FileOutputStream(tmp).use { it.write(Tags.write(new).toByteArray()); it.fd.sync() }
-        } catch (e: IOException) {
-            tmp.delete()
-            return false
-        }
-        if (damaged && !f.renameTo(File(f.path + ".damaged"))) return false
+        if (!writeSafely(file(ctx), Tags.write(new), damaged)) return false
         damaged = false
-        if (!tmp.renameTo(f)) return false
         book = new
         return true
     }
@@ -86,4 +76,21 @@ object TagStore {
     @Synchronized
     fun chosen(ctx: Context, p: Prefs): Pair<TagBook, List<String>> =
         book(ctx).let { b -> b to if (p.saveByTags) b.known(p.saveTags).map { it.name } else emptyList() }
+}
+
+/**
+ * Replace the file [f] with [text]; false — it could not be written (the storage is full). A [damaged] file, which could
+ * not be read, is not lost: it is moved aside first.
+ */
+internal fun writeSafely(f: File, text: String, damaged: Boolean = false): Boolean {
+    val tmp = File(f.path + ".tmp")
+    try {
+        // on the disk before the rename: otherwise a power cut could leave an empty file
+        FileOutputStream(tmp).use { it.write(text.toByteArray()); it.fd.sync() }
+    } catch (e: IOException) {
+        tmp.delete()
+        return false
+    }
+    if (damaged && f.exists() && !f.renameTo(File(f.path + ".damaged"))) return false
+    return tmp.renameTo(f)
 }

@@ -18,7 +18,7 @@ which apps are missing and opens each one in the right store.
 - **Source** of every app: Google Play, F-Droid (and Droid-ify, Neo Store, Aurora Droid), Aurora Store, Obtainium, RuStore,
   GetApps, Galaxy Store, AppGallery, Amazon — or an **APK file**, including the app it was opened from ("APK · via Telegram")
 - **Install date**, version and last update in the app card
-- **Search** by name, package or your notes (tap anywhere on the top bar), **filter chips** by source and by tag, optional system apps
+- **Search** by name, package or your notes (tap anywhere on the top bar), **filter chips** by source, tag, rating and note, optional system apps
 - **Tags**: group apps your way — a tag has a name and a colour, an app can have any number of them; tap one or more tags in the row under the source chips
   to show only their apps, long-press a tag to rename it, change its colour, choose or save its apps, or delete it. Tag names are saved with the list (JSON, CSV, Markdown) and come back when you open a JSON or CSV one; "Apps with tags" in the save dialog makes the saved list of the apps with the tags you tick. Tags, with their colours and apps, are also part of the app settings backup
 - **Save the list** as JSON (to restore later), Markdown (to read, e.g. in Obsidian) or CSV (for spreadsheets), or share it as text
@@ -34,14 +34,15 @@ which apps are missing and opens each one in the right store.
 - **APK backups**: copies of apps you cannot get anywhere else (installed from APK files, or all apps) on the WebDAV server or in a folder; split apps are packed into one .apks; only changed versions are uploaded, optionally with every scheduled send; on a new phone "Install from the backup" (also in "Install all one by one")
 - **Select several apps** (long-press a row): save only them (a list file or APK copies), tag them, uninstall them one after another, leave out of / put back into the list, share
 - **App settings backup**: save all AppShelf settings to a file or to this phone's folder on the WebDAV server (with or without the WebDAV password) and restore them — on this phone or another
-- **Notes** in the app card — why you need the app, which account, what to set up; they travel with the list and via WebDAV to a new phone, show in the list and are searchable
+- **Notes** in the app card — why you need the app, which account, what to set up; they travel with the list and via WebDAV to a new phone and are searchable; an icon in the list marks the apps that have one
+- **Ratings** in the app card — 1 to 5 stars with one tap, with or without a note; shown in the list, saved with it (JSON, CSV, Markdown) and shared by your phones via WebDAV
 - **Where to download**: your own links for each app (GitHub, Telegram, a site…) in the app card, saved with the list
   and shared by all phones via WebDAV; plus a shared [link catalog](https://github.com/Xtratter/appshelf-sources) on GitHub;
   a GitHub link installs the APK from the latest release right in AppShelf, as does a direct .apk link; GitHub / GitLab / Codeberg links can also go to Obtainium. In restore mode an APK backup comes first (unless it is older than the version in the list and there is a direct link or a store), then the link, then the store
 - **Long-press help**: hold a finger on a button or item to see what it does
 - **Save & restore** in one window: what is protected and when, two big buttons Save and Restore, plus collapsible Automation (WebDAV, local backup, APK backups) and What to save
 - **Local backup**: save the list as JSON to a folder on the phone (keeping up to 50 timestamped versions, or overwriting one file) or a single file (a cloud drive, a memory card…) — on a schedule (daily, on chosen days of the week, or every N days), when AppShelf opens, or both; works completely offline, and missed runs are caught up later
-- **Restore mode**: open a saved list — see how many apps are missing, show only those, filter them by source or tag, and tap to install each from its store — or **install all one by one**: AppShelf opens each missing app in turn and moves on as soon as it is installed
+- **Restore mode**: open a saved list — see how many apps are missing, show only those, filter them by source, tag, rating or note, and tap to install each from its store — or **install all one by one**: AppShelf opens each missing app in turn and moves on as soon as it is installed
 - **Edit a saved list**: open it and tap Edit list to add apps from this phone or remove some, then save it to the same file (on the phone or on the WebDAV server) or as a new one
 - **Haptic feedback** like a Taptic Engine: crisp clicks on buttons, a double click on success, a thud on errors; strength or off in menu ⋮ → Vibration
 - **Material 3 Expressive design**: tonal surfaces, a hero summary card with a big count, list rows grouped by letter, large buttons that change shape when pressed, tonal filter chips and a floating "Save" button for the main action; the surfaces are slightly translucent (Theme → Transparency switches it off)
@@ -75,7 +76,8 @@ app/src/main/java/io/github/xtratter/appshelf/
 ├── ListEdit.kt, ListEditDialog.kt ← editing an opened saved list
 ├── Tags.kt, TagStore.kt, TagDialogs.kt ← tags: logic, storage, windows; Chips.kt — filter chips
 ├── SaveChoice.kt     ← what goes into the saved list: ticked apps or tags, apps left out
-├── Links.kt, LinkStore.kt ← links to sources: your own, WebDAV links.json, the catalog
+├── Reviews.kt, ReviewStore.kt ← notes and ratings: logic, storage; NoteDialog.kt, Stars.kt — the note window and the stars
+├── Links.kt, LinkStore.kt ← links to sources: your own, the catalog; WebDAV links.json with links, notes and ratings
 ├── WebDav.kt         ← small WebDAV client (PUT, GET, PROPFIND, MKCOL)
 ├── Schedule.kt       ← when the next scheduled backup or send is due
 ├── Sync.kt           ← WebDAV alarm → send; waits for network if needed; SyncDialog.kt — settings
@@ -92,7 +94,7 @@ app/src/main/java/io/github/xtratter/appshelf/
 ```sh
 ./gradlew assembleRelease      # → release build (R8), sign it with apksigner
 ./gradlew installDebug         # install a debug build on a connected emulator or phone
-./gradlew testDebugUnitTest    # tests: sources, sorting, file formats, tags, schedule
+./gradlew testDebugUnitTest    # tests: sources, sorting, file formats, tags, notes and ratings, schedule
 ```
 
 You need JDK 17 and the Android SDK (platform 35, build-tools 35.0.0). No libraries.

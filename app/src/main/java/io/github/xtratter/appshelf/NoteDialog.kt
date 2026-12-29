@@ -1,17 +1,20 @@
 package io.github.xtratter.appshelf
 
+import io.github.xtratter.uikit.Haptics
 import android.app.AlertDialog
 import android.text.InputType
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 
-/** Заметка к приложению: несколько строк свободного текста; сохраняется вместе со ссылками (и на WebDAV). */
+/** The note about an app: a few lines of free text; and the messages about notes and ratings, which are kept together ([ReviewStore]). */
 object NoteDialog {
     fun show(a: MainActivity, pkg: String, label: String, done: () -> Unit) {
         val dp = a.resources.displayMetrics.density
         fun px(v: Float) = (v * dp).toInt()
-        val old = LinkStore.note(a, pkg)
+        val old = ReviewStore.book(a).note(pkg)
+        fun save(note: String) { if (!ReviewStore.setNote(a, pkg, note)) notSaved(a); done() }
         val box = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(px(22f), px(22f), px(22f), px(4f))
@@ -32,12 +35,25 @@ object NoteDialog {
         box.addView(field)
         val b = AlertDialog.Builder(a)
             .setView(box)
-            .setPositiveButton(R.string.dav_save) { _, _ -> LinkStore.setNote(a, pkg, field.text.toString()); done() }
+            .setPositiveButton(R.string.dav_save) { _, _ -> save(field.text.toString()) }
             .setNegativeButton(android.R.string.cancel) { _, _ -> done() }
-        if (old.isNotEmpty()) b.setNeutralButton(R.string.lk_delete) { _, _ -> LinkStore.setNote(a, pkg, ""); done() }
+        if (old.isNotEmpty()) b.setNeutralButton(R.string.lk_delete) { _, _ -> save("") }
         val d = b.create()
         d.show()
         Ui.glassDialog(d)
         focusField(d, field)
+    }
+
+    /** A note or a rating could not be written. */
+    fun notSaved(a: MainActivity) {
+        Haptics.play(Haptics.Kind.ERROR)
+        Toast.makeText(a, R.string.rv_not_saved, Toast.LENGTH_LONG).show()
+    }
+
+    /** The file with the notes and ratings cannot be read: how to get them back. */
+    fun damaged(a: MainActivity) {
+        AlertDialog.Builder(a).setTitle(R.string.rv_title).setMessage(R.string.rv_damaged)
+            .setPositiveButton(android.R.string.ok, null)
+            .show().also { Ui.glassDialog(it) }
     }
 }

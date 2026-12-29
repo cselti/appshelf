@@ -44,18 +44,25 @@ object ListEdit {
     /**
      * The list [s] without the [excluded] packages and with those [installed] apps that are not excluded.
      * Everything not mentioned in [excluded] stays, so entries hidden from the checklist (system apps) are not lost.
-     * Links and notes: the newer of the saved ones and the user's own ([mine]). Tags of apps that were in the list stay
-     * as they are there, so that this phone's tags do not get into a list from somebody else: the user's own ([myTags])
-     * are only for added apps and for those tagged after the list was opened ([opened]).
+     * Links, notes and ratings: the newer of the saved ones and the user's own ([mine], [myReviews]). Tags of apps that
+     * were in the list stay as they are there, so that this phone's tags do not get into a list from somebody else: the
+     * user's own ([myTags]) are only for added apps and for those tagged after the list was opened ([opened]). The same
+     * goes for links, notes and ratings without a date (CSV), or what was changed or cleared in a spreadsheet would be lost.
      */
     fun apply(s: Snapshot, installed: List<AppInfo>, excluded: Set<String>, mine: Map<String, LinkEntry>,
-              myTags: Map<String, TagEntry> = emptyMap(), opened: Long = Long.MAX_VALUE): Snapshot {
+              myTags: Map<String, TagEntry> = emptyMap(), opened: Long = Long.MAX_VALUE, myReviews: ReviewBook = ReviewBook()): Snapshot {
         val apps = candidates(s.apps, installed).filter { it.pkg !in excluded }
         val pkgs = apps.mapTo(HashSet()) { it.pkg }
         val before = s.apps.mapTo(HashSet()) { it.pkg }
-        val newTags = myTags.filter { (pkg, e) -> pkg !in before || e.updated >= opened }
-        return s.copy(apps = apps, links = Links.merge(s.links, mine).filterKeys { it in pkgs },
-            tags = Tags.merge(s.tags, newTags).filterKeys { it in pkgs })
+        fun isNew(pkg: String, e: Entry) = pkg !in before || e.updated >= opened
+        fun <E : Entry> newer(saved: Map<String, E>, own: Map<String, E>) =
+            Entry.merge(saved, own.filter { (pkg, e) ->
+                isNew(pkg, e) || (s.created > 0 && saved[pkg].let { it == null || (it.updated > 0 && e.updated > it.updated) })
+            })
+        val reviews = ReviewBook(newer(s.reviews.notes, myReviews.notes), newer(s.reviews.rates, myReviews.rates))
+        // removed links are not written to a file, so they must not make the list differ from the saved one
+        return s.copy(apps = apps, links = newer(s.links, mine).filter { (pkg, e) -> pkg in pkgs && e.links.isNotEmpty() },
+            tags = Entry.merge(s.tags, myTags.filter { (pkg, e) -> isNew(pkg, e) }).filterKeys { it in pkgs }, reviews = reviews.only(pkgs))
     }
 
     /** Suggested name for a copy: «AppShelf-2026-11-13.csv» → «AppShelf-2026-11-13-edited.json». */

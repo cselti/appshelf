@@ -59,7 +59,7 @@ android emulator stop <serial>
 
 - **Leave the user's emulator or phone alone**: a device that is already running (see `adb devices`) has the user's own data. Do not install, clear or change anything there unless the user asks; use another AVD, always pass the serial, and stop only what you started.
 - The same AVD cannot run twice, unless every instance was started with `emulator -read-only`. If the only AVD is in use, make a separate one.
-- Go through the user's steps from start to end, including Cancel, going back, and what is really stored (`adb shell run-as io.github.xtratter.appshelf cat files/tags.json`, `shared_prefs/prefs.xml`) or written to the saved file.
+- Go through the user's steps from start to end, including Cancel, going back, and what is really stored (`adb shell run-as io.github.xtratter.appshelf cat files/tags.json`, `files/reviews.json`, `shared_prefs/prefs.xml`) or written to the saved file.
 - For new or changed screens also check: Russian, light and dark theme, rotation, a narrow screen (`adb shell wm size` / `wm density`) and a large font (`settings put system font_scale 2.0`).
 
 ### Updating the documentation
@@ -76,13 +76,18 @@ Describe what the app does now, not how it changed. `CHANGELOG.md`, `CHANGELOG.r
 ## Architecture & File Map
 
 - **Domain & scanning** (`app/src/main/java/io/github/xtratter/appshelf/`):
-  - `Model.kt` (`AppInfo`, `Source`, `UpdateItem`), `Apps.kt` (parallel `PackageManager` load + unchanged-app cache), `AppListModel.kt` (sort/search/memo cache)
+  - `Model.kt` (`AppInfo`, `Source`, `UpdateItem`; `Entry`: what the user has set for an app, with its date, and the one merge rule for links, tags, notes and ratings), `Apps.kt` (parallel `PackageManager` load + unchanged-app cache), `AppListModel.kt` (sort/search/memo cache)
   - `Prefs.kt`, `Secret.kt` (Keystore AES-GCM), `Passphrase.kt` (PBKDF2 + AES-GCM)
 - **Serialization & export**:
   - `ListFile.kt` (JSON/CSV/Markdown, sorting, sections), `FileActions.kt`, `SettingsIO.kt`
   - `ListEdit.kt` (editing an opened saved list, `ListOrigin`: where it came from)
 - **Tags**:
-  - `Tags.kt` (`Tag`, `TagEntry`, `TagBook`: pure logic, merge by date), `TagStore.kt` (`files/tags.json`, separate from `links.json`), `TagDialogs.kt`; the filter rows (sources and tags) are in `Chips.kt`. Colors never go into saved lists; names, colors and assignments are in the exported settings (`SettingsIO.kt`)
+  - `Tags.kt` (`Tag`, `TagEntry`, `TagBook`: pure logic, merge by date), `TagStore.kt` (`files/tags.json`, separate from `links.json`), `TagDialogs.kt`; the filter rows (sources; tags; note and ratings) are in `Chips.kt`, and `MainActivity.filtered` must know every filter. Colors never go into saved lists; names, colors and assignments are in the exported settings (`SettingsIO.kt`)
+- **Notes & ratings**:
+  - `Reviews.kt` (`NoteEntry`, `RateEntry`, `ReviewBook`: pure logic, fields in files), `ReviewStore.kt` (`files/reviews.json`, separate from `links.json`), `NoteDialog.kt`, `Stars.kt`. A note and a rating do not depend on each other, and each has its own date
+  - On the WebDAV server they stay in `links.json` with the links: older versions read and write notes there, with one date (`updated`) for links and note. A second file would make them lose notes. `Links.writeMine` says what must stay in it
+  - Files have `rate` as a whole number from 1 to 5 (Markdown: `4 ⭐`); without ratings, lists are the same as before. A saved list has no removed notes and ratings, only their absence, which changes nothing on the phone
+  - Entries from a CSV have no date (0). Of two such, the one from the list opened later wins, also against the server (`Opened`); editing a list keeps them (`ListEdit.apply`)
 - **What goes into the saved list**:
   - `SaveChoice.kt`: ticked apps (`Prefs.saveSkipped`) or ticked tags (`Prefs.saveTags`), the one confirmed last is used (`Prefs.saveByTags`), and neither changes the ticks of the other. The rule itself is `ListFile.chosen`
   - The "left out" marks (`Prefs.excluded`) are separate: no choice changes them, and a marked app is neither offered nor saved, whichever way is used. Only an explicit selection in the main list can still save it
@@ -90,7 +95,7 @@ Describe what the app does now, not how it changed. `CHANGELOG.md`, `CHANGELOG.r
 - **WebDAV, local backup & scheduling**:
   - `WebDav.kt`, `Sync.kt`, `LocalBackup.kt` (offline SAF folder/file backup, version rotation, `AlarmManager` + `JobScheduler` with `NETWORK_TYPE_NONE`), `Schedule.kt`, `ServerLists.kt`, `SchedulePicker.kt`
 - **Links & GitHub updates**:
-  - `Links.kt`, `LinkStore.kt`, `Updates.kt`, `UpdateNotifier.kt`, `UpdateAll.kt`
+  - `Links.kt`, `LinkStore.kt` (also the sync of links, notes and ratings), `Updates.kt`, `UpdateNotifier.kt`, `UpdateAll.kt`
 - **APK backups, install/restore & history**:
   - `ApkBackup.kt`, `ApkInstaller.kt`, `Uninstaller.kt`, `InstallReceiver.kt`, `InstallUi.kt`
   - `RestorePlan.kt`, `Store.kt`, `History.kt`, `PhoneCompare.kt`
@@ -101,7 +106,7 @@ Describe what the app does now, not how it changed. `CHANGELOG.md`, `CHANGELOG.r
 - **Vendored UI kit** (`app/src/main/java/io/github/xtratter/uikit/`):
   - 8 files copied from `Xtratter/android-ui-kit` v1.1 (`M3.kt`, `M3Dialog.kt`, `M3Drawables.kt`, `M3Widgets.kt`, `EdgeBlur.kt`, `Expressive.kt`, `Haptics.kt`, `Help.kt`). See `app/src/main/java/io/github/xtratter/uikit/AGENTS.md`.
 - **Unit tests** (`app/src/test/java/io/github/xtratter/appshelf/`):
-  - 13 pure-JVM JUnit 4 files: `ApkBackupTest.kt`, `LinksTest.kt`, `LinksEdgeTest.kt`, `ListEditTest.kt`, `ListFileTest.kt`, `ListModelTest.kt`, `LocalBackupTest.kt`, `PassphraseTest.kt`, `RestorePlanTest.kt`, `ScheduleTest.kt`, `TagsTest.kt`, `UpdateNotifierTest.kt`, `UpdatesEdgeTest.kt`.
+  - 14 pure-JVM JUnit 4 files: `ApkBackupTest.kt`, `LinksTest.kt`, `LinksEdgeTest.kt`, `ListEditTest.kt`, `ListFileTest.kt`, `ListModelTest.kt`, `LocalBackupTest.kt`, `PassphraseTest.kt`, `RestorePlanTest.kt`, `ReviewsTest.kt`, `ScheduleTest.kt`, `TagsTest.kt`, `UpdateNotifierTest.kt`, `UpdatesEdgeTest.kt`.
 - **Metadata & release**:
   - `docs/fdroid/io.github.xtratter.appshelf.yml`, `fastlane/metadata/android/{en-US,ru-RU}/`, `CHANGELOG.md`, `CHANGELOG.ru.md`.
 

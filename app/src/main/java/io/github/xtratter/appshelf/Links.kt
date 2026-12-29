@@ -18,11 +18,19 @@ enum class LinkKind(val title: Int, val obtainium: Boolean = false) {
     SITE(R.string.lk_site),
 }
 
+/** The user's own links of one app; an empty list — removed. */
+data class LinkEntry(override val updated: Long, val links: List<Link>) : Entry
+
 /**
- * Личные ссылки и заметка одного приложения и когда их меняли. При слиянии (телефон, WebDAV, открытый список)
- * побеждают более новые; пустой список — ссылки удалены (чтобы удаление тоже доходило до других телефонов).
+ * What opened lists have brought without a date (CSV) and the server does not have yet. In a sync it is newer than what
+ * the server has without a date: that is from a list opened earlier, or from another phone.
  */
-data class LinkEntry(val updated: Long, val links: List<Link>, val note: String = "")
+data class Opened(val links: Map<String, LinkEntry> = emptyMap(), val reviews: ReviewBook = ReviewBook()) {
+    /** Also with the list [s], opened now. */
+    fun plus(s: Snapshot) = Opened(Entry.merge(links, undated(s.links)), Reviews.merge(reviews, ReviewBook(undated(s.reviews.notes), undated(s.reviews.rates))))
+
+    private fun <E : Entry> undated(m: Map<String, E>) = m.filterValues { it.updated == 0L }
+}
 
 /** Ссылки: тип, короткая подпись, слияние, файлы. Без Android-зависимостей — проверяется unit-тестами. */
 object Links {
@@ -82,16 +90,6 @@ object Links {
 
     private fun key(url: String) = url.trim().lowercase().replace(Regex("^https?://(www\\.)?"), "").trimEnd('/')
 
-    /** Слияние личных ссылок: по каждому приложению побеждает более новая запись (при равенстве — [a]). */
-    fun merge(a: Map<String, LinkEntry>, b: Map<String, LinkEntry>): Map<String, LinkEntry> {
-        val out = HashMap(a)
-        for ((pkg, e) in b) {
-            val mine = out[pkg]
-            if (mine == null || e.updated > mine.updated) out[pkg] = e
-        }
-        return out
-    }
-
     /** Что показать для приложения: сначала свои ссылки, затем из каталога (без повторов); true — из каталога. */
     fun combined(mine: List<Link>?, catalog: List<Link>?): List<Pair<Link, Boolean>> {
         val out = ArrayList<Pair<Link, Boolean>>()
@@ -115,29 +113,42 @@ object Links {
         }
     }
 
-    /** Личные ссылки (links.json на телефоне и в WebDAV): с датой изменения, удалённые — пустым списком. */
-    fun writeMine(m: Map<String, LinkEntry>): String {
+    /**
+     * links.json: the user's own links with their dates and, on the WebDAV server, also the notes and ratings ([reviews]).
+     * Versions before reviews.json keep the note there too, with one date for it and the links: for them «updated» is the
+     * newest of both. «linksUpdated» and «noteUpdated» are always written, even 0: an entry without them is from such a version.
+     */
+    fun writeMine(m: Map<String, LinkEntry>, reviews: ReviewBook = ReviewBook()): String {
         val apps = JSONObject()
-        for (pkg in m.keys.sorted()) {
-            val e = m.getValue(pkg)
+        for (pkg in (m.keys + reviews.notes.keys + reviews.rates.keys).sorted()) {
+            val linked = m[pkg]?.updated ?: 0
+            val noted = reviews.notes[pkg]?.updated ?: 0
             apps.put(pkg, JSONObject().apply {
-                put("updated", e.updated); put("links", linksJson(e.links))
-                if (e.note.isNotBlank()) put("note", e.note)
+                put("updated", maxOf(linked, noted))
+                put("links", linksJson(m[pkg]?.links.orEmpty())); put("linksUpdated", linked)
+                put("noteUpdated", noted)
+                Reviews.put(this, reviews, pkg)
             })
         }
         return JSONObject().apply { put("format", MINE); put("version", 1); put("apps", apps) }.toString(2) + "\n"
     }
 
-    fun parseMine(text: String): Map<String, LinkEntry> {
+    /** The objects of the apps in links.json. */
+    private fun apps(text: String): Map<String, JSONObject> {
         if (text.isBlank()) return emptyMap()
         val o = JSONObject(text)
         require(o.optString("format") == MINE) { "not AppShelf links" }
         val apps = o.optJSONObject("apps") ?: return emptyMap()
-        return apps.keys().asSequence().associateWith { pkg ->
-            val e = apps.getJSONObject(pkg)
-            LinkEntry(e.optLong("updated"), parseLinks(e.optJSONArray("links")), e.optString("note"))
-        }
+        return apps.keys().asSequence().associateWith { apps.getJSONObject(it) }
     }
+
+    /** The links in links.json; see [writeMine] for the dates. */
+    fun parseMine(text: String): Map<String, LinkEntry> = apps(text).mapValues { (_, e) ->
+        LinkEntry(if (e.has("linksUpdated")) e.optLong("linksUpdated") else e.optLong("updated"), parseLinks(e.optJSONArray("links")))
+    }.filterValues { it.updated > 0 || it.links.isNotEmpty() }   // otherwise the app has only a note or a rating
+
+    /** The notes and ratings in links.json: on the server, or on the phone if an older version wrote it. */
+    fun parseReviews(text: String): ReviewBook = Reviews.read(apps(text)) { it.optLong("updated") }
 
     /** Каталог (sources.json): только ссылки, без дат и удалённых. */
     fun writeCatalog(m: Map<String, List<Link>>): String {

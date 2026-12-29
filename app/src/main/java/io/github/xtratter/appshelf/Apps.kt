@@ -135,10 +135,10 @@ object Apps {
         val apps = ListFile.chosen(all, prefs.showSystem, prefs.excluded, only, tagged, prefs.saveSkipped)
         val partial = only == null && tagged != null && apps.size < ListFile.chosen(all, prefs.showSystem, prefs.excluded).size
         val mine = LinkStore.mine(ctx)
-        val links = apps.mapNotNull { a -> mine[a.pkg]?.takeIf { it.links.isNotEmpty() || it.note.isNotBlank() }?.let { a.pkg to it } }.toMap()
+        val links = apps.mapNotNull { a -> mine[a.pkg]?.takeIf { it.links.isNotEmpty() }?.let { a.pkg to it } }.toMap()
         val tags = apps.mapNotNull { a -> book.apps[a.pkg]?.let { a.pkg to it } }.toMap()
         return Snapshot(System.currentTimeMillis(), device(ctx), ListFile.sorted(apps), links, tags,
-            if (partial) limit else emptyList())
+            if (partial) limit else emptyList(), ReviewStore.book(ctx).only(apps.mapTo(HashSet()) { it.pkg }))
     }
 
     private fun model(): String {

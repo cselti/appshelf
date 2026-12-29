@@ -62,5 +62,31 @@ enum class Source(val title: Int, val color: Int, val stores: List<String> = emp
     }
 }
 
+/**
+ * Something the user has set for an app: links, tags, a note, a rating. [updated] is when it was changed, 0 — not known
+ * (CSV files have no dates). An empty entry with a date means that it was removed, so an older one does not bring it back.
+ */
+interface Entry {
+    val updated: Long
+
+    companion object {
+        /**
+         * Merge the entries of two sources: for each app the newer one wins, and [b] if the dates are equal or there are none
+         * (CSV). [b] is what comes in, from a list or the server: if every phone kept its own one, they would never agree.
+         */
+        fun <E : Entry> merge(a: Map<String, E>, b: Map<String, E>): Map<String, E> {
+            val out = HashMap(a)
+            for ((pkg, e) in b) {
+                val mine = out[pkg]
+                if (mine == null || e.updated >= mine.updated) out[pkg] = e
+            }
+            return out
+        }
+
+        /** The date for a change made [now]: later than the entry it replaces even if the clock was moved back, so that the change is not lost in a merge. */
+        fun next(old: Entry?, now: Long): Long = maxOf(now, (old?.updated ?: 0) + 1)
+    }
+}
+
 /** Обновление с GitHub для «Обновить все»: что, откуда скачать, с какой версии на какую. */
 data class UpdateItem(val pkg: String, val label: String, val url: String, val from: String, val to: String)
