@@ -82,7 +82,7 @@ Describe what the app does now, not how it changed. `CHANGELOG.md`, `CHANGELOG.r
   - `ListFile.kt` (JSON/CSV/Markdown, sorting, sections), `FileActions.kt`, `SettingsIO.kt`
   - `ListEdit.kt` (editing an opened saved list, `ListOrigin`: where it came from)
 - **Tags**:
-  - `Tags.kt` (`Tag`, `TagEntry`, `TagBook`: pure logic, merge by date), `TagStore.kt` (`files/tags.json`, separate from `links.json`), `TagDialogs.kt`; the filter rows (sources; tags; note and ratings) are in `Chips.kt`, and `MainActivity.filtered` must know every filter. Colors never go into saved lists; names, colors and assignments are in the exported settings (`SettingsIO.kt`)
+  - `Tags.kt` (`Tag`, `TagEntry`, `TagBook`: pure logic, merge by date), `TagStore.kt` (`files/tags.json`, separate from `links.json`), `TagDialogs.kt`; the filter rows (sources, with «Left out» after «All»; tags; note and ratings) are in `Chips.kt`, and `MainActivity.filtered` must know every filter. Colors never go into saved lists; names, colors and assignments are in the exported settings (`SettingsIO.kt`)
 - **Notes & ratings**:
   - `Reviews.kt` (`NoteEntry`, `RateEntry`, `ReviewBook`: pure logic, fields in files), `ReviewStore.kt` (`files/reviews.json`, separate from `links.json`), `NoteDialog.kt`, `Stars.kt`. A note and a rating do not depend on each other, and each has its own date
   - On the WebDAV server they stay in `links.json` with the links: older versions read and write notes there, with one date (`updated`) for links and note. A second file would make them lose notes. `Links.writeMine` says what must stay in it
@@ -90,7 +90,7 @@ Describe what the app does now, not how it changed. `CHANGELOG.md`, `CHANGELOG.r
   - Entries from a CSV have no date (0). Of two such, the one from the list opened later wins, also against the server (`Opened`); editing a list keeps them (`ListEdit.apply`)
 - **What goes into the saved list**:
   - `SaveChoice.kt`: ticked apps (`Prefs.saveSkipped`) or ticked tags (`Prefs.saveTags`), the one confirmed last is used (`Prefs.saveByTags`), and neither changes the ticks of the other. The rule itself is `ListFile.chosen`
-  - The "left out" marks (`Prefs.excluded`) are separate: no choice changes them, and a marked app is neither offered nor saved, whichever way is used. Only an explicit selection in the main list can still save it
+  - The "left out" marks (`Prefs.excluded`) are separate: no choice changes them, and a marked app is neither offered nor saved, whichever way is used. Only an explicit selection in the main list can still save it. The «Left out» chip filters by the marks, a long press on it changes them
   - An empty list is never saved (`Sync.kt`, `LocalBackup.kt`, `SaveChoice.orTell`), and a list made by tags says so in the file (`Snapshot.limited`), so that it is not taken for the whole phone
 - **WebDAV, local backup & scheduling**:
   - `WebDav.kt`, `Sync.kt`, `LocalBackup.kt` (offline SAF folder/file backup, version rotation, `AlarmManager` + `JobScheduler` with `NETWORK_TYPE_NONE`), `Schedule.kt`, `ServerLists.kt`, `SchedulePicker.kt`

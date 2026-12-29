@@ -1,5 +1,6 @@
 package io.github.xtratter.appshelf
 
+import io.github.xtratter.uikit.Help
 import android.app.AlertDialog
 import android.view.Gravity
 import android.view.View
@@ -43,6 +44,25 @@ internal class DialogKit(val a: MainActivity, private val busy: () -> Boolean = 
             else Ui.pill(a, Ui.withAlpha(Ui.primary, 0.12f), Ui.withAlpha(Ui.primary, 0.3f))
             foreground = Ui.ripple(a, 100f)
             setOnClickListener { if (!busy()) onClick() }
+        }
+        /**
+         * A [text] of the summary and at its end an outlined [button] to do something about it; a long press on the button shows
+         * [title] and [help]. If there is little room (large font, narrow screen), the button is under the text.
+         */
+        fun action(text: String, color: Int, button: Int, title: Int, help: Int, onClick: () -> Unit) = LinearLayout(a).apply {
+            val beside = a.resources.configuration.run { screenWidthDp / fontScale } >= 300
+            orientation = if (beside) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            gravity = if (beside) Gravity.CENTER_VERTICAL else Gravity.START
+            setPadding(0, 0, 0, px(if (beside) 8f else 16f))   // under its text, the button must be closer to it than to the next one
+            addView(label(text, 14f, color).apply { setPadding(0, 0, 0, 0) },
+                if (beside) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(-1, -2))
+            addView(a.button(a.getString(button), false, onClick).apply {
+                // the button is as wide as its text, so the text must not adapt to the width of the button
+                setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE)
+                textSize = 14f
+                contentDescription = "${this.text}: $text"   // TalkBack: what it changes
+                Help.attach(this, title, help)
+            }, LinearLayout.LayoutParams(-2, px(40f)).apply { if (beside) marginStart = px(12f) else topMargin = px(6f) })
         }
         fun gap(h: Float) = LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(h) }
 }

@@ -59,7 +59,7 @@
     <string name="h_chip_updates">Показать только приложения, для которых на GitHub есть версия новее. Нажмите ещё раз — фильтр снимется.</string>
     <string name="h_chip_no_link">Показать только приложения из APK-файлов, для которых ещё нет ссылки на скачивание — ни вашей, ни из каталога. Нажмите ещё раз — фильтр снимется.</string>
     <string name="h_summary_t">Сводка</string>
-    <string name="h_summary">Сколько приложений, откуда они, когда список сохранялся и состояние WebDAV и локального сохранения. Удержание на строке списка — выбор нескольких приложений.</string>
+    <string name="h_summary">Сколько приложений, какие из них попадают в сохраняемый список, когда он сохранялся и состояние WebDAV и локального сохранения. Удержание на строке списка — выбор нескольких приложений.</string>
     <string name="h_history">Лента установок и удалений по дням; сравнение с другим телефоном на сервере.</string>
     <string name="h_catalog">Общий список ссылок для скачивания с GitHub — адрес, обновление, сколько приложений в нём.</string>
     <string name="h_rows">Сколько показывать в строке списка приложений: компактно, обычно или подробно. Список меняется сразу.</string>
@@ -70,7 +70,7 @@
     <string name="h_open">Запустить это приложение.</string>
     <string name="h_store">Открыть страницу приложения там, откуда оно установлено: Google Play, F-Droid, RuStore… Если магазина нет — поиск в интернете.</string>
     <string name="h_sys_settings">Системная карточка приложения: разрешения, память, остановка, удаление.</string>
-    <string name="h_exclude">Не сохранять это приложение в списке (файл, сервер, «Поделиться»), если только вы сами не отметите его и не сохраните выбранное или не поделитесь им. Его строка станет полупрозрачной.</string>
+    <string name="h_exclude">Не сохранять это приложение в списке (файл, сервер, «Поделиться»), если только вы сами не отметите его и не сохраните выбранное или не поделитесь им. Его строка станет полупрозрачной. Чип «Исключённые» над списком показывает только такие приложения; удерживайте его, чтобы изменить их набор.</string>
     <string name="h_uninstall">Удалить приложение — Android попросит подтвердить.</string>
     <string name="h_copy">Скопировать имя пакета, например для поиска или ссылки.</string>
     <string name="h_install">Открыть приложение в его магазине, чтобы установить. Своя ссылка или копия APK — кнопками выше.</string>
@@ -106,7 +106,6 @@
         <item quantity="many">приложений</item>
         <item quantity="other">приложения</item>
     </plurals>
-    <string name="more_sources">ещё %d</string>
     <string name="saved_at">Сохранено %1$s · %2$s</string>
     <string name="never_saved">Список ещё не сохранялся. Сохраните его (или включите локальное сохранение), чтобы восстановить приложения на новом телефоне.</string>
 
@@ -131,8 +130,10 @@
     <string name="select_count">Сохранится %1$d из %2$d</string>
     <string name="select_all">Выбрать все</string>
     <string name="select_none">Снять все</string>
+    <string name="change">Изменить</string>
+    <string name="show">Показать</string>
     <string name="done">Готово</string>
-    <string name="excluded_line">Не включаются в список: %d · изменить</string>
+    <string name="out_chip">Исключённые</string>
     <string name="exclude">Не включать в список</string>
     <string name="include">Включать в список</string>
     <string name="saved_to">Сохранено: %s</string>
@@ -193,7 +194,7 @@
 
     <string name="restore_title">ВОССТАНОВЛЕНИЕ</string>
     <string name="restore_missing">из %d не установлены</string>
-    <string name="restore_hidden">Скрыто системных приложений в списке: %d · показать</string>
+    <string name="restore_hidden">Скрыто системных приложений в списке: %d</string>
     <string name="restore_from">Список от %s</string>
     <string name="restore_hint">Сохранённый список</string>
     <string name="show_missing">Только недостающие</string>
@@ -219,6 +220,7 @@
     <string name="ed_warn_local_version">Похоже, это локальная копия с датой: AppShelf удаляет старые копии по мере появления новых. Чтобы сохранить изменения надолго, запишите их в новый файл.</string>
     <string name="ed_warn_csv">В этом CSV есть столбцы, которых AppShelf не знает. Чтобы их не потерять, сохраните изменения в новый файл.</string>
     <string name="ed_warn_sent">Этот файл отправил на сервер сам AppShelf: следующие отправки могут заменить или удалить его. Чтобы сохранить изменения надолго, запишите их в новый файл.</string>
+    <string name="h_restore_hidden">Показать и системные приложения этого списка. Настройка в меню не меняется.</string>
     <string name="h_edit">Добавить в открытый список приложения с этого телефона или убрать лишние, а затем сохранить в тот же файл или в новый.</string>
     <string name="st_installed">установлено</string>
     <string name="st_missing">установить ›</string>
@@ -548,13 +550,13 @@
     <string name="tg_damaged">Не удалось прочитать метки на этом телефоне. Чтобы вернуть их, откройте сохранённый раньше список или восстановите настройки.</string>
     <string name="sc_out_title">Исключено из списка</string>
     <string name="sc_out_count">Исключено %1$d из %2$d · отмеченные приложения не сохраняются</string>
-    <string name="sc_apps_line">Выбрано для списка: %1$d из %2$d · изменить</string>
+    <string name="sc_apps_line">Выбрано для списка: %1$d из %2$d</string>
     <string name="sc_none">Нечего сохранять: для списка не выбрано ни одного приложения</string>
     <string name="tg_saved_all">Метки не выбраны</string>
     <string name="tg_saved_only">Только с метками: %1$s · %2$d из %3$d</string>
     <string name="tg_saved_none">Метки не отмечены: в список попадают приложения из «Приложения в списке»</string>
     <string name="tg_saved_count">Сохранится %1$d из %2$d · приложения с отмеченными метками</string>
-    <string name="tg_saved_line">В список попадают только приложения с метками: %1$s (%2$d) · изменить</string>
+    <string name="tg_saved_line">В список попадают только приложения с метками: %1$s\u00A0(%2$d)</string>
     <string name="select_count_tags">Сохранится %1$d из %2$d — вместо приложений с метками</string>
     <string name="tg_limit_change">Изменить…</string>
     <string name="tg_limit_now">Теперь сохраняются только приложения с метками: %1$s. Это %2$d из %3$d — в файлах, на сервере и в локальном сохранении.</string>

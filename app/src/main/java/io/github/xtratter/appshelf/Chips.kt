@@ -6,6 +6,7 @@ import io.github.xtratter.uikit.Help
 import android.content.Context
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
@@ -22,27 +23,33 @@ internal fun dot(ctx: Context, color: Int, size: Float = 8f) = GradientDrawable(
     Ui.dp(ctx, size).toInt().let { setSize(it, it) }
 }
 
-/** Add a filter chip to the row [box]; [help] is what a long press explains. */
+/** Text on a selected chip, which has the accent colour: the background of the theme, light in the light one and dark in the others. */
+private val onSelected get() = Ui.base
+
+/** Add a filter chip to the row [box]; [help] is what a long press explains, 0 — it does something else. */
 internal fun MainActivity.addChip(box: LinearLayout, label: String, sel: Boolean, icon: Drawable?, help: Int, onClick: () -> Unit): TextView {
     val a = this
     val chip = TextView(a).apply {
         text = label
-        Help.attach(this, label.substringBefore(" · "), getString(help))
+        if (help != 0) Help.attach(this, label.substringBefore(" · "), getString(help))
         textSize = 13.5f
         typeface = Ui.medium
         gravity = Gravity.CENTER
         setPadding(dp(if (icon != null) 12f else 16f), 0, dp(16f), 0)
         if (Ui.EXPRESSIVE) {
-            // selected: a capsule in the secondary tone with a check mark; the others are rounded rectangles
-            if (sel) text = "✓  $label"
-            setTextColor(if (sel) Ui.onSecondaryContainer else Ui.TEXT)
-            background = if (sel) Expressive.pill(a, Ui.secondaryContainer, 100f)
-            else Ui.pill(a, Ui.surfaceContainer, Ui.ink(0x26), 12f)
+            // the same rounded rectangle in every state, only the colours change; not Ui.pill for the selected one: it is black in AMOLED
+            setTextColor(if (sel) onSelected else Ui.TEXT)
+            val shape = if (sel) Expressive.pill(a, Ui.primary, 12f) else Ui.pill(a, Ui.surfaceContainer, Ui.ink(0x26), 12f)
+            // wrapped, because Expressive.morph would turn a bare shape into a capsule after a press
+            background = InsetDrawable(shape, 0)
+            // some dots have a colour close to the accent, or the same
+            if (sel) (icon as? GradientDrawable)?.setStroke(dp(1.5f), onSelected)
         } else {
             setTextColor(if (sel) Ui.ON_ACCENT else Ui.TEXT)
             background = if (sel) Ui.pill(a, Ui.primary) else Ui.pill(a, Ui.card, Ui.ink(0x33))
         }
-        foreground = Ui.ripple(a, 100f)
+        isSelected = sel   // for TalkBack
+        foreground = Ui.ripple(a, if (Ui.EXPRESSIVE) 12f else 100f)
         if (icon != null) {
             if (icon.bounds.isEmpty) icon.setBounds(0, 0, icon.intrinsicWidth, icon.intrinsicHeight)
             setCompoundDrawablesRelative(icon, null, null, null)
@@ -55,7 +62,7 @@ internal fun MainActivity.addChip(box: LinearLayout, label: String, sel: Boolean
     return chip
 }
 
-/** All rows of filters for [apps]: the sources with «All», «Updates» and «APK without a link», the tags, and notes with ratings. */
+/** All rows of filters for [apps]: the sources with «All», «Left out», «Updates» and «APK without a link», the tags, and notes with ratings. */
 internal fun MainActivity.renderChips(apps: List<AppInfo>, memo: RenderMemo) {
     chipsBox.removeAllViews()
     renderTags(tagsRow, apps)
@@ -63,11 +70,17 @@ internal fun MainActivity.renderChips(apps: List<AppInfo>, memo: RenderMemo) {
     if (apps.isEmpty()) return
     val counts = apps.groupingBy { it.source }.eachCount().entries.sortedByDescending { it.value }
     if (filter != null && counts.none { it.key == filter }) filter = null
+    // the last such app is put back: without its chip the filter could not be taken off
+    val out = if (restore == null) prefs.excluded.let { excl -> apps.count { it.pkg in excl } } else 0
+    if (out == 0) onlyLeftOut = false
     fun chip(label: String, sel: Boolean, dot: Int?, help: Int, onClick: () -> Unit) = addChip(chipsBox, label, sel, dot?.let { dot(this, it) }, help, onClick)
     chip(getString(R.string.all) + " · " + apps.size, !filtered, null, R.string.h_chip_all) {
         clearFilters(); render()
     }
-    // updates from GitHub come first, if there are any
+    if (out > 0) chip(getString(R.string.out_chip) + " · " + out, onlyLeftOut, null, 0) {
+        onlyLeftOut = !onlyLeftOut; render()
+    }.setOnLongClickListener { SaveChoice.pickLeftOut(this); true }
+    // updates from GitHub come before the sources, if there are any
     val upd = if (restore == null) apps.count { memo.update(it) != null } else 0
     if (upd > 0 || onlyUpdates) chip(getString(R.string.upd_chip) + " · " + upd, onlyUpdates, Ui.primary, R.string.h_chip_updates) {
         onlyUpdates = !onlyUpdates; render()
@@ -130,7 +143,7 @@ private fun MainActivity.renderReviews(row: HorizontalScrollView, apps: List<App
     rateFilter = rateFilter intersect counts.keys
     row.visibility = if (noted == 0 && counts.isEmpty()) View.GONE else View.VISIBLE
     if (noted > 0) {
-        val icon = getDrawable(R.drawable.ic_note)!!.mutate().apply { setTint(Ui.TEXT2); setBounds(0, 0, dp(16f), dp(16f)) }
+        val icon = getDrawable(R.drawable.ic_note)!!.mutate().apply { setTint(if (onlyNotes) onSelected else Ui.TEXT2); setBounds(0, 0, dp(16f), dp(16f)) }
         addChip(box, getString(R.string.note_section) + " · " + noted, onlyNotes, icon, R.string.h_chip_note) { onlyNotes = !onlyNotes; render() }
     }
     for (rate in counts.keys.sortedDescending()) {
@@ -140,10 +153,9 @@ private fun MainActivity.renderReviews(row: HorizontalScrollView, apps: List<App
             render()
         }.apply {
             val star = text.indexOf(Stars.short(rate))
-            text = SpannableString(text).apply { setSpan(ForegroundColorSpan(Stars.gold), star, star + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
-            // TalkBack reads this instead of the star and the check mark
+            if (!sel) text = SpannableString(text).apply { setSpan(ForegroundColorSpan(Stars.gold), star, star + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+            // TalkBack reads this instead of the star
             contentDescription = getString(R.string.rt_n, rate, Reviews.MAX_RATE) + " · " + counts[rate]
-            isSelected = sel
         }
     }
 }

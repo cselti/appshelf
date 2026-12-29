@@ -125,7 +125,7 @@ object SaveChoice {
     // ---------- «left out» marks and the summary ----------
 
     /** Which apps are marked as left out: here the ticked ones are marked. Marks of hidden system apps stay. */
-    private fun pickLeftOut(a: MainActivity) {
+    fun pickLeftOut(a: MainActivity) {
         val apps = ListFile.sorted(all(a)).ifEmpty { return }
         val pkgs = apps.mapTo(HashSet()) { it.pkg }
         val out = a.prefs.excluded
@@ -134,23 +134,18 @@ object SaveChoice {
         }
     }
 
-    /** For the summary: the choice, unless it is all apps, and the marks; a tap changes the one it is about. */
-    fun lines(a: MainActivity): List<View> {
-        val kit = DialogKit(a)
-        fun line(text: String, warn: Boolean, click: () -> Unit) = kit.label(text, 13.5f, if (warn) Ui.WARN else Ui.primary).apply {
-            typeface = Ui.medium
-            setPadding(0, 0, 0, kit.px(10f))
-            setOnClickListener { click() }
-        }
+    /** For the summary: the choice, with a button that changes it; null — all apps are chosen. */
+    fun row(a: MainActivity): View? {
         val names = tags(a)
         val n = now(a)
-        val marked = all(a).count { it.pkg in a.prefs.excluded }
-        return listOfNotNull(
-            if (names.isNotEmpty()) line(a.getString(R.string.tg_saved_line, names.joinToString(", "), n.saved), n.saved == 0) { pickTags(a) }
-            else if (n.saved < n.total) line(a.getString(R.string.sc_apps_line, n.saved, n.total), n.saved == 0) { pickApps(a) }
-            else null,
-            if (marked > 0) line(a.getString(R.string.excluded_line, marked), false) { pickLeftOut(a) } else null,
-        )
+        val color = if (n.saved == 0) Ui.WARN else Ui.TEXT
+        return when {
+            names.isNotEmpty() -> DialogKit(a).action(a.getString(R.string.tg_saved_line, names.joinToString(", "), n.saved), color,
+                R.string.change, R.string.tg_m_save, R.string.h_tag_save) { pickTags(a) }
+            n.saved < n.total -> DialogKit(a).action(a.getString(R.string.sc_apps_line, n.saved, n.total), color,
+                R.string.change, R.string.select_title, R.string.h_apps_in_list) { pickApps(a) }
+            else -> null
+        }
     }
 
     // ---------- changes that the user did not make for the saved list ----------

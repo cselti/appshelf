@@ -60,7 +60,7 @@
     <string name="h_chip_updates">Show only apps with a newer version on GitHub. Tap again to clear the filter.</string>
     <string name="h_chip_no_link">Show only apps installed from an APK file that have no download link yet, neither yours nor from the catalog. Tap again to clear the filter.</string>
     <string name="h_summary_t">Summary</string>
-    <string name="h_summary">How many apps, where they came from, when the list was saved and the status of WebDAV and local backups. Long-press a list row to select several apps.</string>
+    <string name="h_summary">How many apps, which of them go into the saved list, when it was saved and the status of WebDAV and local backups. Long-press a list row to select several apps.</string>
     <string name="h_history">Installs and uninstalls by day; compare with another phone on the server.</string>
     <string name="h_catalog">A shared list of download links on GitHub — address, update, how many apps it covers.</string>
     <string name="h_rows">How much a row of the app list shows: compact, normal or detailed. The list changes at once.</string>
@@ -71,7 +71,7 @@
     <string name="h_open">Launch this app.</string>
     <string name="h_store">Open the app\'s page where it was installed from: Google Play, F-Droid, RuStore… Without a store — a web search.</string>
     <string name="h_sys_settings">The system app info: permissions, storage, force stop, uninstall.</string>
-    <string name="h_exclude">Do not save this app in the list (file, server, Share), unless you select it yourself and save or share the selection. Its row becomes translucent.</string>
+    <string name="h_exclude">Do not save this app in the list (file, server, Share), unless you select it yourself and save or share the selection. Its row becomes translucent. The “Left out” chip above the list shows only such apps; long-press it to change which they are.</string>
     <string name="h_uninstall">Uninstall the app — Android will ask to confirm.</string>
     <string name="h_copy">Copy the package name, e.g. for a search or a link.</string>
     <string name="h_install">Open the app in its store to install it. Your link or APK backup — with the buttons above.</string>
@@ -105,7 +105,6 @@
         <item quantity="one">app</item>
         <item quantity="other">apps</item>
     </plurals>
-    <string name="more_sources">%d more</string>
     <string name="saved_at">Saved %1$s · %2$s</string>
     <string name="never_saved">The list has not been saved yet. Save it (or turn on local backup) to reinstall your apps on a new phone.</string>
 
@@ -130,8 +129,10 @@
     <string name="select_count">%1$d of %2$d will be saved</string>
     <string name="select_all">Select all</string>
     <string name="select_none">Select none</string>
+    <string name="change">Change</string>
+    <string name="show">Show</string>
     <string name="done">Done</string>
-    <string name="excluded_line">Left out of the list: %d · change</string>
+    <string name="out_chip">Left out</string>
     <string name="exclude">Leave out of the list</string>
     <string name="include">Include in the list</string>
     <string name="saved_to">Saved: %s</string>
@@ -192,7 +193,7 @@
 
     <string name="restore_title">RESTORE</string>
     <string name="restore_missing">of %d are not installed</string>
-    <string name="restore_hidden">Hidden system apps in this list: %d · show</string>
+    <string name="restore_hidden">Hidden system apps in this list: %d</string>
     <string name="restore_from">List from %s</string>
     <string name="restore_hint">Saved list</string>
     <string name="show_missing">Only missing</string>
@@ -218,6 +219,7 @@
     <string name="ed_warn_local_version">This looks like a dated local backup: AppShelf deletes older ones as new backups are made. To keep your changes for good, save them as a new file.</string>
     <string name="ed_warn_csv">This CSV has columns AppShelf does not know. To keep them, save the changes as a new file.</string>
     <string name="ed_warn_sent">AppShelf sent this file to the server itself: later sends may replace or delete it. To keep your changes for good, save them as a new file.</string>
+    <string name="h_restore_hidden">Show the system apps of this list too. The setting in the menu stays as it is.</string>
     <string name="h_edit">Add apps from this phone to the opened list or remove apps from it, then save it to the same file or a new one.</string>
     <string name="st_installed">installed</string>
     <string name="st_missing">install ›</string>
@@ -542,13 +544,13 @@
     <string name="tg_damaged">The tags on this phone could not be read. To get them back, open an earlier saved list or restore the settings.</string>
     <string name="sc_out_title">Left out of the list</string>
     <string name="sc_out_count">%1$d of %2$d are left out · ticked apps are not saved</string>
-    <string name="sc_apps_line">Apps chosen for the list: %1$d of %2$d · change</string>
+    <string name="sc_apps_line">Apps chosen for the list: %1$d of %2$d</string>
     <string name="sc_none">Nothing to save: no apps are chosen for the list</string>
     <string name="tg_saved_all">No tags chosen</string>
     <string name="tg_saved_only">Only with: %1$s · %2$d of %3$d</string>
     <string name="tg_saved_none">No tag is ticked: the list is made by “Apps in the list”</string>
     <string name="tg_saved_count">%1$d of %2$d will be saved · apps with a ticked tag</string>
-    <string name="tg_saved_line">Only apps with these tags go into the list: %1$s (%2$d) · change</string>
+    <string name="tg_saved_line">Only apps with these tags go into the list: %1$s\u00A0(%2$d)</string>
     <string name="select_count_tags">%1$d of %2$d will be saved, instead of the apps with tags</string>
     <string name="tg_limit_change">Change…</string>
     <string name="tg_limit_now">Only apps with these tags are saved now: %1$s. That is %2$d of %3$d apps — in files, on the server and in local backups.</string>

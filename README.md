@@ -18,12 +18,13 @@ which apps are missing and opens each one in the right store.
 - **Source** of every app: Google Play, F-Droid (and Droid-ify, Neo Store, Aurora Droid), Aurora Store, Obtainium, RuStore,
   GetApps, Galaxy Store, AppGallery, Amazon — or an **APK file**, including the app it was opened from ("APK · via Telegram")
 - **Install date**, version and last update in the app card
-- **Search** by name, package or your notes (tap anywhere on the top bar), **filter chips** by source, tag, rating and note, optional system apps
+- **Search** by name, package or your notes (tap anywhere on the top bar), **filter chips** by source, tag, rating and note and for the apps you left out, optional system apps
 - **Tags**: group apps your way — a tag has a name and a colour, an app can have any number of them; tap one or more tags in the row under the source chips
   to show only their apps, long-press a tag to rename it, change its colour, choose or save its apps, or delete it. Tag names are saved with the list (JSON, CSV, Markdown) and come back when you open a JSON or CSV one; "Apps with tags" in the save dialog makes the saved list of the apps with the tags you tick. Tags, with their colours and apps, are also part of the app settings backup
 - **Save the list** as JSON (to restore later), Markdown (to read, e.g. in Obsidian) or CSV (for spreadsheets), or share it as text
 - **Choose what goes into the list**: "Apps in the list" (checkboxes, search and select all / none) or "Apps with tags" in the save dialog; each remembers its ticks, the one you confirm last is used.
-  Separately from that, you can mark an app as left out (from its card or the selection bar): it is not offered there and not saved, shared or backed up, whatever its tags, unless you select it in the list yourself.
+  Separately from that, you can mark an app as left out (from its card or the selection bar): it is not offered there and not saved, shared or backed up, whatever its tags, unless you select it in the list yourself. The "Left out" chip shows only these apps; long-press it to change which they are.
+  If not all apps are chosen, the summary says so, with a Change button.
   An empty list is never saved, so it cannot replace a good backup
 - **WebDAV sync on a schedule**: Nextcloud, ownCloud, Yandex Disk, a NAS — every day, on chosen days of the week
   or every N days at a set time, optionally only over Wi-Fi; a folder per phone, keeps the last versions (10 by default),
@@ -45,7 +46,7 @@ which apps are missing and opens each one in the right store.
 - **Restore mode**: open a saved list — see how many apps are missing, show only those, filter them by source, tag, rating or note, and tap to install each from its store — or **install all one by one**: AppShelf opens each missing app in turn and moves on as soon as it is installed
 - **Edit a saved list**: open it and tap Edit list to add apps from this phone or remove some, then save it to the same file (on the phone or on the WebDAV server) or as a new one
 - **Haptic feedback** like a Taptic Engine: crisp clicks on buttons, a double click on success, a thud on errors; strength or off in menu ⋮ → Vibration
-- **Material 3 Expressive design**: tonal surfaces, a hero summary card with a big count, list rows grouped by letter, large buttons that change shape when pressed, tonal filter chips and a floating "Save" button for the main action; the surfaces are slightly translucent (Theme → Transparency switches it off)
+- **Material 3 Expressive design**: tonal surfaces, a hero summary card with a big count, list rows grouped by letter, large buttons that change shape when pressed, filter chips and a floating "Save" button for the main action; the surfaces are slightly translucent (Theme → Transparency switches it off)
 - **Soft edges**: the list fades into a progressive blur under the top bar and at the bottom of the screen, and so do scrolling windows (Android 12+; older versions fade without blur)
 - **List view**: compact (one line per app), normal, or detailed (with the text of the note and all five stars); menu ⋮ → List view
 - **Themes**: follow system (default), light, dark, graphite, AMOLED black; colors follow the wallpaper (Android 12+); menu ⋮ → Theme

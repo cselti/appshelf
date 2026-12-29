@@ -98,6 +98,8 @@ class MainActivity : Activity() {
     /** Filter by rating: apps with one of these; and only apps with a note. */
     internal var rateFilter: Set<Int> = emptySet()
     internal var onlyNotes = false
+    /** Filter «Left out»: apps marked as left out of the saved list. */
+    internal var onlyLeftOut = false
     /** Выбор нескольких приложений (долгое нажатие на строку): отмеченные пакеты. */
     private val selected = LinkedHashSet<String>()
     private val selecting get() = selected.isNotEmpty()
@@ -152,6 +154,7 @@ class MainActivity : Activity() {
         outState.putStringArrayList("tagFilter", ArrayList(tagFilter))
         outState.putIntegerArrayList("rateFilter", ArrayList(rateFilter))
         outState.putBoolean("onlyNotes", onlyNotes)
+        outState.putBoolean("onlyLeftOut", onlyLeftOut)
         outState.putBoolean("noLink", noLink)
         outState.putBoolean("onlyUpdates", onlyUpdates)
         outState.putBoolean("missingOnly", missingOnly)
@@ -184,6 +187,7 @@ class MainActivity : Activity() {
         tagFilter = b.getStringArrayList("tagFilter").orEmpty().toSet()
         rateFilter = b.getIntegerArrayList("rateFilter").orEmpty().toSet()
         onlyNotes = b.getBoolean("onlyNotes")
+        onlyLeftOut = b.getBoolean("onlyLeftOut")
         noLink = b.getBoolean("noLink")
         onlyUpdates = b.getBoolean("onlyUpdates")
         missingOnly = b.getBoolean("missingOnly")
@@ -382,19 +386,18 @@ class MainActivity : Activity() {
             setTextColor(Ui.onPrimaryContainer)
             val icon = getDrawable(R.drawable.ic_save)?.mutate()?.apply { setTint(Ui.onPrimaryContainer) }
             setCompoundDrawablesRelativeWithIntrinsicBounds(icon, null, null, null)
-            compoundDrawablePadding = dp(12f)
-            setPadding(dp(20f), 0, dp(24f), 0)
-            // крупная тональная кнопка со «сквиркл»-скруглением, как FAB в M3 Expressive
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(20f).toFloat(); setColor(Ui.mix(Ui.primaryContainer, Ui.primary, 0.25f))
-            }
-            foreground = Ui.ripple(this@MainActivity, 20f)
+            // the sizes of the small extended FAB in Material 3: 56 dp high, corners and padding of 16 dp
+            compoundDrawablePadding = dp(8f)
+            setPadding(dp(16f), 0, dp(16f), 0)
+            // wrapped, because Expressive.morph would turn a bare shape into a capsule after a press
+            background = android.graphics.drawable.InsetDrawable(Ui.pill(this@MainActivity, Ui.mix(Ui.primaryContainer, Ui.primary, 0.25f), radiusDp = 16f), 0)
+            foreground = Ui.ripple(this@MainActivity, 16f)
             elevation = dp(6f).toFloat()
             setOnClickListener { SaveDialog.show(this@MainActivity) }
             Haptics.onClick(this)
             Help.attach(this, R.string.save_restore, R.string.h_fab)
         }
-        root.addView(f, android.widget.FrameLayout.LayoutParams(-2, dp(64f), Gravity.BOTTOM or Gravity.END).apply {
+        root.addView(f, android.widget.FrameLayout.LayoutParams(-2, dp(56f), Gravity.BOTTOM or Gravity.END).apply {
             rightMargin = dp(16f); bottomMargin = insetBottom + dp(16f)
         })
         fab = f
@@ -423,7 +426,7 @@ class MainActivity : Activity() {
         val top = topBar.height + dp(10f)
         val bottom = insetBottom + dp(16f) + (if (::selBar.isInitialized && selBar.visibility == View.VISIBLE) selBar.height + dp(12f) else 0) +
             (if (::qBar.isInitialized && qBar.visibility == View.VISIBLE) qBar.height + dp(12f) else 0) +
-            (if (fab?.visibility == View.VISIBLE) dp(80f) else 0)
+            (if (fab?.visibility == View.VISIBLE) dp(72f) else 0)
         // отступ под панель — внутри шапки: ListView при смене своего paddingTop держит первую строку на старом
         // месте, и сводка уезжала под панель при запуске (список с прошлого запуска показывается раньше раскладки)
         if (headerBox.paddingTop != top || list.paddingTop != 0 || list.paddingBottom != bottom) list.post {
@@ -859,10 +862,10 @@ class MainActivity : Activity() {
         renderSummary()
     }
 
-    internal fun clearFilters() { filter = null; tagFilter = emptySet(); rateFilter = emptySet(); onlyNotes = false; noLink = false; onlyUpdates = false }
+    internal fun clearFilters() { filter = null; tagFilter = emptySet(); rateFilter = emptySet(); onlyNotes = false; onlyLeftOut = false; noLink = false; onlyUpdates = false }
 
     /** Is any filter on? */
-    internal val filtered get() = filter != null || tagFilter.isNotEmpty() || rateFilter.isNotEmpty() || onlyNotes || noLink || onlyUpdates
+    internal val filtered get() = filter != null || tagFilter.isNotEmpty() || rateFilter.isNotEmpty() || onlyNotes || onlyLeftOut || noLink || onlyUpdates
 
     private fun closeRestore() = leaving {
         stopQueue()
@@ -928,12 +931,14 @@ class MainActivity : Activity() {
         if (ReviewStore.tellDamaged(this)) NoteDialog.damaged(this)
         renderChips(apps, memo)
         val restoring = restore != null
+        val excl = prefs.excluded
         var shown = apps
         // при поиске фильтры не видны — ищем среди всех
         if (!searching) {
             filter?.let { f -> shown = shown.filter { it.source == f } }
             tags.withAny(tagFilter)?.let { t -> shown = shown.filter { it.pkg in t } }
             shown = shown.filter { reviews.matches(it.pkg, rateFilter, onlyNotes) }
+            if (!restoring && onlyLeftOut) shown = shown.filter { it.pkg in excl }
             if (!restoring && noLink) shown = shown.filter { memo.needsLink(it) }
             if (!restoring && onlyUpdates) shown = shown.filter { memo.update(it) != null }
         }
@@ -950,7 +955,6 @@ class MainActivity : Activity() {
         updateSelectionBar()
         updateListPadding()
         val items = ArrayList<Any>()
-        val excl = prefs.excluded
         val style = prefs.rowStyle
         var section = ""
         for (a in shown) {
@@ -1053,22 +1057,14 @@ class MainActivity : Activity() {
         val n = apps.size
         val big = LinearLayout(this).apply { gravity = Gravity.BOTTOM }
         if (snap == null) {
-            big.addView(if (Ui.EXPRESSIVE) text(64f, Ui.onPrimaryContainer, Ui.heavy).apply { text = n.toString(); includeFontPadding = false }
+            big.addView(if (Ui.EXPRESSIVE) text(40f, Ui.onPrimaryContainer, Ui.heavy).apply { text = n.toString(); includeFontPadding = false }
                 else text(44f, Ui.primary, Ui.bold).apply { text = n.toString() })
             big.addView(text(18f, Ui.TEXT2, Ui.medium).apply {
                 text = resources.getQuantityString(R.plurals.apps, n)
-                setPadding(dp(8f), 0, 0, dp(8f))
+                setPadding(dp(8f), 0, 0, 0)
             })
-            summary.addView(big)
-            // самые частые источники одной строкой
-            val bySource = apps.groupingBy { it.source }.eachCount().entries.sortedByDescending { it.value }
-            summary.addView(text(14f, Ui.TEXT2).apply {
-                // неразрывные пробелы: «F-Droid 14» не разрывается на две строки
-                text = bySource.take(4).joinToString(" · ") { (getString(it.key.title) + " " + it.value).replace(' ', '\u00A0') } +
-                    if (bySource.size > 4) " · " + getString(R.string.more_sources, bySource.size - 4) else ""
-                setPadding(0, dp(2f), 0, dp(12f))
-            })
-            for (line in SaveChoice.lines(this)) summary.addView(line)
+            summary.addView(big, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12f) })
+            SaveChoice.row(this)?.let { summary.addView(it) }
             val saved = prefs.lastSaved
             val syncInfo = syncLine()
             val localInfo = localBackupLine()
@@ -1118,11 +1114,9 @@ class MainActivity : Activity() {
                 setPadding(0, dp(2f), 0, dp(14f))
             })
             val hidden = snap.apps.size - n
-            if (hidden > 0) summary.addView(text(13.5f, Ui.primary, Ui.medium).apply {
-                text = getString(R.string.restore_hidden, hidden)
-                setPadding(0, 0, 0, dp(14f))
-                setOnClickListener { restoreSystem = true; missingOnly = missingCount() != 0; render() }
-            })
+            if (hidden > 0) summary.addView(DialogKit(this).action(getString(R.string.restore_hidden, hidden), Ui.TEXT, R.string.show,
+                R.string.show_system, R.string.h_restore_hidden) { restoreSystem = true; missingOnly = missingCount() != 0; render() },
+                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6f) })
             // без выравнивания по тексту: у кнопки с уменьшенным шрифтом базовая линия ниже, и её бы сдвинуло и обрезало
             if (missing == 0) {
                 // всё восстановлено — одна понятная кнопка обратно
