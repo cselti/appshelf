@@ -6,7 +6,7 @@ Repository instructions for AI coding agents working on **AppShelf** (`io.github
 
 These rules always apply. The `PreToolUse` command-guard hook (`.agents/hooks/command-guard.py`) catches most shell commands that break them (it asks for recursive deletes and blocks the rest), and `.claude/settings.json` denies the GitKraken push and PR tools in Claude Code. Both are safety nets: never work around them, and follow the rules where they cannot see (scripts, aliases, other tools).
 
-- **Recursive deletes need the user's approval** (`rm -r`, `rm -rf` and every other spelling). The guard makes the agent ask; state exactly what will be deleted, and do not retry or work around a refusal.
+- **Recursive deletes need the user's approval** (`rm -r`, `rm -rf` and every other spelling), except in the agent's own scratchpad folder, given by its full path and in a command of its own. The guard makes the agent ask; state exactly what will be deleted, and do not retry or work around a refusal.
 - **Never run `git push`** — keep commits local for the user to review and push.
 - **Never create pull requests** (`gh pr create` or REST/GraphQL PR creation endpoints) — prepare the branch and commits and let the user open PRs.
 - **Always use `gh` CLI for GitHub operations** (issues, PR inspection, repos, releases, Actions). Never use `curl`, `wget`, or `http` to call or scrape `github.com` / `api.github.com`.

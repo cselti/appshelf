@@ -2,7 +2,8 @@
 """Cross-agent PreToolUse command guard for Antigravity and Claude Code.
 
 Asks the user to approve:
-- recursive `rm`, with or without force (e.g. `rm -r`, `rm -rf`, `rm --recursive --force`)
+- recursive `rm`, with or without force (e.g. `rm -r`, `rm -rf`, `rm --recursive --force`), unless it is the
+  whole command and everything it deletes is given by its full path inside an agent's scratchpad folder
 
 Blocks:
 - `git push`
@@ -182,7 +183,25 @@ def strip_wrappers(tokens: List[str]) -> List[str]:
     return tokens[idx:]
 
 
-def check_rm(args: List[str]) -> Optional[str]:
+# The temporary folder of an agent session, such as /tmp/claude-1000/s/123/scratchpad/x; not the scratchpad itself.
+SCRATCH_RE = re.compile(r"/tmp/claude-\d+/(?:[^/]+/)+scratchpad/[^/].*", re.DOTALL)
+
+
+def in_scratchpad(path: str) -> bool:
+    """Is it a full path in a scratchpad, also after `..` and links that exist now? Not if the shell would still expand it."""
+    return path.startswith("/") and not re.search(r"[$`*?\[\]{}<>]", path) and bool(SCRATCH_RE.fullmatch(os.path.realpath(path)))
+
+
+def only_scratchpad(args: List[str]) -> bool:
+    end = args.index("--") if "--" in args else len(args)
+    paths = [tok for tok in args[:end] if not tok.startswith("-")] + args[end + 1:]
+    return bool(paths) and all(in_scratchpad(path) for path in paths)
+
+
+def check_rm(args: List[str], alone: bool) -> Optional[str]:
+    """[alone]: nothing else in the command can change where the paths lead, such as `ln -s` or `mv` before it."""
+    if alone and only_scratchpad(args):
+        return None
     for tok in args:
         if tok == "--":
             break
@@ -358,14 +377,16 @@ def shell_scripts(args: List[str]) -> List[str]:
     return scripts
 
 
-def inspect_tokens(tokens: List[str], depth: int) -> Optional[str]:
+def inspect_tokens(tokens: List[str], depth: int, alone: bool = False) -> Optional[str]:
+    """[alone]: these are the whole command line, see [check_rm]."""
+    alone = alone and not any(os.path.basename(tok) == "xargs" for tok in tokens)  # it adds paths that cannot be seen here
     tokens = strip_wrappers(tokens)
     if not tokens:
         return None
     binary = os.path.basename(tokens[0])
     args = tokens[1:]
     if binary == "rm":
-        return check_rm(args)
+        return check_rm(args, alone)
     if binary == "git":
         return check_git(args)
     if binary == "gh":
@@ -373,22 +394,27 @@ def inspect_tokens(tokens: List[str], depth: int) -> Optional[str]:
     if binary in HTTP_CLIENTS:
         return check_http_client(binary, args)
     if binary == "eval":
-        return inspect_command(" ".join(args), depth + 1)
+        return inspect_command(" ".join(args), depth + 1, alone)
     if binary in SHELLS:
-        return strongest(inspect_command(script, depth + 1) for script in shell_scripts(args))
+        scripts = shell_scripts(args)
+        return strongest(inspect_command(script, depth + 1, alone and len(scripts) == 1) for script in scripts)
     if binary == "find":
         return strongest(inspect_tokens(args[i + 1:], depth) for i, tok in enumerate(args)
                          if tok in {"-exec", "-execdir", "-ok", "-okdir"})
     return None
 
 
-def inspect_command(command: str, depth: int = 0) -> Optional[str]:
+def inspect_command(command: str, depth: int = 0, alone: bool = True) -> Optional[str]:
     if depth > MAX_DEPTH:
         return "Blocked by repo safety hook: the command is nested too deeply to check. Write it more simply."
     command = command.replace("\\\n", "")  # line continuations
     command, bodies = extract_heredocs(command)
-    findings = [inspect_tokens(tokenize(segment), depth) for segment in split_segments(command)]
-    findings += [inspect_command(nested, depth + 1) for nested in extract_substitutions(command) + bodies]
+    # the words of an unquoted X=`a b` would hide the command after it; what is in the backticks is checked below
+    segments = split_segments(re.sub(r"(\b\w+=)`[^`]*`", r"\1_", command))
+    nested = extract_substitutions(command) + bodies
+    alone = alone and len(segments) == 1 and not nested
+    findings = [inspect_tokens(tokenize(segment), depth, alone) for segment in segments]
+    findings += [inspect_command(inner, depth + 1, False) for inner in nested]
     return strongest(findings)
 
 
