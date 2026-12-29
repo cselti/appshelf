@@ -37,10 +37,41 @@ These rules always apply. The `PreToolUse` command-guard hook (`.agents/hooks/co
 
 ```sh
 ./gradlew testDebugUnitTest    # Pure-JVM unit tests (required for logic changes)
+./gradlew assembleDebug        # Debug APK for the emulator: app/build/outputs/apk/debug/app-debug.apk
 ./gradlew assembleRelease      # R8-minified release APK (matches .github/workflows/build.yml)
 ```
 
 Requires JDK 17 and Android SDK `platforms;android-35` + `build-tools;35.0.0`. CI builds run on pushes to `main`, `v*` tags, PRs, and manual dispatch.
+
+### Testing on an emulator
+
+Unit tests do not cover windows, storage or Android APIs: **check every change that a user can see on an emulator** before calling it done, and say what was not checked.
+
+```sh
+android emulator list                                             # available AVDs
+android emulator start --headless <avd>                           # returns when it is ready
+android run --device=<serial> --apks=app/build/outputs/apk/debug/app-debug.apk
+android layout --device=<serial> --flat                           # texts and positions; prefer it to screenshots for checks
+android screen capture --device=<serial> --output=screen.png      # look at the result, not only at the texts
+adb -s <serial> logcat -d -b crash                                # must be empty at the end
+android emulator stop <serial>
+```
+
+- **Leave the user's emulator or phone alone**: a device that is already running (see `adb devices`) has the user's own data. Do not install, clear or change anything there unless the user asks; use another AVD, always pass the serial, and stop only what you started.
+- The same AVD cannot run twice, unless every instance was started with `emulator -read-only`. If the only AVD is in use, make a separate one.
+- Go through the user's steps from start to end, including Cancel, going back, and what is really stored (`adb shell run-as io.github.xtratter.appshelf cat files/tags.json`, `shared_prefs/prefs.xml`) or written to the saved file.
+- For new or changed screens also check: Russian, light and dark theme, rotation, a narrow screen (`adb shell wm size` / `wm density`) and a large font (`settings put system font_scale 2.0`).
+
+### Updating the documentation
+
+A change is done only when the texts about it are right. **In the same change, without being asked**, update those that it makes wrong or incomplete:
+
+- `README.md` and `README.ru.md`: features, permissions, the file list, build commands. Both languages say the same.
+- `AGENTS.md` (`CLAUDE.md` only includes it): the file map, the list and number of tests, rules and invariants that a later change must not break. `uikit/AGENTS.md` only when the vendored kit is updated.
+- `fastlane/metadata/android/{en-US,ru-RU}/full_description.txt`: only what a user of the app cares about, in one short line per feature, at most 4000 characters per file; `short_description.txt` only if the purpose of the app changes.
+- The help texts in the app (`h_*` strings), in both languages.
+
+Describe what the app does now, not how it changed. `CHANGELOG.md`, `CHANGELOG.ru.md` and the Fastlane `changelogs/` wait for the release (skill `release-version`). A change that nobody can notice in these texts, such as an internal fix, needs no update.
 
 ## Architecture & File Map
 
@@ -53,7 +84,9 @@ Requires JDK 17 and Android SDK `platforms;android-35` + `build-tools;35.0.0`. C
 - **Tags**:
   - `Tags.kt` (`Tag`, `TagEntry`, `TagBook`: pure logic, merge by date), `TagStore.kt` (`files/tags.json`, separate from `links.json`), `TagDialogs.kt`; the filter rows (sources and tags) are in `Chips.kt`. Colors never go into saved lists; names, colors and assignments are in the exported settings (`SettingsIO.kt`)
 - **What goes into the saved list**:
-  - `SaveChoice.kt`: ticked apps (`Prefs.saveSkipped`) or ticked tags (`Prefs.saveTags`), the one confirmed last is used (`Prefs.saveByTags`); the "left out" marks (`Prefs.excluded`) are separate and apply to both. The rule itself is `ListFile.chosen`
+  - `SaveChoice.kt`: ticked apps (`Prefs.saveSkipped`) or ticked tags (`Prefs.saveTags`), the one confirmed last is used (`Prefs.saveByTags`), and neither changes the ticks of the other. The rule itself is `ListFile.chosen`
+  - The "left out" marks (`Prefs.excluded`) are separate: no choice changes them, and a marked app is neither offered nor saved, whichever way is used. Only an explicit selection in the main list can still save it
+  - An empty list is never saved (`Sync.kt`, `LocalBackup.kt`, `SaveChoice.orTell`), and a list made by tags says so in the file (`Snapshot.limited`), so that it is not taken for the whole phone
 - **WebDAV, local backup & scheduling**:
   - `WebDav.kt`, `Sync.kt`, `LocalBackup.kt` (offline SAF folder/file backup, version rotation, `AlarmManager` + `JobScheduler` with `NETWORK_TYPE_NONE`), `Schedule.kt`, `ServerLists.kt`, `SchedulePicker.kt`
 - **Links & GitHub updates**:
@@ -62,7 +95,7 @@ Requires JDK 17 and Android SDK `platforms;android-35` + `build-tools;35.0.0`. C
   - `ApkBackup.kt`, `ApkInstaller.kt`, `Uninstaller.kt`, `InstallReceiver.kt`, `InstallUi.kt`
   - `RestorePlan.kt`, `Store.kt`, `History.kt`, `PhoneCompare.kt`
 - **UI & dialogs**:
-  - `MainActivity.kt` (~1,275 LOC — keep it from growing), `AppItemView.kt`, `Icons.kt`
+  - `MainActivity.kt` (~1,240 LOC — keep it from growing), `AppItemView.kt`, `Icons.kt`
   - `Ui.kt`, `Theme.kt`, `Kit.kt`, `UiThread.kt`, `DialogKit.kt`
   - Dialogs: `ApkBackupDialog.kt`, `CatalogDialog.kt`, `DetailsDialog.kt`, `HistoryDialog.kt`, `LinkEditDialog.kt`, `ListEditDialog.kt`, `LocalBackupDialog.kt`, `MenuDialogs.kt`, `NoteDialog.kt`, `PassphraseDialog.kt`, `RestorePlanDialog.kt`, `SaveDialog.kt`, `SelectDialog.kt`, `SettingsDialog.kt`, `SyncDialog.kt`, `TagDialogs.kt`
 - **Vendored UI kit** (`app/src/main/java/io/github/xtratter/uikit/`):
