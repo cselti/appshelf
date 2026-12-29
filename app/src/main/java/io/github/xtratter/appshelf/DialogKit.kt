@@ -1,6 +1,10 @@
 package io.github.xtratter.appshelf
 
+import android.app.AlertDialog
 import android.view.Gravity
+import android.view.View
+import android.view.ViewTreeObserver
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -41,4 +45,29 @@ internal class DialogKit(val a: MainActivity, private val busy: () -> Boolean = 
             setOnClickListener { if (!busy()) onClick() }
         }
         fun gap(h: Float) = LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(h) }
+}
+
+/**
+ * Put the cursor at the end of [field] in a [dialog] already shown and styled, and open the [keyboard]. Posted after the
+ * step that [Ui.glassDialog] posts: it may move the content into another parent, which clears the focus.
+ */
+internal fun focusField(dialog: AlertDialog, field: EditText, keyboard: Boolean = true) {
+    dialog.window?.decorView?.post {
+        field.requestFocus()
+        field.setSelection(field.text.length)
+        if (keyboard) showKeyboard(field)
+    }
+}
+
+/** Open the keyboard for [field] as soon as its window has the focus: earlier the system ignores the request. */
+private fun showKeyboard(field: View) {
+    val ask = Runnable { field.context.getSystemService(InputMethodManager::class.java).showSoftInput(field, 0) }
+    if (field.hasWindowFocus()) { ask.run(); return }
+    field.viewTreeObserver.addOnWindowFocusChangeListener(object : ViewTreeObserver.OnWindowFocusChangeListener {
+        override fun onWindowFocusChanged(hasFocus: Boolean) {
+            if (!hasFocus) return
+            field.viewTreeObserver.removeOnWindowFocusChangeListener(this)
+            field.post(ask)
+        }
+    })
 }

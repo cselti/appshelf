@@ -8,8 +8,12 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-/** Сохранённый список: когда и на каком устройстве снят, сами приложения и их личные ссылки на источники. */
-data class Snapshot(val created: Long, val device: String, val apps: List<AppInfo>, val links: Map<String, LinkEntry> = emptyMap())
+/**
+ * A saved list: when and on which device it was made, the apps, the user's own links to their sources, and their tags.
+ * [limited] — the tags it was limited to: other apps were on the phone too, so it must not be taken for the whole list.
+ */
+data class Snapshot(val created: Long, val device: String, val apps: List<AppInfo>, val links: Map<String, LinkEntry> = emptyMap(),
+                    val tags: Map<String, TagEntry> = emptyMap(), val limited: List<String> = emptyList())
 
 /** Форматы файла со списком. JSON и CSV можно открыть обратно для восстановления. */
 enum class Format(val ext: String, val mime: String) {
@@ -35,11 +39,15 @@ object ListFile {
     }
 
     /**
-     * Apps that go into a saved list: without system apps if they are hidden and without those the user left out.
+     * Apps that go into a saved list: without system apps if they are hidden and without the [excluded] ones, which the user
+     * has marked as left out. Of the others, those of the packages [tagged] (apps with the chosen tags) or, if it is null,
+     * all but the [skipped] ones.
      * A selection ([only]) is an explicit choice: exactly these apps, whatever is hidden or left out.
      */
-    fun chosen(all: List<AppInfo>, showSystem: Boolean, excluded: Set<String>, only: Set<String>? = null): List<AppInfo> =
-        all.filter { if (only != null) it.pkg in only else (showSystem || !it.system) && it.pkg !in excluded }
+    fun chosen(all: List<AppInfo>, showSystem: Boolean, excluded: Set<String>, only: Set<String>? = null,
+               tagged: Set<String>? = null, skipped: Set<String> = emptySet()): List<AppInfo> =
+        if (only != null) all.filter { it.pkg in only }
+        else all.filter { (showSystem || !it.system) && it.pkg !in excluded && (if (tagged != null) it.pkg in tagged else it.pkg !in skipped) }
 
     /** What «All» marks among the [shown] rows: not the apps left out of the list, unless nothing else is shown. */
     fun markAll(shown: List<AppInfo>, excluded: Set<String>): List<String> =
@@ -47,9 +55,20 @@ object ListFile {
 
     private const val SELECTED = "AppShelf-selected-"
 
-    /** Suggested name for a new file: «AppShelf-2026-12-28.json», for a [selection] «AppShelf-selected-2026-12-28.json». */
-    fun fileName(ms: Long, f: Format, selection: Boolean = false): String =
-        (if (selection) SELECTED else "AppShelf-") + date(ms) + "." + f.ext
+    /**
+     * Suggested name for a new file: «AppShelf-2026-12-28.json», for a [selection] «AppShelf-selected-2026-12-28.json»,
+     * for the apps of a [tag] «AppShelf-selected-Games-2026-12-28.json». [tag] may also be several names in one line.
+     */
+    fun fileName(ms: Long, f: Format, selection: Boolean = false, tag: String? = null): String {
+        val part = tag?.let { cut(safeName(it), 60).trim() }.orEmpty()
+        return (if (selection || part.isNotEmpty()) SELECTED else "AppShelf-") + (if (part.isEmpty()) "" else "$part-") + date(ms) + "." + f.ext
+    }
+
+    /** [s] as a part of a file name: without characters that file systems do not like. */
+    fun safeName(s: String): String = s.replace(Regex("[^\\p{L}\\p{N} ._-]"), "_").trim()
+
+    /** The first [max] chars of [s], but not half of a character that takes two. */
+    fun cut(s: String, max: Int): String = s.take(max).dropLastWhile { it.isHighSurrogate() }
 
     /** Is it a saved selection, judging by the [name]? Such a file must not be taken for the whole list of a phone. */
     fun isSelection(name: String): Boolean = name.startsWith(SELECTED)
@@ -86,6 +105,10 @@ object ListFile {
                 if (e.note.isNotBlank()) put("note", e.note)
                 put("linksUpdated", e.updated)
             }
+            s.tags[a.pkg]?.let { e ->   // also without tags: with its date it tells another phone that they were removed
+                put("tags", JSONArray(e.tags))
+                put("tagsUpdated", e.updated)
+            }
         })
         return JSONObject().apply {
             put("format", MAGIC)
@@ -94,6 +117,7 @@ object ListFile {
             put("createdMs", s.created)
             put("device", s.device)
             put("count", s.apps.size)
+            if (s.limited.isNotEmpty()) put("limitedToTags", JSONArray(s.limited))
             put("apps", arr)
         }.toString(2) + "\n"
     }
@@ -103,11 +127,13 @@ object ListFile {
         require(o.optString("format") == MAGIC) { "not an AppShelf list" }
         val arr = o.getJSONArray("apps")
         val links = HashMap<String, LinkEntry>()
+        val tags = HashMap<String, TagEntry>()
         val apps = (0 until arr.length()).map { i ->
             val a = arr.getJSONObject(i)
             val ls = Links.parseLinks(a.optJSONArray("links"))
             val note = a.optString("note")
             if (ls.isNotEmpty() || note.isNotBlank()) links[a.getString("package")] = LinkEntry(a.optLong("linksUpdated"), ls, note)
+            Tags.names(a.optJSONArray("tags")).let { if (it.isNotEmpty() || a.has("tagsUpdated")) tags[a.getString("package")] = TagEntry(a.optLong("tagsUpdated"), it) }
             AppInfo(
                 label = a.optString("label"),
                 pkg = a.getString("package"),
@@ -120,19 +146,21 @@ object ListFile {
                 system = a.optBoolean("system"),
             )
         }
-        return Snapshot(o.optLong("createdMs"), o.optString("device"), apps, links)
+        return Snapshot(o.optLong("createdMs"), o.optString("device"), apps, links, tags, Tags.names(o.optJSONArray("limitedToTags")))
     }
 
     // ---------- CSV ----------
 
-    private val CSV_HEAD = listOf("label", "package", "version", "source", "installer", "initiator", "installed", "system", "links", "note")
+    private val CSV_HEAD = listOf("label", "package", "version", "source", "installer", "initiator", "installed", "system", "links", "note", "tags")
 
     private fun csv(s: Snapshot, sourceName: (Source) -> String): String = buildString {
-        append(CSV_HEAD.joinToString(",")).append("\r\n")
+        // without tags the file is the same as from versions that do not know them, so that they can still edit it in place
+        val withTags = s.tags.values.any { it.tags.isNotEmpty() }
+        append((if (withTags) CSV_HEAD else CSV_HEAD - "tags").joinToString(",")).append("\r\n")
         for (a in s.apps) {
             append(listOf(a.label, a.pkg, a.versionName, sourceName(a.source), a.installer, a.initiator,
                 date(a.firstInstall), a.system.toString(), s.links[a.pkg]?.links.orEmpty().joinToString(" ") { it.url },
-                s.links[a.pkg]?.note.orEmpty())
+                s.links[a.pkg]?.note.orEmpty()).plus(if (withTags) listOf(Tags.cell(s.tags[a.pkg]?.tags.orEmpty())) else emptyList())
                 .joinToString(",") { cell(it) }).append("\r\n")
         }
     }
@@ -175,11 +203,13 @@ object ListFile {
         require(iPkg >= 0) { "no package column" }
         fun col(r: List<String>, name: String) = head.indexOf(name).let { if (it >= 0) r.getOrElse(it) { "" } else "" }
         val links = HashMap<String, LinkEntry>()
+        val tags = HashMap<String, TagEntry>()
         val apps = rows.drop(1).filter { it.getOrElse(iPkg) { "" }.isNotBlank() }.map { r ->
             // в CSV нет даты изменения ссылок: 0 — свои, более свежие ссылки на телефоне не перезапишутся
             val urls = col(r, "links").split(' ').filter { Links.valid(it) }
             val note = col(r, "note").trim()
             if (urls.isNotEmpty() || note.isNotEmpty()) links[r[iPkg].trim()] = LinkEntry(0, urls.map { Link(it) }, note)
+            Tags.parseCell(col(r, "tags")).let { if (it.isNotEmpty()) tags[r[iPkg].trim()] = TagEntry(0, it) }   // no date either
             AppInfo(
                 label = col(r, "label").ifBlank { r[iPkg] },
                 pkg = r[iPkg].trim(),
@@ -190,7 +220,7 @@ object ListFile {
                 system = col(r, "system").equals("true", ignoreCase = true),
             )
         }
-        return Snapshot(0, "", apps, links)
+        return Snapshot(0, "", apps, links, tags)
     }
 
     private fun parseDay(s: String): Long = try {
@@ -205,11 +235,14 @@ object ListFile {
         append(iso().format(Date(s.created))).append("\n\n")
         val withLinks = s.links.values.any { it.links.isNotEmpty() }
         val withNotes = s.links.values.any { it.note.isNotBlank() }
-        append("| App | Package | Source | Installed |").append(if (withLinks) " Links |" else "").append(if (withNotes) " Note |" else "")
-            .append("\n|---|---|---|---|").append(if (withLinks) "---|" else "").append(if (withNotes) "---|" else "").append("\n")
+        val withTags = s.tags.values.any { it.tags.isNotEmpty() }
+        append("| App | Package | Source | Installed |").append(if (withTags) " Tags |" else "")
+            .append(if (withLinks) " Links |" else "").append(if (withNotes) " Note |" else "")
+            .append("\n|---|---|---|---|").append(if (withTags) "---|" else "").append(if (withLinks) "---|" else "").append(if (withNotes) "---|" else "").append("\n")
         for (a in s.apps) {
             append("| ").append(md(a.label)).append(" | `").append(a.pkg).append("` | ")
                 .append(md(sourceName(a.source))).append(" | ").append(date(a.firstInstall)).append(" |")
+            if (withTags) append(" ").append(md(s.tags[a.pkg]?.tags.orEmpty().joinToString(", "))).append(" |")
             if (withLinks) append(" ").append(s.links[a.pkg]?.links.orEmpty().joinToString(" ") { l ->
                 "[" + md(l.label.ifBlank { Links.short(l.url) }).replace("]", "\\]") + "](" + l.url.replace(")", "%29") + ")"
             }).append(" |")
@@ -246,13 +279,18 @@ object ListFile {
 
     /**
      * Format in which a readable list [text] can be rewritten in place without losing anything;
-     * null for a CSV with columns that AppShelf does not know.
+     * null for a CSV with columns that AppShelf does not know, or with a «tags» column of another program that would be
+     * changed: names that are too long or repeated.
      */
     fun ownFormat(text: String): Format? {
         val t = trimStart(text)
         if (t.startsWith("{")) return Format.JSON
-        val head = csvRows(t).firstOrNull().orEmpty().map { it.trim().lowercase() }
-        return Format.CSV.takeIf { head.isNotEmpty() && head.all { it in CSV_HEAD } }
+        val rows = csvRows(t)
+        val head = rows.firstOrNull().orEmpty().map { it.trim().lowercase() }
+        val iTags = head.indexOf("tags")
+        return Format.CSV.takeIf {
+            head.isNotEmpty() && head.all { it in CSV_HEAD } && (iTags < 0 || rows.drop(1).all { Tags.keeps(it.getOrElse(iTags) { "" }) })
+        }
     }
 
     /** Прочитать сохранённый список (JSON или CSV — определяется по содержимому). */

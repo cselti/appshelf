@@ -29,28 +29,35 @@ internal fun MainActivity.pickCancelled(requestCode: Int) {
 
 internal fun MainActivity.sourceName(s: Source) = getString(s.title)
 
-/** Save to a file: choose the format, then the place in the system picker; [only] — just these apps (a selection). */
-internal fun MainActivity.saveToFile(only: Set<String>? = null) {
+/** «Save selected apps (5)» or, for the apps of a [tag], «Save “Games” (5)». */
+internal fun MainActivity.selectionTitle(count: Int, tag: String?): String =
+    if (tag == null) getString(R.string.sel_save_title, count) else getString(R.string.tg_save_title, tag, count)
+
+/** Save to a file: choose the format, then the place in the system picker; [only] — just these apps (a selection, maybe of a [tag]). */
+internal fun MainActivity.saveToFile(only: Set<String>? = null, tag: String? = null) {
     val formats = Format.entries
     if (installed == null) return
     val names = arrayOf(getString(R.string.fmt_json), getString(R.string.fmt_md), getString(R.string.fmt_csv))
     AlertDialog.Builder(this)
-        .setTitle(if (only != null) getString(R.string.sel_save_title, only.size) else getString(R.string.save_file))
+        .setTitle(if (only != null) selectionTitle(only.size, tag) else getString(R.string.save_file))
         .setItems(names) { _, i ->
-            pickSavePlace(formats[i], only)
+            pickSavePlace(formats[i], only, tag)
         }
         .setNegativeButton(android.R.string.cancel, null)
         .show().also { Ui.glassDialog(it) }
 }
 
 /** What is being saved is remembered here: the selection on the screen may change before the picker returns. */
-private fun MainActivity.pickSavePlace(f: Format, only: Set<String>?) {
+private fun MainActivity.pickSavePlace(f: Format, only: Set<String>?, tag: String?) {
     pendingFormat = f
     pendingOnly = only
+    pendingTag = tag
+    // the regular list may be made by some tags: then they are in the name too
+    val names = if (only != null) tag else SaveChoice.tags(this).joinToString("-")
     pick(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
         addCategory(Intent.CATEGORY_OPENABLE)
         type = f.mime
-        putExtra(Intent.EXTRA_TITLE, ListFile.fileName(System.currentTimeMillis(), f, selection = only != null))
+        putExtra(Intent.EXTRA_TITLE, ListFile.fileName(System.currentTimeMillis(), f, selection = only != null, tag = names))
     }, if (only != null) MainActivity.REQ_SAVE_SELECTED else MainActivity.REQ_SAVE)
 }
 
@@ -82,7 +89,8 @@ internal fun MainActivity.importSettings(text: String) {
 }
 
 private fun MainActivity.applySettings(text: String, passphrase: String?) {
-    val withPass = try { SettingsIO.apply(this, text, passphrase) } catch (e: Passphrase.Wrong) {
+    var done: SettingsIO.Applied? = null
+    val limitChanged = try { SaveChoice.changedBy(this) { done = SettingsIO.apply(this, text, passphrase) } } catch (e: Passphrase.Wrong) {
         Haptics.play(Haptics.Kind.ERROR)
         Toast.makeText(this, R.string.st_wrong_phrase, Toast.LENGTH_LONG).show()
         importSettings(text)   // спросить ещё раз
@@ -95,8 +103,11 @@ private fun MainActivity.applySettings(text: String, passphrase: String?) {
     Sync.schedule(this)
     LocalBackup.schedule(this)
     applyThemeInPlace {}
-    Haptics.play(Haptics.Kind.SUCCESS)
-    Toast.makeText(this, if (withPass) R.string.st_restored_pass else R.string.st_restored, Toast.LENGTH_LONG).show()
+    val tagsOk = done?.tags != false
+    Haptics.play(if (tagsOk) Haptics.Kind.SUCCESS else Haptics.Kind.ERROR)
+    Toast.makeText(this, if (!tagsOk) R.string.st_restored_no_tags else if (done?.pass == true) R.string.st_restored_pass else R.string.st_restored,
+        Toast.LENGTH_LONG).show()
+    if (limitChanged) SaveChoice.tell(this)
 }
 
 internal fun MainActivity.exportLinks() {
@@ -122,13 +133,13 @@ internal fun MainActivity.share() {
  * [only] — just these apps; such a file does not count as a save of the whole list, and it replaces a local backup
  * only after the user agrees ([sure]).
  */
-private fun MainActivity.writeTo(uri: Uri, f: Format, only: Set<String>?, sure: Boolean = false) {
+private fun MainActivity.writeTo(uri: Uri, f: Format, only: Set<String>?, tag: String? = null, sure: Boolean = false) {
     // taken now: later changes to the list must not get into the file. Null if the screen was recreated behind the picker
     val ready = installed?.let { Apps.snapshot(this, it, prefs, only) }
     io.execute {
         if (only != null && !sure && LocalBackup.isOwnFile(this, prefs, uri)) {
             val name = fileName(uri)
-            runOnUiThread { liveHost(this)?.askOverBackup(uri, name, f, only) }
+            runOnUiThread { liveHost(this)?.askOverBackup(uri, name, f, only, tag) }
             return@execute
         }
         var created = 0L
@@ -158,12 +169,12 @@ private fun MainActivity.writeTo(uri: Uri, f: Format, only: Set<String>?, sure: 
 }
 
 /** The place chosen for a selection is a file of the local backup: a few apps there would replace the whole list. */
-private fun MainActivity.askOverBackup(uri: Uri, name: String, f: Format, only: Set<String>) {
+private fun MainActivity.askOverBackup(uri: Uri, name: String, f: Format, only: Set<String>, tag: String?) {
     AlertDialog.Builder(this)
-        .setTitle(getString(R.string.sel_save_title, only.size))
+        .setTitle(selectionTitle(only.size, tag))
         .setMessage(getString(R.string.sel_over_backup, name))
-        .setPositiveButton(R.string.sel_other_file) { _, _ -> pickSavePlace(f, only) }
-        .setNeutralButton(R.string.sel_save_anyway) { _, _ -> writeTo(uri, f, only, sure = true) }
+        .setPositiveButton(R.string.sel_other_file) { _, _ -> pickSavePlace(f, only, tag) }
+        .setNeutralButton(R.string.sel_save_anyway) { _, _ -> writeTo(uri, f, only, tag, sure = true) }
         .setNegativeButton(android.R.string.cancel, null)
         .show().also { Ui.glassDialog(it) }
 }
@@ -234,7 +245,7 @@ private fun MainActivity.writeSettings(uri: Uri, passphrase: String?, lost: Bool
 internal fun MainActivity.handleFileResult(requestCode: Int, uri: Uri) {
     when (requestCode) {
         MainActivity.REQ_SAVE -> writeTo(uri, pendingFormat, only = null)
-        MainActivity.REQ_SAVE_SELECTED -> writeTo(uri, pendingFormat, only = pendingOnly.orEmpty())
+        MainActivity.REQ_SAVE_SELECTED -> writeTo(uri, pendingFormat, only = pendingOnly.orEmpty(), tag = pendingTag)
         MainActivity.REQ_AUTOSAVE -> LocalBackupDialog.picked(this, LocalBackup.Target.FILE, uri)
         MainActivity.REQ_LOCAL_FOLDER -> LocalBackupDialog.picked(this, LocalBackup.Target.FOLDER, uri)
         MainActivity.REQ_SETTINGS_SAVE -> {

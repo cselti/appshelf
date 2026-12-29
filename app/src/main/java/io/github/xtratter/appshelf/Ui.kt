@@ -4,6 +4,9 @@ import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.text.TextPaint
+import android.view.View
+import android.widget.TextView
 import io.github.xtratter.uikit.M3
 import io.github.xtratter.uikit.M3Background
 import io.github.xtratter.uikit.M3Dialog
@@ -109,6 +112,27 @@ object Ui {
 
     /** Оформить окно: тональный фон, размытие экрана позади (Android 12+), щелчки, мягкие края. */
     fun glassDialog(d: AlertDialog) = M3Dialog.style(d)
+
+    /**
+     * Show [full] in the one-line auto-sized [v], or only [short] if [full] does not fit even in the smallest size (large
+     * font, narrow screen): otherwise its end, with the number, would be cut off.
+     */
+    fun fitText(v: TextView, full: String, short: String) {
+        fun show() {
+            val smallest = TextPaint(v.paint).apply { textSize = v.autoSizeMinTextSize.toFloat() }.measureText(full)
+            v.text = if (smallest <= v.width - v.paddingLeft - v.paddingRight) full else short
+        }
+        v.contentDescription = full
+        if (v.width > 0) return show()
+        v.text = full
+        v.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+            override fun onLayoutChange(view: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                if (r <= l) return
+                v.removeOnLayoutChangeListener(this)
+                v.post { show() }   // the text must not change during the layout
+            }
+        })
+    }
 }
 
 /** Поверхность карточек, панелей и окон — из набора ([M3Surface]). */

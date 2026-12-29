@@ -78,10 +78,27 @@ class Prefs(ctx: Context) {
 
 
 
-    /** Пакеты, которые не включаем в сохраняемый список (файл, «Поделиться», автосохранение). */
+    /** Packages marked as left out: never in the saved list (file, Share, backups), whichever way it is chosen, see [SaveChoice]. */
     var excluded: Set<String>
         get() = sp.getStringSet("excluded", null)?.toSet() ?: emptySet()   // копия: set из prefs менять нельзя
         set(v) = sp.edit().putStringSet("excluded", HashSet(v)).apply()
+
+    /** Packages unticked in «Apps in the list»; stored this way, a newly installed app is ticked. Set by [chooseApps]. */
+    val saveSkipped: Set<String> get() = sp.getStringSet("save_skipped", null)?.toSet() ?: emptySet()
+    /** Is the saved list made by [saveTags] and not by [saveSkipped]? */
+    val saveByTags: Boolean get() = sp.getBoolean("save_by_tags", false)
+    /** Make the saved list of single apps: all but [skipped]. The ticked tags are kept for the next time. */
+    fun chooseApps(skipped: Set<String>) = sp.edit().putStringSet("save_skipped", HashSet(skipped)).putBoolean("save_by_tags", false).apply()
+    /** Make the saved list of the apps with one of the [tags]; none — of the ticked apps again. */
+    fun chooseTags(tags: Set<String>) = sp.edit().putStringSet("save_tags", HashSet(tags)).putBoolean("save_by_tags", tags.isNotEmpty()).apply()
+
+    /** Tags ticked in «Apps with tags», also while the list is not made by them ([saveByTags]). */
+    var saveTags: Set<String>
+        get() = sp.getStringSet("save_tags", null)?.toSet() ?: emptySet()
+        set(v) = sp.edit().putStringSet("save_tags", HashSet(v)).apply()
+    /** Set [saveTags] and wait until it is on disk. */
+    @android.annotation.SuppressLint("ApplySharedPref")
+    fun commitSaveTags(v: Set<String>) { sp.edit().putStringSet("save_tags", HashSet(v)).commit() }
 
     /** Single-file SAF URI (content://…) for local backup; also used by legacy autosave setups. */
     var autosaveUri by str("autosave_uri", "")

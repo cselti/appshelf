@@ -62,8 +62,10 @@ class MainActivity : Activity() {
     private lateinit var searchBox: View
     private lateinit var searchField: EditText
     private lateinit var summary: LinearLayout
-    private lateinit var chipsBox: LinearLayout
+    internal lateinit var chipsBox: LinearLayout
+    /** Both rows of filters, by source and by tag. */
     private lateinit var chipsScroll: View
+    internal lateinit var tagsRow: HorizontalScrollView
 
     /** Открыт поиск: сводка и фильтры скрыты, найденное — сразу под строкой поиска. */
     private val searching get() = searchBox.visibility == View.VISIBLE
@@ -83,16 +85,22 @@ class MainActivity : Activity() {
         private set
     internal var restoreDirty = false
         private set
+    /** When it was opened: later changes of tags are meant for it too. */
+    internal var restoreOpened = 0L
+        private set
     private var missingOnly = false
     /** Show system apps of the opened list even if they are hidden otherwise; the setting itself does not change. */
     private var restoreSystem = false
-    private var filter: Source? = null
+    internal var filter: Source? = null
+    /** Filter by tags: apps with at least one of these; works together with [filter]. */
+    internal var tagFilter: Set<String> = emptySet()
     /** Выбор нескольких приложений (долгое нажатие на строку): отмеченные пакеты. */
     private val selected = LinkedHashSet<String>()
     private val selecting get() = selected.isNotEmpty()
     private lateinit var selBar: LinearLayout
     private lateinit var selTitle: TextView
     private lateinit var selAll: TextView
+    private lateinit var selTags: TextView
     private lateinit var selExclude: TextView
     private lateinit var selRow: LinearLayout
     private lateinit var selRestoreRow: LinearLayout
@@ -101,14 +109,15 @@ class MainActivity : Activity() {
     private var shownApps: List<AppInfo> = emptyList()
 
     /** Фильтр «Обновления»: приложения, для которых на GitHub есть версия новее. */
-    private var onlyUpdates = false
+    internal var onlyUpdates = false
 
     /** Фильтр «APK без ссылки»: приложения из APK-файлов, для которых нет ни своей ссылки, ни ссылки из каталога. */
-    private var noLink = false
+    internal var noLink = false
     private var query = ""
-    /** What is being saved while the system file picker is open: the format and, for a selection, its apps. */
+    /** What is being saved while the system file picker is open: the format and, for a selection, its apps and tag. */
     internal var pendingFormat = Format.JSON
     internal var pendingOnly: Set<String>? = null
+    internal var pendingTag: String? = null
     private val labels = HashMap<String, String>()
     private var insetBottom = 0
 
@@ -136,11 +145,13 @@ class MainActivity : Activity() {
         outState.putString("query", query)
         outState.putBoolean("searchOpen", searchOpen)
         outState.putString("filter", filter?.name)
+        outState.putStringArrayList("tagFilter", ArrayList(tagFilter))
         outState.putBoolean("noLink", noLink)
         outState.putBoolean("onlyUpdates", onlyUpdates)
         outState.putBoolean("missingOnly", missingOnly)
         outState.putStringArrayList("selected", ArrayList(selected))
         outState.putString("format", pendingFormat.name)
+        outState.putString("pendingTag", pendingTag)
         pendingOnly?.let { outState.putStringArrayList("pendingOnly", ArrayList(it)) }
         outState.putBoolean("restoreSystem", restoreSystem)
         outState.putBoolean("settingsWithPass", settingsWithPass)
@@ -151,6 +162,7 @@ class MainActivity : Activity() {
             runCatching { stateFile.writeText(ListFile.write(snap, Format.JSON)) }
             outState.putBoolean("restore", true)
             outState.putBoolean("restoreDirty", restoreDirty)
+            outState.putLong("restoreOpened", restoreOpened)
             restoreOrigin?.let { outState.putStringArrayList("restoreOrigin", ArrayList(it.encode())) }
             outState.putStringArrayList("queue", ArrayList(queue.map { it.pkg }))
             outState.putInt("qIndex", qIndex)
@@ -163,12 +175,14 @@ class MainActivity : Activity() {
         query = b.getString("query").orEmpty()
         searchOpen = b.getBoolean("searchOpen")
         filter = b.getString("filter")?.let { n -> Source.entries.firstOrNull { it.name == n } }
+        tagFilter = b.getStringArrayList("tagFilter").orEmpty().toSet()
         noLink = b.getBoolean("noLink")
         onlyUpdates = b.getBoolean("onlyUpdates")
         missingOnly = b.getBoolean("missingOnly")
         selected.addAll(b.getStringArrayList("selected").orEmpty())
         Format.entries.firstOrNull { it.name == b.getString("format") }?.let { pendingFormat = it }
         pendingOnly = b.getStringArrayList("pendingOnly")?.toSet()
+        pendingTag = b.getString("pendingTag")
         restoreSystem = b.getBoolean("restoreSystem")
         settingsWithPass = b.getBoolean("settingsWithPass")
         b.getBundle("lbDraft")?.let { localBackupDraft = LocalBackupDialog.Draft.of(it) }
@@ -176,6 +190,7 @@ class MainActivity : Activity() {
         val snap = runCatching { ListFile.read(stateFile.readText()) }.getOrNull() ?: return
         restore = snap
         restoreDirty = b.getBoolean("restoreDirty")
+        restoreOpened = b.getLong("restoreOpened")
         restoreOrigin = ListOrigin.decode(b.getStringArrayList("restoreOrigin"))
         val byPkg = snap.apps.associateBy { it.pkg }
         queue = b.getStringArrayList("queue").orEmpty().mapNotNull { byPkg[it] }
@@ -252,7 +267,7 @@ class MainActivity : Activity() {
         // the screen is only being recreated: there is nowhere to ask about unsaved edits yet, so keep the list open
         if (restoreDirty && !::list.isInitialized) return
         leaving {
-            restore = null; restoreOrigin = null; missingOnly = false; filter = null; noLink = false; onlyUpdates = true
+            restore = null; restoreOrigin = null; missingOnly = false; clearFilters(); onlyUpdates = true
             selected.clear()
             if (::list.isInitialized) render()
         }
@@ -472,10 +487,17 @@ class MainActivity : Activity() {
         box.addView(summary, LinearLayout.LayoutParams(-1, -2).apply {
             leftMargin = dp(12f); rightMargin = dp(12f); bottomMargin = dp(12f)
         })
-        chipsBox = LinearLayout(this).apply { setPadding(dp(12f), 0, dp(12f), 0) }
-        chipsScroll = HorizontalScrollView(this).apply {
+        fun chipRow() = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
-            addView(chipsBox)
+            addView(LinearLayout(context).apply { setPadding(dp(12f), 0, dp(12f), 0) })
+        }
+        val sources = chipRow()
+        chipsBox = sources.getChildAt(0) as LinearLayout
+        tagsRow = chipRow()
+        chipsScroll = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(sources)
+            addView(tagsRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8f) })
         }
         box.addView(chipsScroll, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6f) })
         Help.attach(summary, R.string.h_summary_t, R.string.h_summary)
@@ -686,9 +708,16 @@ class MainActivity : Activity() {
             isClickable = true   // касания не проходят к списку под панелью
         }
         val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        selTitle = text(16f, Ui.TEXT, Ui.medium)
-        head.addView(selTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        selTitle = text(16f, Ui.TEXT, Ui.medium).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            maxLines = 1   // smaller rather than in two lines, see also Ui.fitText
+            setAutoSizeTextTypeUniformWithConfiguration(12, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        }
+        head.addView(selTitle, LinearLayout.LayoutParams(0, dp(40f), 1f))
         selAll = button(getString(R.string.sel_all), false) { selected.addAll(ListFile.markAll(shownApps, prefs.excluded)); render() }
+        selTags = button(getString(R.string.tg_title), false) { TagDialogs.pick(this, selected.toSet(), getString(R.string.sel_count, selected.size)) }
+        for (b in listOf(selTags, selAll)) b.setPadding(dp(6f), 0, dp(6f), 0)   // as in the row below
+        head.addView(selTags, LinearLayout.LayoutParams(dp(72f), dp(36f)).apply { rightMargin = dp(8f) })
         head.addView(selAll, LinearLayout.LayoutParams(dp(72f), dp(36f)).apply { rightMargin = dp(4f) })
         head.addView(TextView(this).apply {
             text = "✕"; textSize = 18f; setTextColor(Ui.TEXT2); gravity = Gravity.CENTER
@@ -714,8 +743,8 @@ class MainActivity : Activity() {
         // в режиме восстановления у панели другие действия: отметить все недостающие и поставить отмеченные
         selRestoreRow = LinearLayout(this).apply { isBaselineAligned = false; visibility = View.GONE }
         selRestoreRow.addView(button(getString(R.string.sel_all_missing), false) {
-            selected.addAll(shownApps.filter { it.pkg !in installedPkgs }.map { it.pkg }
-                .ifEmpty { restore?.apps?.filter { it.pkg !in installedPkgs }?.map { it.pkg }.orEmpty() }); render()
+            // those that the filters show
+            selected.addAll(shownApps.map { it.pkg }.filter { it !in installedPkgs }); render()
         }, LinearLayout.LayoutParams(0, dp(42f), 1f))
         selInstall = button("", true) { startQueue(only = selected.toSet()) }
         selRestoreRow.addView(selInstall, LinearLayout.LayoutParams(0, dp(42f), 1f).apply { leftMargin = dp(8f) })
@@ -735,8 +764,9 @@ class MainActivity : Activity() {
             val restoring = restore != null
             selRow.visibility = if (restoring) View.GONE else View.VISIBLE
             selAll.visibility = selRow.visibility
+            selTags.visibility = selRow.visibility
             selRestoreRow.visibility = if (restoring) View.VISIBLE else View.GONE
-            selTitle.text = getString(R.string.sel_count, selected.size)
+            Ui.fitText(selTitle, getString(R.string.sel_count, selected.size), selected.size.toString())
             selInstall.text = getString(R.string.sel_install, selected.size)
             selExclude.text = getString(if (selected.all { it in prefs.excluded }) R.string.sel_include else R.string.sel_exclude)
             val lp = selBar.layoutParams as android.widget.FrameLayout.LayoutParams
@@ -821,9 +851,11 @@ class MainActivity : Activity() {
         renderSummary()
     }
 
+    internal fun clearFilters() { filter = null; tagFilter = emptySet(); noLink = false; onlyUpdates = false }
+
     private fun closeRestore() = leaving {
         stopQueue()
-        restore = null; restoreOrigin = null; missingOnly = false; filter = null; noLink = false; onlyUpdates = false
+        restore = null; restoreOrigin = null; missingOnly = false; clearFilters()
         selected.clear()
         list.setSelection(0)
         render()
@@ -868,7 +900,7 @@ class MainActivity : Activity() {
     internal fun visible(apps: List<AppInfo>) =
         if (prefs.showSystem || (restore != null && restoreSystem)) apps else apps.filter { !it.system }
 
-    private fun current(): List<AppInfo>? = restore?.apps?.let { visible(it) } ?: installed?.let { visible(it) }
+    internal fun current(): List<AppInfo>? = restore?.apps?.let { visible(it) } ?: installed?.let { visible(it) }
 
     /** То же, что [current], но по алфавиту: сортировка запоминается, фильтры порядок не меняют. */
     private fun currentSorted(): List<AppInfo>? =
@@ -880,12 +912,14 @@ class MainActivity : Activity() {
         renderSummary()
         val apps = currentSorted() ?: run { adapter.update(emptyList()); renderChips(emptyList(), memo()); return }
         val memo = memo()
+        val tags = TagStore.book(this)
         renderChips(apps, memo)
         val restoring = restore != null
         var shown = apps
         // при поиске фильтры не видны — ищем среди всех
         if (!searching) {
             filter?.let { f -> shown = shown.filter { it.source == f } }
+            tags.withAny(tagFilter)?.let { t -> shown = shown.filter { it.pkg in t } }
             if (!restoring && noLink) shown = shown.filter { memo.needsLink(it) }
             if (!restoring && onlyUpdates) shown = shown.filter { memo.update(it) != null }
         }
@@ -895,7 +929,7 @@ class MainActivity : Activity() {
             // ищем и по названию, и по пакету, и по своим заметкам
             shown = shown.filter { model.matches(it, q) { LinkStore.note(this, it.pkg) } }
         }
-        shownApps = if (restoring) emptyList() else shown
+        shownApps = shown
         // отмеченные, которых больше нет, из выбора убираем (в режиме восстановления — которых нет в открытом списке)
         val have = (restore?.apps ?: installed)?.mapTo(HashSet()) { it.pkg }
         if (have != null) selected.retainAll(have)
@@ -913,7 +947,7 @@ class MainActivity : Activity() {
                 update = if (restoring) null else memo.update(a)?.let { Updates.numbers(it.tag).joinToString(".").ifEmpty { it.tag } },
                 link = if (missing) LinkStore.forApp(this, a.pkg).firstOrNull()?.let { getString(Links.kind(it.first.url).title) }
                     ?: backupToRestore(a)?.let { getString(R.string.bk_row) } else null,
-                note = LinkStore.note(this, a.pkg))
+                note = LinkStore.note(this, a.pkg), tags = tags.of(a.pkg))
         }
         // Expressive: строки одной буквы — общая группа (первая и последняя — с крупными углами)
         for (i in items.indices) {
@@ -922,7 +956,7 @@ class MainActivity : Activity() {
             r.groupBottom = items.getOrNull(i + 1) !is Row
         }
         if (items.isEmpty()) items += getString(
-            if (restoring && missingOnly && query.isEmpty() && filter == null) R.string.all_installed else R.string.nothing_found)
+            if (restoring && missingOnly && query.isEmpty() && filter == null && tagFilter.isEmpty()) R.string.all_installed else R.string.nothing_found)
         adapter.update(items)
     }
 
@@ -1019,13 +1053,7 @@ class MainActivity : Activity() {
                     if (bySource.size > 4) " · " + getString(R.string.more_sources, bySource.size - 4) else ""
                 setPadding(0, dp(2f), 0, dp(12f))
             })
-            val excl = prefs.excluded
-            val nExcl = apps.count { it.pkg in excl }
-            if (nExcl > 0) summary.addView(text(13.5f, Ui.primary, Ui.medium).apply {
-                text = getString(R.string.excluded_line, nExcl)
-                setPadding(0, 0, 0, dp(10f))
-                setOnClickListener { selectApps() }
-            })
+            for (line in SaveChoice.lines(this)) summary.addView(line)
             val saved = prefs.lastSaved
             val syncInfo = syncLine()
             val localInfo = localBackupLine()
@@ -1126,69 +1154,16 @@ class MainActivity : Activity() {
     fun showSnapshot(s: Snapshot, origin: ListOrigin? = null) = leaving {
         // ссылки из списка — к своим; и свежий каталог / ссылки с сервера, раз уж настраиваем телефон
         LinkStore.import(this, s.links)
+        TagDialogs.load(this, s.tags)
         refreshLinks(catalogAge = 60 * 60 * 1000L, forceDav = true)
         refreshBackups()   // для каких недостающих есть резервные копии APK
-        restore = s; restoreOrigin = origin
+        restore = s; restoreOrigin = origin; restoreOpened = System.currentTimeMillis()
         selected.clear()
         restoreSystem = s.apps.all { it.system }   // otherwise a selection of system apps would look empty
         missingOnly = missingCount() != 0
-        filter = null
+        clearFilters()
         list.setSelection(0)
         render()
-    }
-
-    private fun renderChips(apps: List<AppInfo>, memo: RenderMemo) {
-        chipsBox.removeAllViews()
-        if (apps.isEmpty()) return
-        val counts = apps.groupingBy { it.source }.eachCount().entries.sortedByDescending { it.value }
-        if (filter != null && counts.none { it.key == filter }) filter = null
-        fun chip(label: String, sel: Boolean, dot: Int?, onClick: () -> Unit) = chipsBox.addView(TextView(this).apply {
-            text = label
-            Help.attach(this, label.substringBefore(" · "), getString(if (dot == null) R.string.h_chip_all else R.string.h_chip))
-            textSize = 13.5f
-            typeface = Ui.medium
-            gravity = Gravity.CENTER
-            setPadding(dp(if (dot != null) 12f else 16f), 0, dp(16f), 0)
-            if (Ui.EXPRESSIVE) {
-                // выбранный — капсула вторичного тона с галочкой, остальные — скруглённые прямоугольники
-                if (sel) text = "✓  $label"
-                setTextColor(if (sel) Ui.onSecondaryContainer else Ui.TEXT)
-                background = if (sel) Expressive.pill(this@MainActivity, Ui.secondaryContainer, 100f)
-                else Ui.pill(this@MainActivity, Ui.surfaceContainer, Ui.ink(0x26), 12f)
-            } else {
-                setTextColor(if (sel) Ui.ON_ACCENT else Ui.TEXT)
-                background = if (sel) Ui.pill(this@MainActivity, Ui.primary) else Ui.pill(this@MainActivity, Ui.card, Ui.ink(0x33))
-            }
-            foreground = Ui.ripple(this@MainActivity, 100f)
-            if (dot != null) {
-                val d = android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.OVAL
-                    setColor(dot); setSize(dp(8f), dp(8f))
-                }
-                setCompoundDrawablesRelativeWithIntrinsicBounds(d, null, null, null)
-                compoundDrawablePadding = dp(8f)
-            }
-            setOnClickListener { onClick() }
-            Haptics.onClick(this, Haptics.Kind.TICK)
-        }, LinearLayout.LayoutParams(-2, dp(if (Ui.EXPRESSIVE) 40f else 36f)).apply { rightMargin = dp(8f) })
-        chip(getString(R.string.all) + " · " + apps.size, filter == null && !noLink && !onlyUpdates, null) {
-            filter = null; noLink = false; onlyUpdates = false; render()
-        }
-        // обновления с GitHub — первым делом, если есть
-        val upd = if (restore == null) apps.count { memo.update(it) != null } else 0
-        if (upd > 0 || onlyUpdates) chip(getString(R.string.upd_chip) + " · " + upd, onlyUpdates, Ui.primary) {
-            onlyUpdates = !onlyUpdates; render()
-        }
-        for ((src, count) in counts) {
-            chip(getString(src.title) + " · " + count, filter == src, src.color) {
-                filter = if (filter == src) null else src; render()
-            }
-        }
-        // приложения из APK, для которых неизвестно, где их потом взять
-        val without = if (restore == null) apps.count { memo.needsLink(it) } else 0
-        if (without > 0 || noLink) chip(getString(R.string.no_link_chip) + " · " + without, noLink, null) {
-            noLink = !noLink; render()
-        }
     }
 
     // ---------- сохранение ----------
@@ -1207,19 +1182,6 @@ class MainActivity : Activity() {
         prefs.excluded = pkgs
         render()
         localBackupOnLaunch()
-    }
-
-    /** Выбор приложений для списка; [then] — что сделать после «Готово» (например, вернуться к сохранению). */
-    /** Сколько приложений войдёт в список и сколько всего; null — ещё загружаются. */
-    fun includedCount(): Pair<Int, Int>? {
-        val all = installed?.let { visible(it) } ?: return null
-        val excl = prefs.excluded
-        return all.count { it.pkg !in excl } to all.size
-    }
-
-    fun selectApps(then: (() -> Unit)? = null) {
-        val apps = installed?.let { ListFile.sorted(visible(it)) } ?: return
-        SelectDialog.show(this, apps, prefs.excluded) { excl -> setExcluded(excl); then?.invoke() }
     }
 
     @Deprecated("Deprecated in Java")

@@ -50,6 +50,10 @@ Requires JDK 17 and Android SDK `platforms;android-35` + `build-tools;35.0.0`. C
 - **Serialization & export**:
   - `ListFile.kt` (JSON/CSV/Markdown, sorting, sections), `FileActions.kt`, `SettingsIO.kt`
   - `ListEdit.kt` (editing an opened saved list, `ListOrigin`: where it came from)
+- **Tags**:
+  - `Tags.kt` (`Tag`, `TagEntry`, `TagBook`: pure logic, merge by date), `TagStore.kt` (`files/tags.json`, separate from `links.json`), `TagDialogs.kt`; the filter rows (sources and tags) are in `Chips.kt`. Colors never go into saved lists; names, colors and assignments are in the exported settings (`SettingsIO.kt`)
+- **What goes into the saved list**:
+  - `SaveChoice.kt`: ticked apps (`Prefs.saveSkipped`) or ticked tags (`Prefs.saveTags`), the one confirmed last is used (`Prefs.saveByTags`); the "left out" marks (`Prefs.excluded`) are separate and apply to both. The rule itself is `ListFile.chosen`
 - **WebDAV, local backup & scheduling**:
   - `WebDav.kt`, `Sync.kt`, `LocalBackup.kt` (offline SAF folder/file backup, version rotation, `AlarmManager` + `JobScheduler` with `NETWORK_TYPE_NONE`), `Schedule.kt`, `ServerLists.kt`, `SchedulePicker.kt`
 - **Links & GitHub updates**:
@@ -60,11 +64,11 @@ Requires JDK 17 and Android SDK `platforms;android-35` + `build-tools;35.0.0`. C
 - **UI & dialogs**:
   - `MainActivity.kt` (~1,275 LOC — keep it from growing), `AppItemView.kt`, `Icons.kt`
   - `Ui.kt`, `Theme.kt`, `Kit.kt`, `UiThread.kt`, `DialogKit.kt`
-  - Dialogs: `ApkBackupDialog.kt`, `CatalogDialog.kt`, `DetailsDialog.kt`, `HistoryDialog.kt`, `LinkEditDialog.kt`, `ListEditDialog.kt`, `LocalBackupDialog.kt`, `MenuDialogs.kt`, `NoteDialog.kt`, `PassphraseDialog.kt`, `RestorePlanDialog.kt`, `SaveDialog.kt`, `SelectDialog.kt`, `SettingsDialog.kt`, `SyncDialog.kt`
+  - Dialogs: `ApkBackupDialog.kt`, `CatalogDialog.kt`, `DetailsDialog.kt`, `HistoryDialog.kt`, `LinkEditDialog.kt`, `ListEditDialog.kt`, `LocalBackupDialog.kt`, `MenuDialogs.kt`, `NoteDialog.kt`, `PassphraseDialog.kt`, `RestorePlanDialog.kt`, `SaveDialog.kt`, `SelectDialog.kt`, `SettingsDialog.kt`, `SyncDialog.kt`, `TagDialogs.kt`
 - **Vendored UI kit** (`app/src/main/java/io/github/xtratter/uikit/`):
   - 8 files copied from `Xtratter/android-ui-kit` v1.1 (`M3.kt`, `M3Dialog.kt`, `M3Drawables.kt`, `M3Widgets.kt`, `EdgeBlur.kt`, `Expressive.kt`, `Haptics.kt`, `Help.kt`). See `app/src/main/java/io/github/xtratter/uikit/AGENTS.md`.
 - **Unit tests** (`app/src/test/java/io/github/xtratter/appshelf/`):
-  - 12 pure-JVM JUnit 4 files: `ApkBackupTest.kt`, `LinksTest.kt`, `LinksEdgeTest.kt`, `ListEditTest.kt`, `ListFileTest.kt`, `ListModelTest.kt`, `LocalBackupTest.kt`, `PassphraseTest.kt`, `RestorePlanTest.kt`, `ScheduleTest.kt`, `UpdateNotifierTest.kt`, `UpdatesEdgeTest.kt`.
+  - 13 pure-JVM JUnit 4 files: `ApkBackupTest.kt`, `LinksTest.kt`, `LinksEdgeTest.kt`, `ListEditTest.kt`, `ListFileTest.kt`, `ListModelTest.kt`, `LocalBackupTest.kt`, `PassphraseTest.kt`, `RestorePlanTest.kt`, `ScheduleTest.kt`, `TagsTest.kt`, `UpdateNotifierTest.kt`, `UpdatesEdgeTest.kt`.
 - **Metadata & release**:
   - `docs/fdroid/io.github.xtratter.appshelf.yml`, `fastlane/metadata/android/{en-US,ru-RU}/`, `CHANGELOG.md`, `CHANGELOG.ru.md`.
 

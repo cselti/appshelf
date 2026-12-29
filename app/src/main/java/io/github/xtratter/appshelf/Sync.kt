@@ -50,6 +50,8 @@ object Sync {
         val r = try {
             if (p.davUrl.isBlank()) throw IllegalStateException(ctx.getString(R.string.dav_no_server))
             val snap = Apps.snapshot(ctx, Apps.load(ctx), p)
+            // an empty list would replace a good one
+            if (snap.apps.isEmpty()) throw IllegalStateException(ctx.getString(R.string.sc_none))
             val device = deviceFolder(ctx, p)
             val dav = dav(p)
             val data = ListFile.write(snap, Format.JSON).toByteArray(Charsets.UTF_8)

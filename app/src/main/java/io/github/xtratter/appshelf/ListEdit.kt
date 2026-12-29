@@ -44,12 +44,18 @@ object ListEdit {
     /**
      * The list [s] without the [excluded] packages and with those [installed] apps that are not excluded.
      * Everything not mentioned in [excluded] stays, so entries hidden from the checklist (system apps) are not lost.
-     * Links and notes: the newer of the saved ones and the user's own ([mine]).
+     * Links and notes: the newer of the saved ones and the user's own ([mine]). Tags of apps that were in the list stay
+     * as they are there, so that this phone's tags do not get into a list from somebody else: the user's own ([myTags])
+     * are only for added apps and for those tagged after the list was opened ([opened]).
      */
-    fun apply(s: Snapshot, installed: List<AppInfo>, excluded: Set<String>, mine: Map<String, LinkEntry>): Snapshot {
+    fun apply(s: Snapshot, installed: List<AppInfo>, excluded: Set<String>, mine: Map<String, LinkEntry>,
+              myTags: Map<String, TagEntry> = emptyMap(), opened: Long = Long.MAX_VALUE): Snapshot {
         val apps = candidates(s.apps, installed).filter { it.pkg !in excluded }
         val pkgs = apps.mapTo(HashSet()) { it.pkg }
-        return s.copy(apps = apps, links = Links.merge(s.links, mine).filterKeys { it in pkgs })
+        val before = s.apps.mapTo(HashSet()) { it.pkg }
+        val newTags = myTags.filter { (pkg, e) -> pkg !in before || e.updated >= opened }
+        return s.copy(apps = apps, links = Links.merge(s.links, mine).filterKeys { it in pkgs },
+            tags = Tags.merge(s.tags, newTags).filterKeys { it in pkgs })
     }
 
     /** Suggested name for a copy: «AppShelf-2026-11-13.csv» → «AppShelf-2026-11-13-edited.json». */

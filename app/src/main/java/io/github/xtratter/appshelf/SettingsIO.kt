@@ -34,15 +34,21 @@ object SettingsIO {
             put("device", Apps.device(ctx))
             put("created", System.currentTimeMillis())
             put("settings", values)
+            // also which apps have the tags: a saved list knows it only for its own apps
+            val book = TagStore.book(ctx)
+            put("tags", Tags.tagsJson(book.tags)); put("tagApps", Tags.appsJson(book.apps))
             if (passphrase != null && p.davPass.isNotEmpty()) put("davPasswordEnc", Passphrase.encrypt(p.davPass, passphrase))
         }.toString(2) + "\n"
     }
 
+    /** What was applied: [pass] — the file had a WebDAV password; [tags] is false if the tags could not be written. */
+    class Applied(val pass: Boolean, val tags: Boolean)
+
     /**
-     * Разобрать и применить; true — в файле был пароль WebDAV. Если пароль зашифрован, нужна [passphrase];
-     * при неверной фразе бросает [Passphrase.Wrong] до того, как что-либо изменено.
+     * Parse and apply. An encrypted password needs the [passphrase]; if it is wrong, [Passphrase.Wrong] is thrown before
+     * anything is changed.
      */
-    fun apply(ctx: Context, text: String, passphrase: String? = null): Boolean {
+    fun apply(ctx: Context, text: String, passphrase: String? = null): Applied {
         val o = JSONObject(text)
         require(o.optString("format") == FORMAT) { "not AppShelf settings" }
         val encrypted = o.optJSONObject("davPasswordEnc")?.let { Passphrase.decrypt(it, passphrase ?: throw Passphrase.Wrong()) }
@@ -58,11 +64,15 @@ object SettingsIO {
                 else -> e.getString("v")
             }
         }
+        // before anything is changed: the file may be damaged
+        val tags = Tags.parseTags(o.optJSONArray("tags"))
+        val tagApps = Tags.parseApps(o.optJSONObject("tagApps"))
         val p = Prefs(ctx)
         p.importMap(m)
-        if (encrypted != null) { p.davPass = encrypted; return true }
-        if (o.has("davPassword")) { p.davPass = o.optString("davPassword", ""); return true }   // старый файл, пароль открытым текстом
-        return false
+        val tagsOk = TagStore.change(ctx) { b, _ -> Tags.load(Tags.define(b, tags), tagApps) }
+        if (encrypted != null) { p.davPass = encrypted; return Applied(true, tagsOk) }
+        if (o.has("davPassword")) { p.davPass = o.optString("davPassword", ""); return Applied(true, tagsOk) }   // an old file, plain text password
+        return Applied(false, tagsOk)
     }
 
     /** На сервер, в папку этого телефона. Только в фоне. */

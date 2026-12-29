@@ -130,10 +130,15 @@ object Apps {
 
     /** The list to save, see [ListFile.chosen]; [only] — just these packages (a selection). */
     fun snapshot(ctx: Context, all: List<AppInfo>, prefs: Prefs, only: Set<String>? = null): Snapshot {
-        val apps = ListFile.chosen(all, prefs.showSystem, prefs.excluded, only)
+        val (book, limit) = TagStore.chosen(ctx, prefs)
+        val tagged = book.withAny(limit)
+        val apps = ListFile.chosen(all, prefs.showSystem, prefs.excluded, only, tagged, prefs.saveSkipped)
+        val partial = only == null && tagged != null && apps.size < ListFile.chosen(all, prefs.showSystem, prefs.excluded).size
         val mine = LinkStore.mine(ctx)
         val links = apps.mapNotNull { a -> mine[a.pkg]?.takeIf { it.links.isNotEmpty() || it.note.isNotBlank() }?.let { a.pkg to it } }.toMap()
-        return Snapshot(System.currentTimeMillis(), device(ctx), ListFile.sorted(apps), links)
+        val tags = apps.mapNotNull { a -> book.apps[a.pkg]?.let { a.pkg to it } }.toMap()
+        return Snapshot(System.currentTimeMillis(), device(ctx), ListFile.sorted(apps), links, tags,
+            if (partial) limit else emptyList())
     }
 
     private fun model(): String {
@@ -170,5 +175,5 @@ object Apps {
 
     /** Короткое имя телефона для имени файла: «POCO F3», без символов, которые не любят файловые системы. */
     fun shortName(ctx: Context): String =
-        deviceName(ctx).ifEmpty { model() }.replace(Regex("[^\\p{L}\\p{N} ._-]"), "_").trim().ifEmpty { "phone" }
+        ListFile.safeName(deviceName(ctx).ifEmpty { model() }).ifEmpty { "phone" }
 }

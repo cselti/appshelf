@@ -19,7 +19,7 @@ import java.util.Locale
  */
 object SaveDialog {
     fun show(a: MainActivity) {
-        val (included, total) = a.includedCount() ?: return
+        if (a.installed == null) return
         val p = Prefs(a)
         val dp = a.resources.displayMetrics.density
         fun px(v: Float) = (v * dp).toInt()
@@ -94,6 +94,7 @@ object SaveDialog {
                     R.string.dav_title -> R.string.h_dav
                     R.string.lb_title -> R.string.h_local_backup
                     R.string.bk_title -> R.string.h_apk
+                    R.string.tg_m_save -> R.string.h_tag_save
                     else -> R.string.h_apps_in_list
                 })
                 orientation = LinearLayout.VERTICAL
@@ -156,7 +157,12 @@ object SaveDialog {
             }, on = apkOn) { ApkBackupDialog.show(a) }
         }
         section(R.string.sv_what, false) { b ->
-            item(b, R.string.select_title, a.getString(R.string.select_sub, included, total)) { a.selectApps { show(a) } }
+            // two ways to choose, each with its own ticks: the one that makes the list now has the check mark
+            val byTags = SaveChoice.tags(a).isNotEmpty()
+            val hasTags = TagStore.book(a).tags.isNotEmpty()
+            val empty = SaveChoice.empty(a)
+            item(b, R.string.select_title, SaveChoice.appsText(a), on = hasTags && !byTags, warn = !byTags && empty) { SaveChoice.pickApps(a) { show(a) } }
+            if (hasTags) item(b, R.string.tg_m_save, SaveChoice.tagsText(a), on = byTags, warn = byTags && empty) { SaveChoice.pickTags(a) { show(a) } }
         }
 
         dialog.show()
@@ -167,8 +173,8 @@ object SaveDialog {
     private fun saveMenu(a: MainActivity) {
         val p = Prefs(a)
         val items = ArrayList<Pair<String, () -> Unit>>()
-        items += a.getString(R.string.sv_m_file) to { a.saveToFile() }
-        items += a.getString(R.string.sv_m_share) to { a.share() }
+        items += a.getString(R.string.sv_m_file) to { SaveChoice.orTell(a) { a.saveToFile() } }
+        items += a.getString(R.string.sv_m_share) to { SaveChoice.orTell(a) { a.share() } }
         if (p.davUrl.isNotEmpty()) items += a.getString(R.string.sv_m_server) to {
             Toast.makeText(a, R.string.dav_connecting, Toast.LENGTH_SHORT).show()
             Thread {
@@ -201,17 +207,16 @@ object SaveDialog {
     }
 
     /**
-     * Save only the selected apps: their list to a file or, if a destination is set up, copies of their APK files.
+     * Save only the selected [apps] or, if [tag] is set, the apps of this tag: their list to a file or, if a destination is set up, copies of their APK files.
      * With nothing to choose from, goes straight to the file.
      */
-    fun saveSelected(a: MainActivity) {
-        val apps = a.selectedApps()
+    fun saveSelected(a: MainActivity, apps: List<AppInfo> = a.selectedApps(), tag: String? = null) {
         if (apps.isEmpty()) return
         val pkgs = apps.mapTo(HashSet()) { it.pkg }
         val copies = if (ApkBackup.dest(Prefs(a)) == null) 0 else ApkBackup.pick(apps, a.packageName, ApkBackup.Scope.ALL).size
-        if (copies == 0) return a.saveToFile(pkgs)
-        menu(a, a.getString(R.string.sel_save_title, apps.size), listOf(
-            a.getString(R.string.sv_m_file) to { a.saveToFile(pkgs) },
+        if (copies == 0) return a.saveToFile(pkgs, tag)
+        menu(a, a.selectionTitle(apps.size, tag), listOf(
+            a.getString(R.string.sv_m_file) to { a.saveToFile(pkgs, tag) },
             a.getString(R.string.sel_save_apk, copies) to { ApkBackupDialog.runNow(a, pkgs) },
         ))
     }

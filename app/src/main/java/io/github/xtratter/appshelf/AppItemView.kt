@@ -25,6 +25,8 @@ class Row(
     val selected: Boolean = false,
     /** Есть обновление на GitHub: новая версия («1.11»). */
     val update: String? = null,
+    /** The user's tags of the app. */
+    val tags: List<Tag> = emptyList(),
 ) {
     /** Expressive: первая и последняя строка своей буквы — у группы крупные внешние углы, внутри мелкие. */
     var groupTop = true
@@ -61,7 +63,7 @@ class AppItemView(ctx: Context) : View(ctx) {
             // строка рисуется на холсте — без этого TalkBack ничего не прочитает
             contentDescription = v?.let { r ->
                 listOfNotNull(r.app.label, r.app.versionName.takeIf { it.isNotBlank() }, r.source,
-                    r.update?.let { "→ $it" }, r.note.takeIf { it.isNotBlank() }).joinToString(", ")
+                    r.tags.joinToString(", ") { it.name }.takeIf { it.isNotEmpty() }, r.update?.let { "→ $it" }, r.note.takeIf { it.isNotBlank() }).joinToString(", ")
             }
             invalidate()
         }
@@ -148,7 +150,9 @@ class AppItemView(ctx: Context) : View(ctx) {
         // плашка источника: цветная точка и название
         val pillTop = y1 + dp(28f) * grow
         val ph = dp(20f) * grow
-        val text = Ui.ellipsize(pillP, rw.source, right - x - dp(28f))
+        // the note must stay noticeable: there is always room for its sign
+        val sign = if (rw.note.isEmpty()) 0f else pillP.measureText("✎") + dp(10f)
+        val text = Ui.ellipsize(pillP, rw.source, right - sign - x - dp(28f) - if (rw.tags.isEmpty()) 0f else dp(34f))   // and for «+N»
         val pw = pillP.measureText(text) + dp(26f)
         r.set(x, pillTop, x + pw, pillTop + ph)
         fill.color = Ui.withAlpha(a.source.color, if (Ui.light) 0.14f else 0.20f)
@@ -157,14 +161,36 @@ class AppItemView(ctx: Context) : View(ctx) {
         c.drawCircle(x + dp(10f), r.centerY(), dp(3.5f), fill)
         pillP.color = Ui.TEXT
         c.drawText(text, x + dp(18f), r.centerY() - (pillP.ascent() + pillP.descent()) / 2, pillP)
+        drawTags(c, rw.tags, right - sign)
         // начало заметки — справа от плашки источника
         if (rw.note.isNotEmpty()) {
             val nx = r.right + dp(10f)
-            if (right - nx > dp(40f)) {
-                pillP.color = Ui.TEXT3
-                c.drawText(Ui.ellipsize(pillP, "✎ " + rw.note.replace('\n', ' '), right - nx), nx,
-                    r.centerY() - (pillP.ascent() + pillP.descent()) / 2, pillP)
+            pillP.color = Ui.TEXT3
+            c.drawText(if (right - nx > dp(40f)) Ui.ellipsize(pillP, "✎ " + rw.note.replace('\n', ' '), right - nx) else "✎", nx,
+                r.centerY() - (pillP.ascent() + pillP.descent()) / 2, pillP)
+        }
+    }
+
+    /** Tags as tinted labels to the right of [r] (the source), up to [right]; those that do not fit become «+N». Moves [r] to the last one. */
+    private fun drawTags(c: Canvas, tags: List<Tag>, right: Float) {
+        val base = r.centerY() - (pillP.ascent() + pillP.descent()) / 2
+        for ((i, t) in tags.withIndex()) {
+            val left = r.right + dp(6f)
+            val rest = "+" + (tags.size - i)
+            val room = right - left - if (i < tags.lastIndex) pillP.measureText(rest) + dp(6f) else 0f
+            val full = pillP.measureText(t.name) + dp(16f)
+            if (room < minOf(full, dp(52f))) {
+                pillP.color = Ui.TEXT2
+                c.drawText(rest, left, base, pillP)
+                r.right = left + pillP.measureText(rest)
+                return
             }
+            val name = Ui.ellipsize(pillP, t.name, minOf(room, dp(112f)) - dp(16f))
+            r.set(left, r.top, left + pillP.measureText(name) + dp(16f), r.bottom)
+            fill.color = Ui.withAlpha(t.color, if (Ui.light) 0.24f else 0.36f)
+            c.drawRoundRect(r, r.height() / 2, r.height() / 2, fill)
+            pillP.color = Ui.TEXT
+            c.drawText(name, left + dp(8f), base, pillP)
         }
     }
 }

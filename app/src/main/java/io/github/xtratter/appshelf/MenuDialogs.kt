@@ -18,7 +18,8 @@ internal fun MainActivity.showMenu(anchor: View) {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(8f), dp(10f), dp(8f), dp(10f))
     }
-    val dialog = AlertDialog.Builder(this).setView(box).create()
+    // scrolls: on a small phone in landscape the items do not fit
+    val dialog = AlertDialog.Builder(this).setView(ScrollView(this).apply { addView(box) }).create()
     fun item(title: Int, help: Int, action: () -> Unit) = box.addView(TextView(this).apply {
         setText(title)
         Help.attach(this, title, help)
@@ -53,6 +54,7 @@ internal fun MainActivity.showMenu(anchor: View) {
         }
     }, LinearLayout.LayoutParams(-1, -2))
     item(R.string.hi_title, R.string.h_history) { HistoryDialog.show(this) }
+    item(R.string.tg_title, R.string.h_tags_menu) { TagDialogs.manage(this) }
     item(R.string.catalog_title, R.string.h_catalog) { CatalogDialog.show(this) }
     item(R.string.theme, R.string.h_theme) { themeDialog() }
     item(R.string.haptics, R.string.h_haptics) { hapticsDialog() }

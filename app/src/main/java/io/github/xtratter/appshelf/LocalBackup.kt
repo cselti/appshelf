@@ -343,6 +343,8 @@ object LocalBackup {
         var launchDoc = ""
         val r = try {
             val snap = Apps.snapshot(ctx, apps ?: Apps.load(ctx), p)
+            // an empty list would replace a good one
+            if (snap.apps.isEmpty()) throw IllegalStateException(ctx.getString(R.string.sc_none))
             hash = contentFingerprint(snap)
             val burst = onLaunch && inLaunchBurst(p.localLaunchAt, snap.created)
             if (onLaunch && shouldSkipLaunchSave(d.target, d.keep, hash, p.localLastHash, p.localOk) &&

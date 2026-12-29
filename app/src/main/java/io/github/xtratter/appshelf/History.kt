@@ -35,9 +35,12 @@ object History {
         return out
     }
 
-    /** События из версий списка: между соседними версиями — что появилось и что пропало (по времени новой версии). */
+    /**
+     * Events from versions of the list: what appeared and what disappeared between neighbouring versions, at the time of
+     * the newer one. Lists limited to tags are skipped: the apps missing there were not uninstalled.
+     */
     fun fromVersions(versions: List<Snapshot>): List<Event> {
-        val sorted = versions.filter { it.created > 0 }.sortedBy { it.created }
+        val sorted = versions.filter { it.created > 0 && it.limited.isEmpty() }.sortedBy { it.created }
         val out = ArrayList<Event>()
         for (i in 1 until sorted.size) {
             val before = sorted[i - 1].apps.associateBy { it.pkg }

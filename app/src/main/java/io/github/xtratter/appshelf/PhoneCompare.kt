@@ -46,6 +46,7 @@ object PhoneCompare {
         box.addView(TextView(a).apply {
             text = a.getString(R.string.hi_compare_title, phone); textSize = 20f; typeface = Ui.medium; setTextColor(Ui.TEXT)
         })
+        if (other.limited.isNotEmpty()) box.addView(kit.label(a.getString(R.string.hi_limited, other.limited.joinToString(", ")), 13.5f, Ui.WARN, 6f))
         section(a.getString(R.string.hi_only_here, onlyHere.size), onlyHere.map { it.label })
         section(a.getString(R.string.hi_only_there, phone, onlyThere.size), onlyThere.map { it.label })
         // «версии отличаются»: у кого новее — видно по стрелке

@@ -37,9 +37,9 @@ object ListEditDialog {
         val installed = a.installed?.let { a.visible(it) } ?: return
         val listed = s.apps.mapTo(HashSet()) { it.pkg }
         val before = installed.map { it.pkg }.filterTo(HashSet()) { it !in listed }
-        SelectDialog.show(a, ListEdit.candidates(a.visible(s.apps), installed), before, R.string.ed_title, R.string.ed_count) { excluded ->
+        SelectDialog.show(a, ListEdit.candidates(a.visible(s.apps), installed), before, a.getString(R.string.ed_title), R.string.ed_count) { excluded ->
             if (excluded == before) return@show
-            val edited = ListEdit.apply(s, installed, excluded, LinkStore.mine(a))
+            val edited = ListEdit.apply(s, installed, excluded, LinkStore.mine(a), TagStore.book(a).apps, a.restoreOpened)
             // an empty list could not be opened again
             if (edited.apps.isEmpty()) {
                 Haptics.play(Haptics.Kind.ERROR)

@@ -4,7 +4,10 @@ import io.github.xtratter.uikit.Help
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.text.SpannableStringBuilder
+import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -79,6 +82,28 @@ object DetailsDialog {
             .setView(ScrollView(a).apply { addView(box) })
             .setNegativeButton(R.string.close, null)
             .create()
+
+        // ---------- tags ----------
+        val tags = TagStore.book(a).of(app.pkg)
+        box.addView(TextView(a).apply {
+            setText(R.string.tg_title); textSize = 15f; typeface = Ui.medium; setTextColor(Ui.primary)
+            setPadding(px(4f), px(16f), 0, px(6f))
+        })
+        box.addView(TextView(a).apply {
+            text = if (tags.isEmpty()) a.getString(R.string.tg_card_empty) else SpannableStringBuilder().apply {
+                for (t in tags) {
+                    if (isNotEmpty()) append("   ")
+                    append("●", ForegroundColorSpan(t.color), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    append("\u00A0" + t.name.replace(' ', '\u00A0'))   // a name is not split between lines
+                }
+            }
+            textSize = 14f; setLineSpacing(0f, 1.15f)
+            setTextColor(if (tags.isEmpty()) Ui.TEXT3 else Ui.TEXT)
+            background = GlassDrawable(a, 18f)
+            foreground = Ui.ripple(a, 18f)
+            setPadding(px(16f), px(12f), px(16f), px(12f))
+            setOnClickListener { dialog.dismiss(); TagDialogs.pick(a, setOf(app.pkg), app.label) { show(a, r, source) } }
+        })
 
         // ---------- заметка: зачем приложение, какой вход, что настроить ----------
         val note = LinkStore.note(a, app.pkg)

@@ -16,12 +16,12 @@ import android.widget.ListView
 import android.widget.TextView
 
 /**
- * Какие приложения включать в сохраняемый список: галочки, поиск и «все / никакие» для найденных.
- * [done] получает новый набор исключённых пакетов.
- * [title] and [count] («%1$d of %2$d») replace the texts when the same checklist edits an opened saved list.
+ * Which apps go into the saved list: ticks, a search, and «all / none» for the apps found.
+ * [done] gets the new set of packages left out.
+ * [title] and [count] («%1$d of %2$d») replace the texts when the same checklist edits an opened saved list or the apps of a tag.
  */
 object SelectDialog {
-    fun show(a: MainActivity, apps: List<AppInfo>, excluded: Set<String>, title: Int = R.string.select_title, count: Int = R.string.select_count,
+    fun show(a: MainActivity, apps: List<AppInfo>, excluded: Set<String>, title: String = a.getString(R.string.select_title), count: Int = R.string.select_count,
              done: (Set<String>) -> Unit) {
         val dp = a.resources.displayMetrics.density
         fun px(v: Float) = (v * dp).toInt()
@@ -33,7 +33,7 @@ object SelectDialog {
             setPadding(px(20f), px(20f), px(20f), 0)
         }
         box.addView(TextView(a).apply {
-            setText(title); textSize = 20f; typeface = Ui.medium; setTextColor(Ui.TEXT)
+            text = title; textSize = 20f; typeface = Ui.medium; setTextColor(Ui.TEXT)
         })
         val counter = TextView(a).apply { textSize = 13.5f; setTextColor(Ui.TEXT2); setPadding(0, px(4f), 0, px(12f)) }
         box.addView(counter)

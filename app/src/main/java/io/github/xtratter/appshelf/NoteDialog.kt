@@ -38,8 +38,6 @@ object NoteDialog {
         val d = b.create()
         d.show()
         Ui.glassDialog(d)
-        field.requestFocus()
-        field.setSelection(field.text.length)
-        d.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        focusField(d, field)
     }
 }
