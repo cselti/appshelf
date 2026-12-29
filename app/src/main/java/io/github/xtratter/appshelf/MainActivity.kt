@@ -951,6 +951,7 @@ class MainActivity : Activity() {
         updateListPadding()
         val items = ArrayList<Any>()
         val excl = prefs.excluded
+        val style = prefs.rowStyle
         var section = ""
         for (a in shown) {
             val s = ListFile.section(a.label)
@@ -961,7 +962,7 @@ class MainActivity : Activity() {
                 update = if (restoring) null else memo.update(a)?.let { Updates.numbers(it.tag).joinToString(".").ifEmpty { it.tag } },
                 link = if (missing) LinkStore.forApp(this, a.pkg).firstOrNull()?.let { getString(Links.kind(it.first.url).title) }
                     ?: backupToRestore(a)?.let { getString(R.string.bk_row) } else null,
-                note = reviews.note(a.pkg), tags = tags.of(a.pkg), rate = reviews.rate(a.pkg))
+                note = reviews.note(a.pkg), tags = tags.of(a.pkg), rate = reviews.rate(a.pkg), style = style)
         }
         // Expressive: строки одной буквы — общая группа (первая и последняя — с крупными углами)
         for (i in items.indices) {

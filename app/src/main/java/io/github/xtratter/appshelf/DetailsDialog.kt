@@ -31,7 +31,7 @@ object DetailsDialog {
         val head = LinearLayout(a).apply { gravity = Gravity.CENTER_VERTICAL }
         val icon = if (installedNow) Icons.get(a, app.pkg, px(56f)) {} else null
         head.addView(if (icon != null) ImageView(a).apply { setImageBitmap(icon) } else TextView(a).apply {
-            text = app.label.trim().take(1).uppercase()
+            text = ListFile.initial(app.label)
             gravity = Gravity.CENTER
             textSize = 22f
             typeface = Ui.medium

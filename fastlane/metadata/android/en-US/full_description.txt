@@ -30,6 +30,7 @@ AppShelf keeps a list of the apps installed on your phone — name, package, ver
 <b>Design</b>
 <ul>
 <li>Material 3 Expressive, themes: system, light, dark, graphite, AMOLED black; optional transparency</li>
+<li>Compact, normal or detailed app list</li>
 <li>Soft blurred edges, haptic feedback, long-press help on every button</li>
 </ul>
 

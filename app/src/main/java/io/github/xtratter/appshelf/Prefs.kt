@@ -57,6 +57,11 @@ class Prefs(ctx: Context) {
     fun theme(): Theme = runCatching { Theme.valueOf(theme) }.getOrDefault(Theme.DEFAULT)
 
 
+    /** How much a list row shows; a part of the look, like the theme. */
+    var rowStyle: RowStyle
+        get() = runCatching { RowStyle.valueOf(ui.getString("row_style", null)!!) }.getOrDefault(RowStyle.NORMAL)
+        set(v) = ui.edit().putString("row_style", v.name).apply()
+
     /** Показывать системные приложения (предустановленные, без обновлений из магазина — тоже). */
     var showSystem by bool("show_system", false)
 

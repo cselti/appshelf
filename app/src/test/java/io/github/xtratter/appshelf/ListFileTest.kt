@@ -38,6 +38,12 @@ class ListFileTest {
         assertEquals("Е", ListFile.section("ёлка"))
         assertEquals("#", ListFile.section("4PDA"))
         assertEquals("D", ListFile.section("  droid"))
+        // marks of the text direction, as some languages of Android put them before a name, a zero-width space and a BOM
+        assertEquals("A", ListFile.section("\u200E\u200F\u200Eandroid"))
+        assertEquals("Е", ListFile.section("\u202A\u200B ёлка"))
+        assertEquals("#", ListFile.section("\u200E4PDA"))
+        assertEquals("A", ListFile.initial("\uFEFFapp"))
+        for (s in listOf("", " ", "\u200E")) { assertEquals("#", ListFile.section(s)); assertEquals("", ListFile.initial(s)) }
     }
 
     @Test

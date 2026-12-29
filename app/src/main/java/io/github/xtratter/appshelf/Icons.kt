@@ -46,7 +46,7 @@ object Icons {
 
     /** Letter on a coloured circle, for apps that are not on this phone (and while an icon is loading). */
     fun letter(ctx: Context, a: AppInfo, sizePx: Int): Bitmap {
-        val ch = a.label.trim().take(1).uppercase()
+        val ch = ListFile.initial(a.label)
         val key = "letter:$ch:${a.source.name}:$sizePx:${Ui.TEXT}"
         return cache.get(key) ?: Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888).also {
             val c = Canvas(it)

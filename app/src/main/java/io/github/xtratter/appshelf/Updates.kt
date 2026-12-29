@@ -26,6 +26,24 @@ object Updates {
     fun numbers(s: String): List<Int> =
         Regex("\\d+(?:\\.\\d+)*").find(s)?.value?.split('.')?.mapNotNull { it.toIntOrNull() }.orEmpty()
 
+    private val DATE = Regex("^\\d{4}-\\d{2}(-\\d{2})?(?!\\d)")
+    private val DOTTED = Regex("^\\d+(\\.\\d+)*")
+    private val PRERELEASE = Regex("^[-._+ ]?(alpha|beta|rc|dev|preview|nightly|canary)([-.]?\\d{1,3})?(?![a-z0-9])", RegexOption.IGNORE_CASE)
+
+    /**
+     * The part of a versionName that people compare, for where there is little room: at most three numbers and a mark like
+     * «-beta2», without build numbers (six digits or more), architectures and other endings. A date stays whole, and a name
+     * that does not start with a number is only cut. Two versions may look the same: not for showing an update.
+     */
+    fun brief(v: String): String {
+        val t = v.trim().replace(Regex("^[vV](?=\\d)"), "")
+        DATE.find(t)?.let { return it.value }
+        val all = DOTTED.find(t)?.value ?: return if (t.length <= 10) t else ListFile.cut(t, 9) + "…"
+        val parts = all.split('.')
+        val numbers = parts.take(1) + parts.drop(1).takeWhile { it.length < 6 }.take(2)
+        return numbers.joinToString(".") + PRERELEASE.find(t.substring(all.length))?.value.orEmpty()
+    }
+
     /** Новее ли [tag] установленной [installed]; null — не понять (нет чисел). */
     fun newer(tag: String, installed: String): Boolean? {
         val a = numbers(tag)

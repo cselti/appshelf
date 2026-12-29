@@ -22,6 +22,23 @@ class UpdatesEdgeTest {
         assertEquals(null, Updates.newer("", "1.0"))
     }
 
+    @Test fun briefVersionKeepsWhatPeopleCompare() {
+        for ((full, brief) in listOf(
+            "1.38.3" to "1.38.3", "v2.1" to "2.1", "17" to "17", "" to "",
+            // build numbers and more than three numbers
+            "145.0.7632.218" to "145.0.7632", "17.0.0.889642762" to "17.0.0", "1.0.866414232" to "1.0", "1.2.565520-stub" to "1.2",
+            "8.7 (881990392)" to "8.7", "2026.03.0-857911644-release" to "2026.03.0", "26.11.36 (260800-892401869)" to "26.11.36",
+            "20241205" to "20241205",
+            // architectures and other endings, but not marks of a test version
+            "17.11.56.ve.x86_64" to "17.11.56", "17.2.2.895242737-preload-x86_64" to "17.2.2", "33 system image" to "33",
+            "1.10.2-beta" to "1.10.2-beta", "1.10.2-beta.3+45" to "1.10.2-beta.3", "2.0rc1" to "2.0rc1", "1.0-developer" to "1.0", "1.0-release" to "1.0",
+            // dates
+            "2021-11" to "2021-11", "2026-05-01S+" to "2026-05-01",
+            // not a number at the start
+            "S-initial" to "S-initial", "aml_370546200" to "aml_37054…",
+        )) assertEquals(full, brief, Updates.brief(full))
+    }
+
     @Test fun pickApkEdgeCases() {
         assertNull(Updates.pickApk(emptyList(), "arm64-v8a"))
         assertNull(Updates.pickApk(listOf("source.zip", "app.apks"), "arm64-v8a"))

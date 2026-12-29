@@ -3,7 +3,11 @@ package io.github.xtratter.appshelf
 import io.github.xtratter.uikit.Haptics
 import io.github.xtratter.uikit.Help
 import android.app.AlertDialog
+import android.text.SpannableStringBuilder
+import android.text.Spanned
 import android.text.method.LinkMovementMethod
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -56,6 +60,7 @@ internal fun MainActivity.showMenu(anchor: View) {
     item(R.string.hi_title, R.string.h_history) { HistoryDialog.show(this) }
     item(R.string.tg_title, R.string.h_tags_menu) { TagDialogs.manage(this) }
     item(R.string.catalog_title, R.string.h_catalog) { CatalogDialog.show(this) }
+    item(R.string.rs_title, R.string.h_rows) { rowsDialog() }
     item(R.string.theme, R.string.h_theme) { themeDialog() }
     item(R.string.haptics, R.string.h_haptics) { hapticsDialog() }
     toggle(R.string.show_system, prefs.showSystem) { prefs.showSystem = it; render() }
@@ -158,6 +163,28 @@ private fun MainActivity.fillThemeBox(dialog: AlertDialog, box: LinearLayout) {
             recolor()
         }
     }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6f) })
+}
+
+/** How much a list row shows: the list behind the window changes at once. */
+private fun MainActivity.rowsDialog() {
+    val group = android.widget.RadioGroup(this).apply { setPadding(dp(20f), dp(6f), dp(20f), 0) }
+    for (s in RowStyle.entries) group.addView(android.widget.RadioButton(this).apply {
+        id = View.generateViewId()
+        text = SpannableStringBuilder(getString(s.title)).append("\n").apply {
+            val from = length
+            append(getString(s.about))
+            setSpan(RelativeSizeSpan(0.82f), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(ForegroundColorSpan(Ui.TEXT2), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        textSize = 16f; setTextColor(Ui.TEXT); buttonTintList = android.content.res.ColorStateList.valueOf(Ui.primary)
+        minHeight = dp(48f)
+        setPadding(dp(6f), dp(8f), 0, dp(8f))
+        isChecked = s == prefs.rowStyle
+        setOnClickListener { prefs.rowStyle = s; render() }
+    })
+    AlertDialog.Builder(this).setTitle(R.string.rs_title).setView(ScrollView(this).apply { addView(group) })
+        .setPositiveButton(R.string.done, null)
+        .show().also { Ui.glassDialog(it) }
 }
 
 /** Вибрация: сила отклика или «Выключена»; при выборе сразу проигрывается пример. */

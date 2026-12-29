@@ -7,7 +7,7 @@
     <string name="sec_settings">App settings</string>
     <string name="st_save">Save settings</string>
     <string name="st_save_sub">To a file or to this phone\'s folder on the WebDAV server</string>
-    <string name="st_save_text">All AppShelf settings: WebDAV server and schedule, local backup schedule, APK backups, apps left out of the list, catalog, vibration, theme, your tags (names, colours and which apps have them) and which apps and tags are chosen for the saved list. Your links, notes and ratings are synced separately.</string>
+    <string name="st_save_text">All AppShelf settings: WebDAV server and schedule, local backup schedule, APK backups, apps left out of the list, catalog, vibration, theme, list view, your tags (names, colours and which apps have them) and which apps and tags are chosen for the saved list. Your links, notes and ratings are synced separately.</string>
     <string name="st_with_pass">Include the WebDAV password</string>
     <string name="st_pass_warn">The password is stored in the file encrypted with a passphrase you choose next — remember it, it cannot be recovered.</string>
     <string name="st_phrase_new_title">Passphrase for the password</string>
@@ -63,6 +63,7 @@
     <string name="h_summary">How many apps, where they came from, when the list was saved and the status of WebDAV and local backups. Long-press a list row to select several apps.</string>
     <string name="h_history">Installs and uninstalls by day; compare with another phone on the server.</string>
     <string name="h_catalog">A shared list of download links on GitHub — address, update, how many apps it covers.</string>
+    <string name="h_rows">How much a row of the app list shows: compact, normal or detailed. The list changes at once.</string>
     <string name="h_theme">Colour theme and transparency. Applied at once, the window stays open.</string>
     <string name="h_haptics">Vibration strength and method; choosing plays a sample.</string>
     <string name="h_system">Whether system apps are shown in the list. The menu stays open.</string>
@@ -112,6 +113,13 @@
     <string name="share_list">Share the list</string>
     <string name="open_list">Open a saved list</string>
     <string name="show_system">System apps</string>
+    <string name="rs_title">List view</string>
+    <string name="rs_compact">Compact</string>
+    <string name="rs_compact_about">One line: source as a dot, name, note icon, rating and version</string>
+    <string name="rs_normal">Normal</string>
+    <string name="rs_normal_about">Also date, package, source and tags</string>
+    <string name="rs_detailed">Detailed</string>
+    <string name="rs_detailed_about">Also the text of the note and all five stars</string>
     <string name="theme">Theme</string>
     <string name="about">About</string>
     <string name="fmt_json">JSON — to restore apps later (recommended)</string>

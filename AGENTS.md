@@ -100,7 +100,7 @@ Describe what the app does now, not how it changed. `CHANGELOG.md`, `CHANGELOG.r
   - `ApkBackup.kt`, `ApkInstaller.kt`, `Uninstaller.kt`, `InstallReceiver.kt`, `InstallUi.kt`
   - `RestorePlan.kt`, `Store.kt`, `History.kt`, `PhoneCompare.kt`
 - **UI & dialogs**:
-  - `MainActivity.kt` (~1,240 LOC — keep it from growing), `AppItemView.kt`, `Icons.kt`
+  - `MainActivity.kt` (~1,240 LOC — keep it from growing), `AppItemView.kt` (a list row in three heights, `RowStyle`), `Icons.kt`
   - `Ui.kt`, `Theme.kt`, `Kit.kt`, `UiThread.kt`, `DialogKit.kt`
   - Dialogs: `ApkBackupDialog.kt`, `CatalogDialog.kt`, `DetailsDialog.kt`, `HistoryDialog.kt`, `LinkEditDialog.kt`, `ListEditDialog.kt`, `LocalBackupDialog.kt`, `MenuDialogs.kt`, `NoteDialog.kt`, `PassphraseDialog.kt`, `RestorePlanDialog.kt`, `SaveDialog.kt`, `SelectDialog.kt`, `SettingsDialog.kt`, `SyncDialog.kt`, `TagDialogs.kt`
 - **Vendored UI kit** (`app/src/main/java/io/github/xtratter/uikit/`):
@@ -117,7 +117,7 @@ Describe what the app does now, not how it changed. `CHANGELOG.md`, `CHANGELOG.r
 - **Pure-JVM testable logic**: Keep business logic decoupled from `android.*` (as in `ListFile.kt`, `RestorePlan.kt`, `Schedule.kt`, `Links.kt`, and the non-Android sections of `LocalBackup.kt`, `History.kt`, `Updates.kt`, `Apps.kt`). Add JUnit 4 tests in `app/src/test/java/io/github/xtratter/appshelf/` for new or changed logic.
 - **Keep `MainActivity.kt` lean**: Place new dialogs and workflows in dedicated files built with `DialogKit.kt`, `Ui.glassDialog(...)`, `Haptics`, and `Help` (long-press help).
 - **Threading & recreate safety**: Run I/O on `MainActivity.io` or background services/executors. Marshal UI updates through `ui { ... }` or `liveHost(...)` in `UiThread.kt` so callbacks never touch destroyed activities. Preserve new screen state across recreation in `onSaveInstanceState` (use `cacheDir` for large payloads).
-- **Preferences & Android backup**: Keep appearance settings (`theme`, `translucent`) in the `"ui"` `SharedPreferences` file (excluded in `res/xml/backup_rules.xml` and `res/xml/data_extraction_rules.xml`). Add any device-local, secret, or runtime-state key in `Prefs.kt` to `Prefs.NOT_EXPORTED`.
+- **Preferences & Android backup**: Keep appearance settings (`theme`, `translucent`, `row_style`) in the `"ui"` `SharedPreferences` file (excluded in `res/xml/backup_rules.xml` and `res/xml/data_extraction_rules.xml`). Add any device-local, secret, or runtime-state key in `Prefs.kt` to `Prefs.NOT_EXPORTED`.
 - **Fork & git hygiene**: `origin` is `cselti/appshelf` (fork of `Xtratter/appshelf`). Keep per-user `.idea/` files ignored per `.gitignore`. When preparing work intended for upstream `Xtratter/appshelf`, branch cleanly without fork-only IDE/agent files.
 
 ## Workspace Skills

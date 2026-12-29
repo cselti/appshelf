@@ -33,11 +33,12 @@ object ListFile {
         return apps.sortedWith { a, b -> c.compare(a.label, b.label).takeIf { it != 0 } ?: a.pkg.compareTo(b.pkg) }
     }
 
-    /** Буква раздела для заголовков списка: первая буква названия, цифры и прочее — «#». */
-    fun section(label: String): String {
-        val ch = label.trimStart().firstOrNull() ?: return "#"
-        return if (ch.isLetter()) ch.uppercaseChar().toString().replace("Ё", "Е") else "#"
-    }
+    /** The first character of [label] that can be seen, in upper case: a name may start with spaces or invisible marks of the text direction. */
+    fun initial(label: String): String =
+        label.dropWhile { it.isWhitespace() || it.isISOControl() || it.category == CharCategory.FORMAT }.take(1).uppercase()
+
+    /** The letter of the section in the list: the first one of the name; for digits and everything else «#». */
+    fun section(label: String): String = initial(label).let { if (it.firstOrNull()?.isLetter() == true) it.replace("Ё", "Е") else "#" }
 
     /**
      * Apps that go into a saved list: without system apps if they are hidden and without the [excluded] ones, which the user
