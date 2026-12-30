@@ -76,7 +76,7 @@
     <string name="h_uninstall">Uninstall the app — Android will ask to confirm.</string>
     <string name="h_copy">Copy the package name, e.g. for a search or a link.</string>
     <string name="h_install">Open the app in its store to install it. If there is a link or an APK backup, it has its own button.</string>
-    <string name="h_card_tags">Your own groups of apps: filter the list by them and save only some of the apps.</string>
+    <string name="h_card_tags">Your own groups of apps: filter the list by them and save only some of the apps. Tap to choose the tags of this app; a tag that fits its kind is suggested first.</string>
     <string name="h_note">Why you need the app, which account it uses, what to set up after installing. Notes are saved with the list and shared by your phones via WebDAV.</string>
     <string name="h_link_add">GitHub, Telegram or a site where the app can be downloaded — it will help on a new phone.</string>
     <string name="h_save">Save the list to a file or the server, share it, make APK backups, save the app settings. Automation and what goes into the list are here too.</string>
@@ -583,6 +583,8 @@
     <string name="sg_title">Suggested tags</string>
     <string name="sg_text">For apps without tags, by the kind of app. Tap a tag to choose its apps.</string>
     <string name="sg_add">Add</string>
+    <string name="sg_one">Suggested by the kind of app</string>
+    <string name="h_sg_one">Android says what kind of app this is, and this tag is for apps of that kind. Tick it to put it on the app; a tag that is not there yet is created when you tap “Done”. Nothing is tagged without you.</string>
     <string name="sg_apps_title">Apps for the tag “%s”</string>
     <string name="sg_apps_count">%1$d of %2$d will get this tag</string>
     <string name="h_suggest">Tags for the apps that have none yet, by the kind of app: games, music, maps and so on. Android knows the kind only if the developer of the app or the store has set it. Tap a tag to choose its apps; a tag without apps is not created. Nothing changes before “Add”.</string>

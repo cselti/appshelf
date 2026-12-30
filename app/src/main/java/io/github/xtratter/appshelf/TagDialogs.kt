@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import kotlin.random.Random
 
 /** Windows for tags: all tags, the menu of one, its name and colour, its apps, and the checklist of tags for an app or several. */
 object TagDialogs {
@@ -216,6 +217,8 @@ object TagDialogs {
     /**
      * Which tags the apps [pkgs] have; [label] says whose tags these are. A tag that only some of the apps have stays as
      * it is until it is tapped. [done] is called when the window is closed with a button.
+     * For one app of this phone, the tag that fits its kind ([Suggest.forApp]) comes first, never ticked in advance; if
+     * there is no such tag yet, it is created only with «Done».
      */
     fun pick(a: MainActivity, pkgs: Set<String>, label: String, done: () -> Unit = {}) {
         val kit = DialogKit(a)
@@ -224,25 +227,45 @@ object TagDialogs {
         box.addView(rows)
         /** Tags the user has switched on or off for all [pkgs]; the others do not change. */
         val want = HashMap<String, Boolean>()
+        val app = pkgs.singleOrNull()?.takeIf { a.restore == null }?.let { pkg -> a.installed?.firstOrNull { it.pkg == pkg } }
+        /** The same every time the rows are made, so that a tag that is not there yet keeps its colour. */
+        val seed = Random.nextInt()
+        var suggested: Suggestion? = null
+        /** Has the user ticked the suggested tag that is not there yet? */
+        var create = false
+        fun check() = CheckBox(a).apply {
+            isClickable = false; isFocusable = false
+            buttonTintList = ColorStateList.valueOf(Ui.primary)
+        }
         fun fill() {
             rows.removeAllViews()
             val book = TagStore.book(a)
-            if (book.tags.isEmpty()) rows.addView(kit.label(a.getString(R.string.tg_none), color = Ui.TEXT3, top = 6f))
-            for (t in book.tags) {
+            // nothing to suggest if the app has that tag already
+            val hint = app?.let { Suggest.forApp(book, it, SuggestDialog.names(a), random = Random(seed)) }?.takeIf { it.new || !book.has(app.pkg, it.tag.name) }
+            suggested = hint
+            if (book.tags.isEmpty() && hint == null) rows.addView(kit.label(a.getString(R.string.tg_none), color = Ui.TEXT3, top = 6f))
+            fun tagRow(t: Tag): View {
                 val n = pkgs.count { book.has(it, t.name) }
                 val part = kit.label(a.getString(R.string.tg_some, n, pkgs.size), 13f, Ui.TEXT3).apply { setPadding(kit.px(8f), 0, kit.px(4f), 0) }
-                val check = CheckBox(a).apply {
-                    isClickable = false; isFocusable = false
-                    buttonTintList = ColorStateList.valueOf(Ui.primary)
-                }
+                val check = check()
                 fun on() = want[t.name] ?: (n == pkgs.size)
                 fun show() {
                     check.isChecked = on()
                     part.visibility = if (want[t.name] == null && n in 1 until pkgs.size) View.VISIBLE else View.GONE
                 }
                 show()
-                rows.addView(row(kit, t.name, t.color) { want[t.name] = !on(); show() }.apply { addView(part); addView(check) })
+                return row(kit, t.name, t.color) { want[t.name] = !on(); show() }.apply { addView(part); addView(check) }
             }
+            if (hint != null) {
+                rows.addView(kit.label(a.getString(R.string.sg_one), 13f, Ui.TEXT3, top = 6f))
+                val first = if (!hint.new) tagRow(hint.tag) else check().let { check ->
+                    check.isChecked = create
+                    row(kit, hint.tag.name, hint.tag.color) { create = !create; check.isChecked = create }.apply { addView(check) }
+                }
+                rows.addView(first.apply { Help.attach(this, R.string.tg_title, R.string.h_sg_one) })
+                rows.addView(kit.divider())
+            }
+            for (t in book.tags) if (hint == null || hint.new || t != hint.tag) rows.addView(tagRow(t))
             // on top of this window, so that the ticks set so far are not lost
             rows.addView(row(kit, a.getString(R.string.tg_new), null) { edit(a, null) { want[it] = true; fill() } })
             Haptics.attachAll(rows)
@@ -250,7 +273,12 @@ object TagDialogs {
         fill()
         AlertDialog.Builder(a).setView(ScrollView(a).apply { addView(box) })
             .setPositiveButton(R.string.done) { _, _ ->
-                assign(a, done) { b, now -> Tags.change(b, pkgs, want.filterValues { it }.keys, want.filterValues { !it }.keys, now) }
+                assign(a, done) { b, now ->
+                    // through Suggest: it creates the tag, and a tag found by its name becomes the one for the kind of app
+                    val taken = suggested?.takeIf { if (it.new) create else want[it.tag.name] == true }
+                    val with = if (taken == null) b else Suggest.apply(b, listOf(taken), now, untagged = false)
+                    Tags.change(with, pkgs, want.filterValues { it }.keys, want.filterValues { !it }.keys, now)
+                }
             }
             .setNegativeButton(android.R.string.cancel) { _, _ -> done() }
             .show().also { Ui.glassDialog(it) }
