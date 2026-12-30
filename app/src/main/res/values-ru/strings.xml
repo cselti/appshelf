@@ -134,8 +134,8 @@
     <string name="show">Показать</string>
     <string name="done">Готово</string>
     <string name="out_chip">Исключённые</string>
-    <string name="exclude">Не включать в список</string>
-    <string name="include">Включать в список</string>
+    <string name="exclude">Исключить</string>
+    <string name="include">Вернуть</string>
     <string name="saved_to">Сохранено: %s</string>
     <string name="save_failed">Не удалось сохранить: %s</string>
 

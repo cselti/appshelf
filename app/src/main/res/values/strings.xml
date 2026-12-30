@@ -133,8 +133,8 @@
     <string name="show">Show</string>
     <string name="done">Done</string>
     <string name="out_chip">Left out</string>
-    <string name="exclude">Leave out of the list</string>
-    <string name="include">Include in the list</string>
+    <string name="exclude">Leave out</string>
+    <string name="include">Put back</string>
     <string name="saved_to">Saved: %s</string>
     <string name="save_failed">Could not save: %s</string>
 

@@ -216,20 +216,20 @@ object DetailsDialog {
             }
             if (a.packageManager.getLaunchIntentForPackage(app.pkg) != null)
                 action(a.getString(R.string.open_app), main = true, help = R.string.h_open) { Store.launch(a, app.pkg) }
-            action(a.getString(R.string.open_store), help = R.string.h_store) { Store.open(a, app) }
-            action(a.getString(R.string.app_settings), help = R.string.h_sys_settings) { Store.details(a, app.pkg) }
             if (r.installed == null) {
                 val out = a.isExcluded(app.pkg)
                 action(a.getString(if (out) R.string.include else R.string.exclude), help = R.string.h_exclude) { a.toggleExcluded(app.pkg) }
             }
-            // системные удалить нельзя; AppShelf сам себя не удаляет
-            if (!app.system && app.pkg != a.packageName)
-                action(a.getString(R.string.uninstall), danger = true, help = R.string.h_uninstall) { Uninstaller.one(a, app.pkg, app.label) }
+            action(a.getString(R.string.app_settings), help = R.string.h_sys_settings) { Store.details(a, app.pkg) }
+            action(a.getString(R.string.open_store), help = R.string.h_store) { Store.open(a, app) }
         }
         action(a.getString(R.string.copy_pkg), help = R.string.h_copy) {
             a.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(app.label, app.pkg))
             Toast.makeText(a, R.string.copied, Toast.LENGTH_SHORT).show()
         }
+        // the last one, away from the others; system apps cannot be uninstalled, and AppShelf does not uninstall itself
+        if (installedNow && !app.system && app.pkg != a.packageName)
+            action(a.getString(R.string.uninstall), danger = true, help = R.string.h_uninstall) { Uninstaller.one(a, app.pkg, app.label) }
 
         dialog.show()
         Ui.glassDialog(dialog)
