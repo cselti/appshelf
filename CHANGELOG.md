@@ -2,6 +2,23 @@
 
 [Русский](CHANGELOG.ru.md) · **English**
 
+## 1.39.0 — 2026-12-30
+
+- **An app of its own**: the package name is now `io.github.cselti.appshelf`, so Android installs this version next to the original AppShelf and it starts without its data. To move: save the app list as JSON and the app settings in the old app, restore the settings and then open the list here, choose the local backup and APK folders again, and uninstall the old app
+- **Tags**: group apps with your own coloured tags, filter the list by them (or by "Without tags") and make the saved list of the apps with chosen tags. Tag names are saved with the list, colours with the app settings
+- **Ratings**: 1 to 5 stars with one tap in the app card, with or without a note; filter the list by rating and by "has a note"
+- **Favourites**: a heart in the app card marks the apps you care about most, and the "Favourites" chip shows only them. Like notes and ratings, favourites are saved with the list and shared by your phones via WebDAV
+- **Local backup**: save the list to a folder (up to 50 versions) or to one file, on a schedule, when AppShelf opens, or both, completely offline
+- **Edit a saved list**: open it, add apps from this phone or remove some, and save it to the same place or as a new file
+- **Select several apps**: save only them as a list or as APK copies, tag them, mark them as favourites; the selection also starts from the button ≡
+- **Button ≡ for the main actions**: Save, Restore, Select apps and What changed, with separate windows for saving and restoring
+- **List view**: compact, normal or detailed rows (menu ⋮)
+- **Compact app card**: everything fits on one screen, with icon buttons and a pencil to change your links
+- **Clearer main screen**: search in the top bar itself, better readable texts on the main card, and a "Left out" chip for the apps that are not saved
+- Apps installed over adb are shown as APK files (Android 14+), and Aurora Droid counts as F-Droid
+- An empty list is never saved, so it cannot replace a good backup
+- Fixes: saving a list could fail if the screen was recreated while choosing the file; no crash on phones without a system file picker; an APK copy older than the saved version no longer comes before a direct link or the store when restoring; the notification about app updates leads to the "Updates" filter, also during a search; a failed connection to the server leads to the WebDAV settings
+
 ## 1.38.3 — 2026-10-06
 
 - **The link catalog is now asked about**: on first launch AppShelf asks whether to download the shared list of links (raw.githubusercontent.com, once a day) and use it for link suggestions and update checks through api.github.com. Until you answer "Turn on", the app makes no network requests on its own. Your own links and WebDAV work as before; the choice can be changed any time in the link catalog

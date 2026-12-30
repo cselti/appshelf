@@ -1,0 +1,6 @@
+New package name: this version installs next to the original AppShelf. Move your data with a saved list and the app settings.
+• Your own tags, star ratings and favourites, with filters
+• Local backup to a folder or file, on a schedule
+• Edit a saved list; save, tag or mark several apps at once
+• Button ≡ for the main actions
+• Compact, normal or detailed list; compact app card

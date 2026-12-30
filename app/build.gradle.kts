@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.cselti.appshelf"
         minSdk = 26
         targetSdk = 35
-        versionCode = 90
-        versionName = "1.38.3"
+        versionCode = 91
+        versionName = "1.39.0"
     }
     // служебные описания Kotlin для рефлексии — приложению не нужны
     packaging {
