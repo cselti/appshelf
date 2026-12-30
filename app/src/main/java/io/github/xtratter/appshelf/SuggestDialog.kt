@@ -42,10 +42,19 @@ object SuggestDialog {
         Category.PERSONALIZATION -> R.string.cat_personalization
     }
 
+    /**
+     * What kind an app is, with all that is known on this phone. The link catalog first: there a person has set it. Then
+     * the answer of Google Play, and last what Android has itself.
+     */
+    fun kind(ctx: Context): (AppInfo) -> Category? {
+        val catalog = LinkStore.catalogCategories(ctx)
+        return Suggest.first({ catalog[it.pkg] }, PlayCategory.kind(PlayCategories.answers(ctx)))
+    }
+
     /** What can be suggested now: for the visible apps of this phone, so nothing while a saved list is open. */
     fun found(a: MainActivity): List<Suggestion> {
         val apps = a.installed?.takeIf { a.restore == null } ?: return emptyList()
-        return Suggest.of(TagStore.book(a), ListFile.sorted(a.visible(apps)), names(a), PlayCategories.kind(a))
+        return Suggest.of(TagStore.book(a), ListFile.sorted(a.visible(apps)), names(a), kind(a))
     }
 
     /** [done] is called when the window is closed with a button, after the tags were added or not. */

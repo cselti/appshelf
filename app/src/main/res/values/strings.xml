@@ -63,7 +63,7 @@
     <string name="h_summary_t">Summary</string>
     <string name="h_summary">How many apps, which of them go into the saved list, when it was saved and the status of WebDAV and local backups. Long-press a list row to select several apps.</string>
     <string name="h_history">Installs and uninstalls by day; compare with another phone on the server.</string>
-    <string name="h_catalog">A shared list of download links on GitHub — address, update, how many apps it covers.</string>
+    <string name="h_catalog">A shared list of download links on GitHub — address, update, how many apps it covers. It can also say what kind an app is, for suggesting tags.</string>
     <string name="h_rows">How much a row of the app list shows: compact, normal or detailed. The list changes at once.</string>
     <string name="h_theme">Colour theme and transparency. Applied at once, the window stays open.</string>
     <string name="h_haptics">Vibration strength and method; choosing plays a sample.</string>
@@ -465,7 +465,7 @@
         <item quantity="other">sources.json with your links for %d apps</item>
     </plurals>
     <string name="catalog_title">Link catalog</string>
-    <string name="catalog_explain">A shared list of download links (GitHub, Telegram, sites) — sources.json on GitHub. AppShelf downloads it whole, at most once a day; nothing about your apps is sent.</string>
+    <string name="catalog_explain">A shared list of download links (GitHub, Telegram, sites) — sources.json on GitHub. It can also say what kind an app is; tags are then suggested by that first. AppShelf downloads it whole, at most once a day; nothing about your apps is sent.</string>
     <string name="catalog_ask_title">Suggest download links?</string>
     <string name="catalog_ask_text">AppShelf can download a shared list of app links (a JSON file on raw.githubusercontent.com, at most once a day) and use it to suggest links and check for updates through api.github.com. Nothing about your apps is sent. You can change this any time in the link catalog.</string>
     <string name="catalog_ask_yes">Turn on</string>

@@ -30,6 +30,7 @@ object LinkStore {
     private var opened = Opened()
     private var mine: Map<String, LinkEntry>? = null
     private var catalog: Map<String, List<Link>>? = null
+    private var catalogKinds: Map<String, Category>? = null
 
     internal fun mineFile(ctx: Context) = File(ctx.filesDir, "links.json")
     private fun catalogFile(ctx: Context) = File(ctx.filesDir, "catalog.json")
@@ -43,6 +44,12 @@ object LinkStore {
     fun catalog(ctx: Context): Map<String, List<Link>> = catalog ?: runCatching {
         Links.parseCatalog(catalogFile(ctx).readText())
     }.getOrDefault(emptyMap()).also { catalog = it }
+
+    /** What kind the apps are according to the catalog; empty while the catalog is off. It comes with the same file as the links. */
+    @Synchronized
+    fun catalogCategories(ctx: Context): Map<String, Category> = catalogKinds ?: runCatching {
+        Links.parseCatalogCategories(catalogFile(ctx).readText())
+    }.getOrDefault(emptyMap()).also { catalogKinds = it }
 
     /** Свои ссылки приложения (без удалённых). */
     fun get(ctx: Context, pkg: String): List<Link> = mine(ctx)[pkg]?.links.orEmpty()
@@ -126,7 +133,7 @@ object LinkStore {
         val p = Prefs(ctx)
         val url = p.catalogUrl.trim()
         if (url.isEmpty()) {
-            synchronized(this) { catalog = emptyMap(); catalogFile(ctx).delete() }
+            synchronized(this) { catalog = emptyMap(); catalogKinds = emptyMap(); catalogFile(ctx).delete() }
             return false
         }
         if (url == p.catalogFetchedUrl && System.currentTimeMillis() - p.catalogFetched < maxAge) return false
@@ -144,6 +151,7 @@ object LinkStore {
                     synchronized(this) {
                         catalogFile(ctx).writeText(text)
                         catalog = parsed
+                        catalogKinds = Links.parseCatalogCategories(text)
                     }
                     p.catalogEtag = c.getHeaderField("ETag").orEmpty()
                 }
@@ -157,9 +165,16 @@ object LinkStore {
         return true
     }
 
-    /** Выгрузить свои ссылки в формате каталога (sources.json). */
-    fun catalogExport(ctx: Context): String =
-        Links.writeCatalog(mine(ctx).mapValues { it.value.links }.filterValues { it.isNotEmpty() })
+    /**
+     * The user's own links in the form of the catalog (sources.json), to offer them to it. With the category of an app
+     * whose tag has one: that is how the catalog learns the kinds of apps. Only of apps that are in the file for their
+     * links: it must not tell more about the user's apps than the links do.
+     */
+    fun catalogExport(ctx: Context): String {
+        val links = mine(ctx).mapValues { it.value.links }.filterValues { it.isNotEmpty() }
+        val book = TagStore.book(ctx)
+        return Links.writeCatalog(links, links.keys.mapNotNull { pkg -> book.category(pkg)?.let { pkg to it } }.toMap())
+    }
 
     // ---------- открыть ----------
 

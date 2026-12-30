@@ -24,6 +24,9 @@ data class TagBook(val tags: List<Tag> = emptyList(), val apps: Map<String, TagE
 
     fun find(name: String): Tag? = byName[Tags.key(name)]
 
+    /** What kind the app [pkg] is according to its tags: the category of the first of them that has one. */
+    fun category(pkg: String): Category? = of(pkg).firstNotNullOfOrNull { it.category }
+
     /** The tag that apps of the [category] are suggested for, whatever its name is now. */
     fun forCategory(category: Category): Tag? = tags.firstOrNull { it.category == category }
 

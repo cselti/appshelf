@@ -35,9 +35,6 @@ object PlayCategories {
         return true
     }
 
-    /** What kind an app is, with all that is known on this phone. */
-    fun kind(ctx: Context): (AppInfo) -> Category? = PlayCategory.kind(answers(ctx))
-
     /** The apps to ask about now ([PlayCategory.askable]): of this phone, so none while a saved list is open. */
     fun askable(a: MainActivity): List<AppInfo> {
         val apps = a.installed?.takeIf { a.restore == null } ?: return emptyList()

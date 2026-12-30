@@ -41,6 +41,9 @@ data class Suggestion(val category: Category, val tag: Tag, val new: Boolean, va
  * dependencies, covered by unit tests.
  */
 object Suggest {
+    /** What kind an app is when several [sources] may know it: the first one that does decides. */
+    fun first(vararg sources: (AppInfo) -> Category?): (AppInfo) -> Category? = { app -> sources.firstNotNullOfOrNull { it(app) } }
+
     /**
      * The tag for apps of the [category]: the one that has the category stored (the user may have renamed it), otherwise
      * the one with the [name] of the category in the language of the phone; null — there is none yet.

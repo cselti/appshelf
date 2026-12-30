@@ -148,11 +148,34 @@ object Links {
     /** The notes, ratings and favourites in links.json: on the server, or on the phone if an older version wrote it. */
     fun parseReviews(text: String): ReviewBook = Reviews.read(apps(text)) { it.optLong("updated") }
 
-    /** Каталог (sources.json): только ссылки, без дат и удалённых. */
-    fun writeCatalog(m: Map<String, List<Link>>): String {
+    /**
+     * The catalog (sources.json): links only, without dates and without what was removed. An app that has one of the
+     * [categories] is written as an object with «links» and «category»: versions that know no categories read the links
+     * of it too. Without categories the file is as it always was.
+     */
+    fun writeCatalog(m: Map<String, List<Link>>, categories: Map<String, Category> = emptyMap()): String {
         val apps = JSONObject()
-        for (pkg in m.keys.sorted()) if (m.getValue(pkg).isNotEmpty()) apps.put(pkg, linksJson(m.getValue(pkg)))
+        for (pkg in (m.keys + categories.keys).sorted()) {
+            val links = m[pkg].orEmpty()
+            val category = categories[pkg]
+            if (category != null) apps.put(pkg, JSONObject().apply { if (links.isNotEmpty()) put("links", linksJson(links)); put("category", category.id) })
+            else if (links.isNotEmpty()) apps.put(pkg, linksJson(links))
+        }
         return JSONObject().apply { put("format", CATALOG); put("version", 1); put("apps", apps) }.toString(2) + "\n"
+    }
+
+    /**
+     * What kind the apps of a catalog are, by package: «category» with an id of [Category] beside the «links» of an app.
+     * A person has set it, so it comes before what Google Play or Android says. An id that this version does not know
+     * is left out.
+     */
+    fun parseCatalogCategories(text: String): Map<String, Category> {
+        val o = JSONObject(text)
+        require(o.optString("format") == CATALOG || o.optString("format") == MINE) { "not an AppShelf catalog" }
+        val apps = o.optJSONObject("apps") ?: return emptyMap()
+        return apps.keys().asSequence().mapNotNull { pkg ->
+            Category.byId(apps.optJSONObject(pkg)?.optString("category").orEmpty())?.let { pkg to it }
+        }.toMap()
     }
 
     /** Каталог: у приложения — массив ссылок (или объект с полем «links», как в личном файле). */

@@ -180,6 +180,25 @@ class SuggestTest {
         assertFalse(Suggest.forApp(has, apps[1], names)!!.new)
     }
 
+    @Test fun firstSourceThatKnowsAnAppDecides() {
+        val catalog = mapOf("chess" to Category.EDUCATION)
+        val kind = Suggest.first({ catalog[it.pkg] }, PlayCategory.kind(mapOf("chess" to "GAME_BOARD", "radio" to "TOOLS")))
+        assertEquals(Category.EDUCATION, kind(apps[0]))
+        assertEquals("Play before Android", Category.TOOLS, kind(apps[2]))
+        assertEquals("Android when nobody else knows", Category.SOCIAL, kind(apps[3]))
+        assertNull(kind(apps[4]))
+        assertNull(Suggest.first()(apps[0]))
+    }
+
+    @Test fun kindOfAnAppByItsTagsForTheCatalog() {
+        val book = Suggest.apply(TagBook(), suggest(TagBook()), 100)
+        assertEquals(Category.GAMES, book.category("chess"))
+        assertNull(book.category("calc"))
+        val more = Tags.change(Tags.put(book, null, "Aaa", 1, 5), setOf("chess", "calc"), setOf("Aaa"), emptySet(), 200)
+        assertEquals("a tag without a category says nothing", Category.GAMES, more.category("chess"))
+        assertNull(more.category("calc"))
+    }
+
     @Test fun anotherSourceOfCategoriesNeedsNoOtherRules() {
         val known = mapOf("calc" to Category.PRODUCTIVITY)
         val found = Suggest.of(TagBook(), apps, names, { known[it.pkg] ?: it.category }, Random(1))

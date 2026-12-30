@@ -72,6 +72,30 @@ class LinksTest {
     }
 
     @Test
+    fun catalogCanSayWhatKindAnAppIs() {
+        val links = mapOf("chess" to listOf(Link("https://github.com/a/chess")), "radio" to listOf(Link("https://t.me/radio", "Channel")))
+        val kinds = mapOf("chess" to Category.GAMES, "bank" to Category.FINANCE)
+        val text = Links.writeCatalog(links, kinds)
+        assertEquals(links, Links.parseCatalog(text))
+        assertEquals(kinds, Links.parseCatalogCategories(text))
+        // an app without a category is written as before, and so is a whole catalog without categories
+        assertEquals(Links.writeCatalog(links), Links.writeCatalog(links, emptyMap()))
+        assertTrue("\"radio\": [" in text)
+        org.junit.Assert.assertFalse("category" in Links.writeCatalog(links))
+        assertEquals(emptyMap<String, Category>(), Links.parseCatalogCategories(Links.writeCatalog(links)))
+        // a category of a later version, a category that is not text, an app in the short form
+        val odd = """{"format":"AppShelf-sources","version":1,"apps":{
+            "a":{"links":["https://github.com/a/b"],"category":"robots"}, "b":{"category":7}, "c":["https://github.com/c/d"],
+            "d":{"links":[{"url":"https://github.com/d/e"}],"category":"maps"}, "e":{"category":"tools"}}}"""
+        assertEquals(mapOf("d" to Category.MAPS, "e" to Category.TOOLS), Links.parseCatalogCategories(odd))
+        // the links are found the way versions before the categories find them: an app with a category only has none
+        assertEquals(setOf("a", "c", "d"), Links.parseCatalog(odd).keys)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun categoriesOnlyFromACatalog() { Links.parseCatalogCategories("""{"apps":{"a":{"category":"games"}}}""") }
+
+    @Test
     fun linksTravelWithTheList() {
         val app = AppInfo("DroidTop", "io.github.xtratter.droidtop", installer = "com.google.android.packageinstaller")
         val links = mapOf(app.pkg to LinkEntry(42, listOf(Link("https://github.com/Xtratter/droidtop", "GitHub"))))
