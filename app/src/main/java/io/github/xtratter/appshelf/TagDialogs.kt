@@ -56,7 +56,8 @@ object TagDialogs {
         box.addView(row(kit, a.getString(R.string.tg_new), null) { dialog.dismiss(); edit(a, null) { manage(a) } })
         // only while there is something to suggest: a row that leads nowhere would be worse than none
         val suggested = SuggestDialog.found(a).sumOf { it.apps.size }
-        if (suggested > 0) box.addView(row(kit, a.getString(R.string.sg_item, suggested), null) { dialog.dismiss(); SuggestDialog.show(a) { manage(a) } }
+        val item = if (suggested > 0) a.getString(R.string.sg_item, suggested) else a.getString(R.string.sg_item_ask)
+        if (suggested > 0 || PlayDialog.line(a) != null) box.addView(row(kit, item, null) { dialog.dismiss(); SuggestDialog.show(a) { manage(a) } }
             .apply {
                 // two lines for a large font: the number at the end must not be cut off
                 (getChildAt(0) as TextView).maxLines = 2
@@ -241,7 +242,7 @@ object TagDialogs {
             rows.removeAllViews()
             val book = TagStore.book(a)
             // nothing to suggest if the app has that tag already
-            val hint = app?.let { Suggest.forApp(book, it, SuggestDialog.names(a), random = Random(seed)) }?.takeIf { it.new || !book.has(app.pkg, it.tag.name) }
+            val hint = app?.let { Suggest.forApp(book, it, SuggestDialog.names(a), PlayCategories.kind(a), Random(seed)) }?.takeIf { it.new || !book.has(app.pkg, it.tag.name) }
             suggested = hint
             if (book.tags.isEmpty() && hint == null) rows.addView(kit.label(a.getString(R.string.tg_none), color = Ui.TEXT3, top = 6f))
             fun tagRow(t: Tag): View {

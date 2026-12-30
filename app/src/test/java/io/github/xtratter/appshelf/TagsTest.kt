@@ -159,7 +159,7 @@ class TagsTest {
         assertEquals(with.tags, Tags.parseTags(Tags.tagsJson(with.tags)))
         assertEquals(1, Regex("\"category\"").findAll(Tags.write(with)).count())
         // a category of a later version: the tag stays, without it
-        val later = Tags.write(with).replace("\"games\"", "\"finance\"")
+        val later = Tags.write(with).replace("\"games\"", "\"robots\"")
         assertEquals(book, Tags.parse(later))
     }
 

@@ -1,0 +1,153 @@
+package io.github.xtratter.appshelf
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PlayTest {
+    private fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }
+
+    // ---------- protocol buffers; the first four tests are from Zero Apps ----------
+
+    /** The example values of the protocol buffer documentation. */
+    @Test fun writesTheStandardEncoding() {
+        assertArrayEquals(bytes(0x08, 0x96, 0x01), ProtoWriter().number(1, 150).bytes())
+        val text = bytes(0x12, 0x07, 0x74, 0x65, 0x73, 0x74, 0x69, 0x6e, 0x67)
+        assertArrayEquals(text, ProtoWriter().text(2, "testing").bytes())
+    }
+
+    @Test fun readsWhatItWrites() {
+        val inner = ProtoWriter().text(1, "a").number(2, -5L)
+        val message = ProtoMessage(ProtoWriter().number(3, Long.MIN_VALUE).message(4, inner).message(4, inner).flag(5, true).bytes())
+        assertEquals(Long.MIN_VALUE, message.number(3))
+        assertEquals(2, message.messages(4).size)
+        assertEquals(-5L, message.message(4)!!.number(2))
+        assertTrue(message.flag(5))
+        assertEquals("", message.text(9))
+        assertEquals(listOf(3, 4, 5), message.numbers())
+    }
+
+    @Test fun skipsGroupsAndReadsFixedNumbers() {
+        // group 2 { field 3 = 1 }, then field 7 as fixed64 = 1
+        val data = bytes(0x13, 0x18, 0x01, 0x14, 0x39, 1, 0, 0, 0, 0, 0, 0, 0)
+        assertEquals(1L, ProtoMessage(data).number(7))
+    }
+
+    @Test fun rejectsACutOffReply() {
+        assertThrows(ProtoException::class.java) { ProtoMessage(bytes(0x12, 0x07, 0x74)) }
+    }
+
+    // ---------- replies ----------
+
+    private fun document(pkg: String, category: String? = null, type: String? = null, details: Boolean = true): ProtoWriter {
+        val app = ProtoWriter().text(1, "Maker")
+        if (category != null) app.text(7, category)
+        if (type != null) app.text(18, type)
+        val d = ProtoWriter().text(1, pkg).text(5, "Title of $pkg")
+        return if (details) d.message(13, ProtoWriter().message(1, app)) else d
+    }
+
+    private fun bulkReply(vararg documents: ProtoWriter): ByteArray {
+        val list = ProtoWriter()
+        for (d in documents) list.message(1, ProtoWriter().message(1, d))
+        // an entry without a document: an app that Play does not have
+        list.message(1, ProtoWriter())
+        return ProtoWriter().message(1, ProtoWriter().message(19, list)).bytes()
+    }
+
+    @Test fun readsTheCategoriesOfABulkReply() {
+        val reply = bulkReply(document("com.tool", "TOOLS", "APPLICATION"), document("com.puzzle", "GAME_PUZZLE", "GAME"),
+            document("com.old", type = "GAME"), document("com.plain", type = "APPLICATION"), document("com.bare", details = false))
+        val found = PlayCategory.bulk(PlayCategory.payload(reply))
+        assertEquals(mapOf("com.tool" to "TOOLS", "com.puzzle" to "GAME_PUZZLE", "com.old" to "GAME", "com.plain" to "", "com.bare" to ""), found)
+        assertEquals(emptyMap<String, String>(), PlayCategory.bulk(PlayCategory.payload(bulkReply())))
+    }
+
+    @Test fun readsTheCategoryOfOneApp() {
+        fun reply(d: ProtoWriter?) = ProtoWriter().message(1, ProtoWriter().message(2, ProtoWriter().apply { if (d != null) message(4, d) })).bytes()
+        assertEquals("FINANCE", PlayCategory.single(PlayCategory.payload(reply(document("com.bank", "FINANCE")))))
+        assertEquals("", PlayCategory.single(PlayCategory.payload(reply(document("com.bank")))))
+        assertNull(PlayCategory.single(PlayCategory.payload(reply(null))))
+        // the first of several, and blanks do not count
+        val two = ProtoWriter().text(1, "p").message(13, ProtoWriter().message(1, ProtoWriter().text(7, " ").text(7, "WEATHER").text(7, "TOOLS")))
+        assertEquals("WEATHER", PlayCategory.single(PlayCategory.payload(reply(two))))
+    }
+
+    @Test fun errorOfTheServerAndEmptyReply() {
+        val error = ProtoWriter().message(2, ProtoWriter().text(2, "Item not found")).bytes()
+        val e = assertThrows(PlayException::class.java) { PlayCategory.payload(error) }
+        assertEquals("Item not found", e.message)
+        assertEquals(PlayException.Kind.SERVER, e.kind)
+        assertEquals("Item not found", PlayCategory.serverMessage(error))
+        assertEquals("", PlayCategory.serverMessage(bytes(0x12, 0x07, 0x74)))
+        assertEquals(PlayException.Kind.EMPTY, assertThrows(PlayException::class.java) { PlayCategory.payload(ByteArray(0)) }.kind)
+    }
+
+    @Test fun logLineHasNumbersOfFieldsOnly() {
+        val shape = PlayCategory.shape(PlayCategory.payload(bulkReply(document("com.secret.app", "TOOLS", "APPLICATION"))))
+        assertEquals("document [1, 5, 13], app [1, 7, 18]", shape)
+        assertFalse("secret" in shape)
+    }
+
+    // ---------- categories ----------
+
+    @Test fun everyKindOfGameIsAGame() {
+        for (id in listOf("GAME", "GAME_PUZZLE", "GAME_ROLE_PLAYING", "GAME_SOMETHING_NEW")) assertEquals(Category.GAMES, PlayCategory.map(id))
+        assertNull(PlayCategory.map("GAMEPAD_TOOLS"))
+    }
+
+    @Test fun categoriesOfPlayAreMappedOrLeftOutOnPurpose() {
+        // the categories of apps in the Play Store
+        val play = listOf("ART_AND_DESIGN", "AUTO_AND_VEHICLES", "BEAUTY", "BOOKS_AND_REFERENCE", "BUSINESS", "COMICS", "COMMUNICATION",
+            "DATING", "EDUCATION", "ENTERTAINMENT", "EVENTS", "FINANCE", "FOOD_AND_DRINK", "HEALTH_AND_FITNESS", "HOUSE_AND_HOME",
+            "LIBRARIES_AND_DEMO", "LIFESTYLE", "MAPS_AND_NAVIGATION", "MEDICAL", "MUSIC_AND_AUDIO", "NEWS_AND_MAGAZINES", "PARENTING",
+            "PERSONALIZATION", "PHOTOGRAPHY", "PRODUCTIVITY", "SHOPPING", "SOCIAL", "SPORTS", "TOOLS", "TRAVEL_AND_LOCAL",
+            "VIDEO_PLAYERS", "WEATHER", "ANDROID_WEAR", "WATCH_FACE", "FAMILY")
+        assertEquals(play.toSet(), PlayCategory.KNOWN)
+        for (id in play) assertEquals(id, id in PlayCategory.NONE, PlayCategory.map(id) == null)
+        assertEquals(Category.TOOLS, PlayCategory.map("TOOLS"))
+        assertEquals(Category.SOCIAL, PlayCategory.map("COMMUNICATION"))
+        assertNull("a category that Play adds later", PlayCategory.map("ROBOTS"))
+        assertNull(PlayCategory.map(""))
+        // every category of ours except the one only Android has can come from Play
+        val reached = play.mapNotNull { PlayCategory.map(it) }.toSet() + Category.GAMES
+        assertEquals(Category.entries.toSet() - Category.ACCESSIBILITY, reached)
+    }
+
+    // ---------- answers ----------
+
+    @Test fun answersRoundTrip() {
+        val answers = mapOf("com.tool" to "TOOLS", "com.gone" to "", "a.game" to "GAME_PUZZLE")
+        assertEquals(answers, PlayCategory.parse(PlayCategory.write(answers)))
+        assertEquals(emptyMap<String, String>(), PlayCategory.parse(""))
+        assertEquals(emptyMap<String, String>(), PlayCategory.parse(PlayCategory.write(emptyMap())))
+        assertThrows(IllegalArgumentException::class.java) { PlayCategory.parse("""{"apps": {}}""") }
+    }
+
+    private fun app(pkg: String, installer: String, category: Category? = null) = AppInfo(pkg, pkg, installer = installer, category = category)
+
+    @Test fun onlyUntaggedAppsFromPlayWithoutAnAnswerAreAskedAbout() {
+        val play = "com.android.vending"
+        val apps = listOf(app("a", play), app("b", play), app("c", play), app("d", "org.fdroid.fdroid"), app("e", ""), app("f", "com.aurora.store"))
+        val book = Tags.change(Tags.put(TagBook(), null, "Work", 1, 5), setOf("b"), setOf("Work"), emptySet(), 5)
+        assertEquals(listOf("a"), PlayCategory.askable(apps, book, mapOf("c" to "")).map { it.pkg })
+        assertEquals(listOf("a", "c"), PlayCategory.askable(apps, book, emptyMap()).map { it.pkg })
+    }
+
+    @Test fun answerOfPlayComesBeforeTheCategoryOfAndroid() {
+        val kind = PlayCategory.kind(mapOf("a" to "TOOLS", "b" to "", "c" to "ROBOTS", "d" to "GAME_CARD"))
+        assertEquals(Category.TOOLS, kind(app("a", "", Category.PRODUCTIVITY)))
+        assertEquals("Play has nothing: what Android says", Category.PRODUCTIVITY, kind(app("b", "", Category.PRODUCTIVITY)))
+        assertEquals(Category.MUSIC, kind(app("c", "", Category.MUSIC)))
+        assertEquals(Category.GAMES, kind(app("d", "")))
+        assertNull(kind(app("x", "")))
+        // the suggestions follow it
+        val names = Category.entries.associateWith { it.id }
+        val found = Suggest.of(TagBook(), listOf(app("a", "", Category.PRODUCTIVITY), app("b", "", Category.PRODUCTIVITY)), names, kind)
+        assertEquals(listOf("productivity" to listOf("b"), "tools" to listOf("a")), found.map { it.tag.name to it.apps.map { a -> a.pkg } })
+    }
+}

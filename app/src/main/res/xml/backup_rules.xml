@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 и ниже: всё, кроме вида (тема, прозрачность) — после переустановки он по умолчанию -->
+<!-- Android 11 и ниже: всё, кроме вида (тема, прозрачность) — после переустановки он по умолчанию; play.xml: the Google account chosen for asking Google Play and the registration of this phone there, which belong to this phone only -->
 <full-backup-content>
     <exclude domain="sharedpref" path="ui.xml" />
+    <exclude domain="sharedpref" path="play.xml" />
 </full-backup-content>

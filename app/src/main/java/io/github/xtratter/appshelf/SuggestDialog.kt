@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.content.Context
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import io.github.xtratter.uikit.Haptics
 import io.github.xtratter.uikit.Help
 
@@ -25,12 +26,26 @@ object SuggestDialog {
         Category.MAPS -> R.string.cat_maps
         Category.PRODUCTIVITY -> R.string.cat_productivity
         Category.ACCESSIBILITY -> R.string.cat_accessibility
+        Category.TOOLS -> R.string.cat_tools
+        Category.FINANCE -> R.string.cat_finance
+        Category.SHOPPING -> R.string.cat_shopping
+        Category.HEALTH -> R.string.cat_health
+        Category.EDUCATION -> R.string.cat_education
+        Category.BOOKS -> R.string.cat_books
+        Category.TRAVEL -> R.string.cat_travel
+        Category.FOOD -> R.string.cat_food
+        Category.WEATHER -> R.string.cat_weather
+        Category.SPORTS -> R.string.cat_sports
+        Category.LIFESTYLE -> R.string.cat_lifestyle
+        Category.DESIGN -> R.string.cat_design
+        Category.VEHICLES -> R.string.cat_vehicles
+        Category.PERSONALIZATION -> R.string.cat_personalization
     }
 
     /** What can be suggested now: for the visible apps of this phone, so nothing while a saved list is open. */
     fun found(a: MainActivity): List<Suggestion> {
         val apps = a.installed?.takeIf { a.restore == null } ?: return emptyList()
-        return Suggest.of(TagStore.book(a), ListFile.sorted(a.visible(apps)), names(a))
+        return Suggest.of(TagStore.book(a), ListFile.sorted(a.visible(apps)), names(a), PlayCategories.kind(a))
     }
 
     /** [done] is called when the window is closed with a button, after the tags were added or not. */
@@ -65,6 +80,15 @@ object SuggestDialog {
                     Help.attach(this, R.string.sg_title, R.string.h_suggest)
                     // a tag without apps will not be created
                     alpha = if (n == 0) 0.45f else 1f
+                })
+            }
+            if (found.isEmpty()) rows.addView(kit.label(a.getString(R.string.sg_none), color = Ui.TEXT3, top = 6f))
+            // Google Play knows more kinds of apps, but only if the user asks it
+            PlayDialog.line(a)?.let { line ->
+                if (found.isNotEmpty()) rows.addView(kit.divider())
+                rows.addView(TagDialogs.row(kit, line, null) { dialog.dismiss(); PlayDialog.open(a) }.apply {
+                    (getChildAt(0) as TextView).maxLines = 3
+                    Help.attach(this, R.string.pl_title, R.string.h_play)
                 })
             }
             Haptics.attachAll(rows)

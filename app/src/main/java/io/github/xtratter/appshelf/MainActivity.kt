@@ -52,6 +52,8 @@ class MainActivity : Activity() {
         internal const val REQ_EDIT_SAVE = 9
         internal const val REQ_LOCAL_FOLDER = 10
         internal const val REQ_SAVE_SELECTED = 11
+        internal const val REQ_PLAY_ACCOUNT = 12
+        internal const val REQ_PLAY_APPROVAL = 13
     }
 
     internal lateinit var prefs: Prefs
@@ -1188,6 +1190,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (PlayDialog.result(this, requestCode, resultCode, data)) return
         val uri = data?.data
         if (resultCode != RESULT_OK || uri == null) {
             pickCancelled(requestCode)

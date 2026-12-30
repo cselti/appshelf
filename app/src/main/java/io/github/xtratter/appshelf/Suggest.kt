@@ -3,13 +3,17 @@ package io.github.xtratter.appshelf
 import kotlin.random.Random
 
 /**
- * What kind of app it is, for suggesting tags. The list is our own: whatever knows categories of apps is mapped to it, and
- * now that is only Android itself. The [id] is what files store, so it never changes; the names on the screen are strings.
- * No Android dependencies, covered by unit tests.
+ * What kind of app it is, for suggesting tags. The list is our own: whatever knows categories of apps is mapped to it:
+ * Android itself ([of]) and Google Play ([PlayCategory]). The [id] is what files store, so it never changes; the names on
+ * the screen are strings. New values go to the end. No Android dependencies, covered by unit tests.
  */
 enum class Category(val id: String) {
     GAMES("games"), MUSIC("music"), VIDEO("video"), PHOTOS("photos"), SOCIAL("social"), NEWS("news"), MAPS("maps"),
-    PRODUCTIVITY("productivity"), ACCESSIBILITY("accessibility");
+    PRODUCTIVITY("productivity"), ACCESSIBILITY("accessibility"),
+    // these Android does not have
+    TOOLS("tools"), FINANCE("finance"), SHOPPING("shopping"), HEALTH("health"), EDUCATION("education"), BOOKS("books"),
+    TRAVEL("travel"), FOOD("food"), WEATHER("weather"), SPORTS("sports"), LIFESTYLE("lifestyle"), DESIGN("design"),
+    VEHICLES("vehicles"), PERSONALIZATION("personalization");
 
     companion object {
         /** In the order of the numbers of ApplicationInfo.category: CATEGORY_GAME is 0, CATEGORY_ACCESSIBILITY is 8. */

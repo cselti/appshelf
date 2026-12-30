@@ -33,7 +33,7 @@ class SuggestTest {
         for (c in Category.entries) assertEquals(c, Category.byId(c.id))
         assertNull(Category.byId(""))
         assertNull(Category.byId("Games"))   // ids are exact; a name on the screen is not an id
-        assertNull(Category.byId("finance"))
+        assertNull(Category.byId("robots"))
     }
 
     // ---------- suggestions ----------
