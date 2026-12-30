@@ -24,6 +24,7 @@ import android.widget.BaseAdapter
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.ScrollView
@@ -62,7 +63,7 @@ class MainActivity : Activity() {
     private lateinit var searchField: EditText
     private lateinit var summary: LinearLayout
     internal lateinit var chipsBox: LinearLayout
-    /** All rows of filters: by source, by tag, by note and rating. */
+    /** All rows of filters: by source, by tag, by favourite, note and rating. */
     private lateinit var chipsScroll: View
     internal lateinit var tagsRow: HorizontalScrollView
     internal lateinit var reviewsRow: HorizontalScrollView
@@ -99,6 +100,8 @@ class MainActivity : Activity() {
     /** Filter by rating: apps with one of these; and only apps with a note. */
     internal var rateFilter: Set<Int> = emptySet()
     internal var onlyNotes = false
+    /** Only apps marked as favourites. */
+    internal var onlyFavorites = false
     /** Filter «Left out»: apps marked as left out of the saved list. */
     internal var onlyLeftOut = false
     /** Выбор нескольких приложений (долгое нажатие на строку): отмеченные пакеты. */
@@ -109,6 +112,7 @@ class MainActivity : Activity() {
     private lateinit var selBar: LinearLayout
     private lateinit var selTitle: TextView
     private lateinit var selAll: TextView
+    private lateinit var selHeart: ImageView
     private lateinit var selTags: TextView
     private lateinit var selExclude: TextView
     private lateinit var selHint: TextView
@@ -161,6 +165,7 @@ class MainActivity : Activity() {
         outState.putBoolean("untagged", untagged)
         outState.putIntegerArrayList("rateFilter", ArrayList(rateFilter))
         outState.putBoolean("onlyNotes", onlyNotes)
+        outState.putBoolean("onlyFavorites", onlyFavorites)
         outState.putBoolean("onlyLeftOut", onlyLeftOut)
         outState.putBoolean("noLink", noLink)
         outState.putBoolean("onlyUpdates", onlyUpdates)
@@ -196,6 +201,7 @@ class MainActivity : Activity() {
         untagged = b.getBoolean("untagged")
         rateFilter = b.getIntegerArrayList("rateFilter").orEmpty().toSet()
         onlyNotes = b.getBoolean("onlyNotes")
+        onlyFavorites = b.getBoolean("onlyFavorites")
         onlyLeftOut = b.getBoolean("onlyLeftOut")
         noLink = b.getBoolean("noLink")
         onlyUpdates = b.getBoolean("onlyUpdates")
@@ -719,12 +725,14 @@ class MainActivity : Activity() {
             maxLines = 1   // smaller rather than in two lines, see also Ui.fitText
             setAutoSizeTextTypeUniformWithConfiguration(12, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }
-        head.addView(selTitle, LinearLayout.LayoutParams(0, dp(40f), 1f))
+        head.addView(selTitle, LinearLayout.LayoutParams(0, dp(40f), 1f).apply { rightMargin = dp(4f) })
         selAll = button(getString(R.string.sel_all), false) { selected.addAll(ListFile.markAll(shownApps, prefs.excluded)); render() }
         selTags = button(getString(R.string.tg_title), false) { TagDialogs.pick(this, selected.toSet(), getString(R.string.sel_count, selected.size)) }
-        for (b in listOf(selTags, selAll)) b.setPadding(dp(6f), 0, dp(6f), 0)   // as in the row below
-        head.addView(selTags, LinearLayout.LayoutParams(dp(72f), dp(36f)).apply { rightMargin = dp(8f) })
-        head.addView(selAll, LinearLayout.LayoutParams(dp(72f), dp(36f)).apply { rightMargin = dp(4f) })
+        for (b in listOf(selTags, selAll)) b.setPadding(dp(6f), 0, dp(6f), 0)
+        selHeart = Heart.button(this) { selected.toSet() }
+        head.addView(selHeart, LinearLayout.LayoutParams(dp(44f), dp(36f)).apply { rightMargin = dp(6f) })
+        head.addView(selTags, LinearLayout.LayoutParams(dp(72f), dp(36f)).apply { rightMargin = dp(6f) })
+        head.addView(selAll, LinearLayout.LayoutParams(dp(56f), dp(36f)).apply { rightMargin = dp(4f) })
         head.addView(TextView(this).apply {
             text = "✕"; textSize = 18f; setTextColor(Ui.TEXT2); gravity = Gravity.CENTER
             background = Ui.ripple(this@MainActivity, 100f)
@@ -736,8 +744,8 @@ class MainActivity : Activity() {
         selBar.addView(selHint)
         val row = LinearLayout(this).apply { isBaselineAligned = false }
         fun act(label: String, filled: Boolean, block: () -> Unit) = button(label, filled, onClick = block).also {
-            it.setPadding(dp(6f), 0, dp(6f), 0)   // four in a row: longer labels do not fit with the usual padding
-            row.addView(it, LinearLayout.LayoutParams(0, dp(42f), 1f).apply { if (row.childCount > 0) leftMargin = dp(8f) })
+            it.setPadding(dp(4f), 0, dp(4f), 0)   // four in a row: longer labels do not fit with the usual padding and gaps
+            row.addView(it, LinearLayout.LayoutParams(0, dp(42f), 1f).apply { if (row.childCount > 0) leftMargin = dp(4f) })
         }
         Help.attach(act(getString(R.string.sv_save), true) { SaveDialog.saveSelected(this) }, R.string.sv_save, R.string.h_sel_save)
         selExclude = act(getString(R.string.sel_exclude), false) {
@@ -774,6 +782,8 @@ class MainActivity : Activity() {
             selAll.visibility = if (restoring) View.GONE else View.VISIBLE
             selRow.visibility = if (restoring || none) View.GONE else View.VISIBLE
             selTags.visibility = selRow.visibility
+            selHeart.visibility = selRow.visibility
+            Heart.update(this, selHeart, selected)
             selRestoreRow.visibility = if (restoring) View.VISIBLE else View.GONE
             Ui.fitText(selTitle, getString(R.string.sel_count, selected.size), selected.size.toString())
             selInstall.text = getString(R.string.sel_install, selected.size)
@@ -786,21 +796,6 @@ class MainActivity : Activity() {
     }
 
     internal fun selectedApps() = installed.orEmpty().filter { it.pkg in selected }
-
-    /** Share the selected apps as text, with ratings, links and notes. */
-    private fun shareSelected() {
-        val apps = ListFile.sorted(selectedApps())
-        if (apps.isEmpty()) return
-        val reviews = ReviewStore.book(this)
-        val text = apps.joinToString("\n") { a ->
-            listOf("• ${a.label}", a.pkg, sourceText(a), reviews.rate(a.pkg).let { if (it > 0) Reviews.text(it) else "" },
-                LinkStore.get(this, a.pkg).joinToString(" ") { it.url }, reviews.note(a.pkg)).filter { it.isNotEmpty() }.joinToString(" — ")
-        }
-        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, text)
-        }, getString(R.string.share_list)))
-    }
 
     /** Удалить отмеченные: одно подтверждение здесь, дальше Android спрашивает про каждое по очереди. */
     private fun uninstallSelected() {
@@ -857,10 +852,10 @@ class MainActivity : Activity() {
         renderSummary()
     }
 
-    internal fun clearFilters() { filter = null; tagFilter = emptySet(); untagged = false; rateFilter = emptySet(); onlyNotes = false; onlyLeftOut = false; noLink = false; onlyUpdates = false }
+    internal fun clearFilters() { filter = null; tagFilter = emptySet(); untagged = false; rateFilter = emptySet(); onlyNotes = false; onlyFavorites = false; onlyLeftOut = false; noLink = false; onlyUpdates = false }
 
     /** Is any filter on? */
-    internal val filtered get() = filter != null || tagFilter.isNotEmpty() || untagged || rateFilter.isNotEmpty() || onlyNotes || onlyLeftOut || noLink || onlyUpdates
+    internal val filtered get() = filter != null || tagFilter.isNotEmpty() || untagged || rateFilter.isNotEmpty() || onlyNotes || onlyFavorites || onlyLeftOut || noLink || onlyUpdates
 
     private fun closeRestore() = leaving {
         stopQueue()
@@ -933,7 +928,7 @@ class MainActivity : Activity() {
         if (!searching) {
             filter?.let { f -> shown = shown.filter { it.source == f } }
             shown = shown.filter { tags.matches(it.pkg, tagFilter, untagged) }
-            shown = shown.filter { reviews.matches(it.pkg, rateFilter, onlyNotes) }
+            shown = shown.filter { reviews.matches(it.pkg, rateFilter, onlyNotes, onlyFavorites) }
             if (!restoring && onlyLeftOut) shown = shown.filter { it.pkg in excl }
             if (!restoring && noLink) shown = shown.filter { memo.needsLink(it) }
             if (!restoring && onlyUpdates) shown = shown.filter { memo.update(it) != null }
@@ -962,7 +957,7 @@ class MainActivity : Activity() {
                 update = if (restoring) null else memo.update(a)?.let { Updates.numbers(it.tag).joinToString(".").ifEmpty { it.tag } },
                 link = if (missing) LinkStore.forApp(this, a.pkg).firstOrNull()?.let { getString(Links.kind(it.first.url).title) }
                     ?: backupToRestore(a)?.let { getString(R.string.bk_row) } else null,
-                note = reviews.note(a.pkg), tags = tags.of(a.pkg), rate = reviews.rate(a.pkg), style = style)
+                note = reviews.note(a.pkg), tags = tags.of(a.pkg), rate = reviews.rate(a.pkg), favorite = reviews.favorite(a.pkg), style = style)
         }
         // Expressive: строки одной буквы — общая группа (первая и последняя — с крупными углами)
         for (i in items.indices) {

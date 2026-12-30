@@ -62,7 +62,7 @@ internal fun MainActivity.addChip(box: LinearLayout, label: String, sel: Boolean
     return chip
 }
 
-/** All rows of filters for [apps]: the sources with «All», «Left out», «Updates» and «APK without a link», the tags, and notes with ratings. */
+/** All rows of filters for [apps]: the sources with «All», «Left out», «Updates» and «APK without a link», the tags, and favourites with notes and ratings. */
 internal fun MainActivity.renderChips(apps: List<AppInfo>, memo: RenderMemo) {
     chipsBox.removeAllViews()
     renderTags(tagsRow, apps)
@@ -134,8 +134,8 @@ internal fun MainActivity.renderTags(row: HorizontalScrollView, apps: List<AppIn
 }
 
 /**
- * The row under the tags: apps with a note, and the ratings that [apps] have, the best first. Several ratings add up, the
- * other filters narrow the list. Hidden if there are neither notes nor ratings.
+ * The row under the tags: favourites, apps with a note, and the ratings that [apps] have, the best first. Several ratings add up, the
+ * other filters narrow the list. Hidden if there is nothing of this.
  */
 private fun MainActivity.renderReviews(row: HorizontalScrollView, apps: List<AppInfo>) {
     val box = row.getChildAt(0) as LinearLayout
@@ -144,14 +144,17 @@ private fun MainActivity.renderReviews(row: HorizontalScrollView, apps: List<App
     val book = ReviewStore.book(this)
     val noted = apps.count { book.note(it.pkg).isNotEmpty() }
     val counts = apps.groupingBy { book.rate(it.pkg) }.eachCount().filterKeys { it > 0 }
+    val loved = apps.count { book.favorite(it.pkg) }
     // the last such app is gone: without its chip the filter could not be taken off
+    if (loved == 0) onlyFavorites = false
     if (noted == 0) onlyNotes = false
     rateFilter = rateFilter intersect counts.keys
-    row.visibility = if (noted == 0 && counts.isEmpty()) View.GONE else View.VISIBLE
-    if (noted > 0) {
-        val icon = getDrawable(R.drawable.ic_note)!!.mutate().apply { setTint(if (onlyNotes) onSelected else Ui.TEXT2); setBounds(0, 0, dp(16f), dp(16f)) }
-        addChip(box, getString(R.string.note_section) + " · " + noted, onlyNotes, icon, R.string.h_chip_note) { onlyNotes = !onlyNotes; render() }
-    }
+    row.visibility = if (loved == 0 && noted == 0 && counts.isEmpty()) View.GONE else View.VISIBLE
+    fun icon(image: Int, sel: Boolean, color: Int) = getDrawable(image)!!.mutate().apply { setTint(if (sel) onSelected else color); setBounds(0, 0, dp(16f), dp(16f)) }
+    if (loved > 0) addChip(box, getString(R.string.fv_chip) + " · " + loved, onlyFavorites, icon(R.drawable.ic_heart, onlyFavorites, Heart.color),
+        R.string.h_chip_favorite) { onlyFavorites = !onlyFavorites; render() }
+    if (noted > 0) addChip(box, getString(R.string.note_section) + " · " + noted, onlyNotes, icon(R.drawable.ic_note, onlyNotes, Ui.TEXT2),
+        R.string.h_chip_note) { onlyNotes = !onlyNotes; render() }
     for (rate in counts.keys.sortedDescending()) {
         val sel = rate in rateFilter
         addChip(box, Stars.short(rate) + " · " + counts[rate], sel, null, R.string.h_chip_rate) {

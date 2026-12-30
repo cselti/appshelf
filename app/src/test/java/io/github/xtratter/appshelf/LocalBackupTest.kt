@@ -116,11 +116,13 @@ class LocalBackupTest {
         val snapAppChanged = snap1.copy(apps = sampleApps.dropLast(1))
         val snapNoteChanged = snap1.copy(reviews = reviews.copy(notes = mapOf(pkg to NoteEntry(1000L, "updated"))))
         val snapRateChanged = snap1.copy(reviews = reviews.copy(rates = mapOf(pkg to RateEntry(1000L, 5))))
+        val snapFavorite = snap1.copy(reviews = reviews.copy(favorites = mapOf(pkg to FavoriteEntry(1000L, true))))
 
         assertEquals(LocalBackup.contentFingerprint(snap1), LocalBackup.contentFingerprint(snap2))
         assertNotEquals(LocalBackup.contentFingerprint(snap1), LocalBackup.contentFingerprint(snapAppChanged))
         assertNotEquals(LocalBackup.contentFingerprint(snap1), LocalBackup.contentFingerprint(snapNoteChanged))
         assertNotEquals(LocalBackup.contentFingerprint(snap1), LocalBackup.contentFingerprint(snapRateChanged))
+        assertNotEquals(LocalBackup.contentFingerprint(snap1), LocalBackup.contentFingerprint(snapFavorite))
     }
 
     @Test

@@ -10,7 +10,7 @@ import java.util.TimeZone
 
 /**
  * A saved list: when and on which device it was made, the apps, the user's own links to their sources, their tags, and
- * the notes and ratings ([reviews]).
+ * the notes, ratings and favourites ([reviews]).
  * [limited] — the tags it was limited to: other apps were on the phone too, so it must not be taken for the whole list.
  */
 data class Snapshot(val created: Long, val device: String, val apps: List<AppInfo>, val links: Map<String, LinkEntry> = emptyMap(),
@@ -155,18 +155,20 @@ object ListFile {
 
     // ---------- CSV ----------
 
-    private val CSV_HEAD = listOf("label", "package", "version", "source", "installer", "initiator", "installed", "system", "links", "note", "tags", "rate")
+    private val CSV_HEAD = listOf("label", "package", "version", "source", "installer", "initiator", "installed", "system", "links", "note", "tags", "rate", "favorite")
 
     private fun csv(s: Snapshot, sourceName: (Source) -> String): String = buildString {
-        // without tags or ratings the file is the same as from versions that do not know them, so that they can still edit it in place
+        // without tags, ratings or favourites the file is the same as from versions that do not know them, so that they can still edit it in place
         val withTags = s.tags.values.any { it.tags.isNotEmpty() }
         val withRates = s.reviews.rates.values.any { it.rate > 0 }
-        append(CSV_HEAD.filter { (withTags || it != "tags") && (withRates || it != "rate") }.joinToString(",")).append("\r\n")
+        val withFavorites = s.reviews.favorites.values.any { it.favorite }
+        append(CSV_HEAD.filter { (withTags || it != "tags") && (withRates || it != "rate") && (withFavorites || it != "favorite") }.joinToString(",")).append("\r\n")
         for (a in s.apps) {
             append(listOfNotNull(a.label, a.pkg, a.versionName, sourceName(a.source), a.installer, a.initiator,
                 date(a.firstInstall), a.system.toString(), s.links[a.pkg]?.links.orEmpty().joinToString(" ") { it.url }, s.reviews.note(a.pkg),
                 if (withTags) Tags.cell(s.tags[a.pkg]?.tags.orEmpty()) else null,
-                if (withRates) s.reviews.rate(a.pkg).let { if (it > 0) it.toString() else "" } else null)
+                if (withRates) s.reviews.rate(a.pkg).let { if (it > 0) it.toString() else "" } else null,
+                if (withFavorites) (if (s.reviews.favorite(a.pkg)) "true" else "") else null)
                 .joinToString(",") { cell(it) }).append("\r\n")
         }
     }
@@ -212,6 +214,7 @@ object ListFile {
         val tags = HashMap<String, TagEntry>()
         val notes = HashMap<String, NoteEntry>()
         val rates = HashMap<String, RateEntry>()
+        val favorites = HashMap<String, FavoriteEntry>()
         val apps = rows.drop(1).filter { it.getOrElse(iPkg) { "" }.isNotBlank() }.map { r ->
             // a CSV has no dates of changes: with 0 it does not replace what was set on the phone
             val pkg = r[iPkg].trim()
@@ -219,6 +222,7 @@ object ListFile {
             Tags.parseCell(col(r, "tags")).let { if (it.isNotEmpty()) tags[pkg] = TagEntry(0, it) }
             col(r, "note").trim().let { if (it.isNotEmpty()) notes[pkg] = NoteEntry(0, it) }
             Reviews.parseRate(col(r, "rate")).let { if (it > 0) rates[pkg] = RateEntry(0, it) }
+            if (Reviews.parseFavorite(col(r, "favorite"))) favorites[pkg] = FavoriteEntry(0, true)
             AppInfo(
                 label = col(r, "label").ifBlank { r[iPkg] },
                 pkg = pkg,
@@ -229,7 +233,7 @@ object ListFile {
                 system = col(r, "system").equals("true", ignoreCase = true),
             )
         }
-        return Snapshot(0, "", apps, links, tags, reviews = ReviewBook(notes, rates))
+        return Snapshot(0, "", apps, links, tags, reviews = ReviewBook(notes, rates, favorites))
     }
 
     private fun parseDay(s: String): Long = try {
@@ -250,7 +254,7 @@ object ListFile {
             if (withLinks) "Links" else null, if (withNotes) "Note" else null)
         append(columns.joinToString(" | ", "| ", " |\n")).append("|").append("---|".repeat(columns.size)).append("\n")
         for (a in s.apps) {
-            append("| ").append(md(a.label)).append(" | `").append(a.pkg).append("` | ")
+            append("| ").append(if (s.reviews.favorite(a.pkg)) Reviews.HEART else "").append(md(a.label)).append(" | `").append(a.pkg).append("` | ")
                 .append(md(sourceName(a.source))).append(" | ").append(date(a.firstInstall)).append(" |")
             if (withRates) append(" ").append(s.reviews.rate(a.pkg).let { if (it > 0) Reviews.text(it) else "" }).append(" |")
             if (withTags) append(" ").append(md(s.tags[a.pkg]?.tags.orEmpty().joinToString(", "))).append(" |")
@@ -290,8 +294,8 @@ object ListFile {
 
     /**
      * Format in which a readable list [text] can be rewritten in place without losing anything;
-     * null for a CSV with columns that AppShelf does not know, or with a «tags» or «rate» column of another program that
-     * would be changed: names that are too long or repeated, ratings other than 1 to 5.
+     * null for a CSV with columns that AppShelf does not know, or with a «tags», «rate» or «favorite» column of another
+     * program that would be changed: names that are too long or repeated, ratings other than 1 to 5, marks other than true and false.
      */
     fun ownFormat(text: String): Format? {
         val t = trimStart(text)
@@ -299,7 +303,8 @@ object ListFile {
         val rows = csvRows(t)
         val head = rows.firstOrNull().orEmpty().map { it.trim().lowercase() }
         fun all(column: String, keeps: (String) -> Boolean) = head.indexOf(column).let { i -> i < 0 || rows.drop(1).all { keeps(it.getOrElse(i) { "" }) } }
-        return Format.CSV.takeIf { head.isNotEmpty() && head.all { it in CSV_HEAD } && all("tags", Tags::keeps) && all("rate", Reviews::keeps) }
+        return Format.CSV.takeIf { head.isNotEmpty() && head.all { it in CSV_HEAD } && all("tags", Tags::keeps) && all("rate", Reviews::keeps) &&
+            all("favorite", Reviews::keepsFavorite) }
     }
 
     /** Прочитать сохранённый список (JSON или CSV — определяется по содержимому). */

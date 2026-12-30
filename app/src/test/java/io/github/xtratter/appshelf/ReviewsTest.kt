@@ -22,7 +22,8 @@ class ReviewsTest {
     private val link = Link("https://a.example")
 
     /** The book without dates, as it comes from a CSV. */
-    private fun undated(b: ReviewBook) = ReviewBook(b.notes.mapValues { it.value.copy(updated = 0) }, b.rates.mapValues { it.value.copy(updated = 0) })
+    private fun undated(b: ReviewBook) = ReviewBook(b.notes.mapValues { it.value.copy(updated = 0) }, b.rates.mapValues { it.value.copy(updated = 0) },
+        b.favorites.mapValues { it.value.copy(updated = 0) })
 
     // ---------- changing and merging ----------
 
@@ -262,13 +263,136 @@ class ReviewsTest {
         assertEquals("with the same date the list stays as it is", linked.links, same.links)
     }
 
+    // ---------- favourites ----------
+
+    private val loved = book.copy(favorites = mapOf("both" to FavoriteEntry(30, true), "plain" to FavoriteEntry(31, true)))
+    private val lovedList = list.copy(reviews = loved)
+
+    @Test fun favoriteIsSetAndRemovedOnItsOwn() {
+        val b = Reviews.setFavorite(book, listOf("rated"), true, 100)
+        assertTrue(b.favorite("rated")); assertFalse(b.favorite("both"))
+        assertEquals(book, b.copy(favorites = emptyMap()))
+        val removed = Reviews.setFavorite(b, listOf("rated"), false, 200)
+        assertFalse(removed.favorite("rated"))
+        assertEquals("the date stays", mapOf("rated" to FavoriteEntry(200, false)), removed.favorites)
+        assertEquals("an older list does not bring it back", removed, Reviews.merge(removed, b))
+        assertEquals("and the other phone loses it", removed, Reviews.merge(b, removed))
+        assertEquals(loved.favorites, Reviews.setRate(Reviews.setNote(loved, "both", "", 100), "both", 0, 100).favorites)
+    }
+
+    @Test fun severalFavoritesAtOnceKeepTheDatesOfThoseThatDoNotChange() {
+        val b = Reviews.setFavorite(loved, listOf("both", "noted", "rated"), true, 100)
+        assertEquals(loved.favorites + mapOf("noted" to FavoriteEntry(100, true), "rated" to FavoriteEntry(100, true)), b.favorites)
+        assertSame(loved, Reviews.setFavorite(loved, listOf("both", "plain"), true, 100))
+        assertSame("there was nothing to remove", loved, Reviews.setFavorite(loved, listOf("noted"), false, 100))
+        assertEquals("the clock went back", FavoriteEntry(31, false), Reviews.setFavorite(loved, listOf("both"), false, 3).favorites["both"])
+    }
+
+    @Test fun filtersByFavorite() {
+        fun pkgs(rates: Set<Int>, noted: Boolean) = apps.map { it.pkg }.filter { loved.matches(it, rates, noted, loved = true) }
+        assertEquals(listOf("both", "plain"), pkgs(emptySet(), false))
+        assertEquals(listOf("both"), pkgs(emptySet(), true))
+        assertEquals(listOf("both"), pkgs(setOf(1, 4), false))
+        assertEquals(emptyList<String>(), pkgs(setOf(1), false))
+    }
+
+    @Test fun jsonKeepsFavorites() {
+        val json = ListFile.write(lovedList, Format.JSON)
+        assertEquals(lovedList, ListFile.read(json))
+        val saved = JSONObject(json).getJSONArray("apps")
+        assertEquals(true, saved.getJSONObject(0).get("favorite"))
+        assertEquals(30L, saved.getJSONObject(0).getLong("favoriteUpdated"))
+        assertFalse(saved.getJSONObject(1).has("favorite") || saved.getJSONObject(1).has("favoriteUpdated"))
+        val own = Reviews.setFavorite(loved, listOf("both"), false, 100)
+        assertEquals("also a removed one in the phone's own file", own, Reviews.parse(Reviews.write(own)))
+        val only = ReviewBook(favorites = loved.favorites)
+        assertEquals("apps with nothing else", only, Reviews.parse(Reviews.write(only)))
+    }
+
+    @Test fun csvHasFavoritesInItsLastColumn() {
+        val csv = ListFile.write(lovedList, Format.CSV)
+        val rows = ListFile.csvRows(csv)
+        assertEquals(listOf("note", "rate", "favorite"), rows[0].takeLast(3))
+        assertEquals(listOf("true", "", "true", ""), rows.drop(1).map { it.last() })
+        assertEquals(undated(loved), ListFile.read(csv).reviews)
+        assertEquals("a spreadsheet writes it in capitals", undated(loved), ListFile.read(csv.replace("true", "TRUE")).reviews)
+        assertEquals(Format.CSV, ListFile.ownFormat(csv))
+        fun format(cell: String) = ListFile.ownFormat("package,favorite\r\nboth,$cell\r\n")
+        for (s in listOf("", "true", "TRUE", "false")) assertEquals(s, Format.CSV, format(s))
+        for (s in listOf("yes", "1", "x")) assertNull("of another program: $s", format(s))
+    }
+
+    @Test fun markdownHasAHeartBeforeTheName() {
+        val md = ListFile.write(lovedList, Format.MARKDOWN)
+        assertTrue(md, "| ❤️ Both | `both` |" in md)
+        assertTrue(md, "| Noted | `noted` |" in md)
+        assertEquals("nothing else changes", ListFile.write(list, Format.MARKDOWN), md.replace("❤️ ", ""))
+    }
+
+    @Test fun listsWithoutFavoritesStayAsTheyWere() {
+        val removed = Reviews.setFavorite(loved, listOf("both", "plain"), false, 100).only(apps.mapTo(HashSet()) { it.pkg })
+        assertEquals(book, removed)
+        for (f in Format.entries) assertFalse("favorite" in ListFile.write(list.copy(reviews = removed), f))
+        assertEquals("other apps are not in a list", setOf("plain"), loved.only(setOf("plain", "noted")).favorites.keys)
+    }
+
+    @Test fun editedListHasTheNewerFavorites() {
+        val mine = ReviewBook(favorites = mapOf("both" to FavoriteEntry(40, false), "plain" to FavoriteEntry(5, false), "new" to FavoriteEntry(1, true), "elsewhere" to FavoriteEntry(50, true)))
+        val s = ListEdit.apply(lovedList, listOf(AppInfo("New", "new")), emptySet(), emptyMap(), myReviews = mine)
+        assertEquals(mapOf("plain" to FavoriteEntry(31, true), "new" to FavoriteEntry(1, true)), s.reviews.favorites)
+        assertEquals(s, ListFile.read(ListFile.write(s, Format.JSON)))
+        // cleared in a spreadsheet: the phone's own mark, set before the list was opened, does not come back
+        val csv = ListFile.read("package,favorite\r\nx,true\r\ny,\r\n")
+        val my = ReviewBook(favorites = mapOf("x" to FavoriteEntry(1000, false), "y" to FavoriteEntry(1000, true)))
+        assertEquals(setOf("x"), ListEdit.apply(csv, emptyList(), emptySet(), emptyMap(), opened = 2000, myReviews = my).reviews.favorites.keys)
+        assertEquals(csv.reviews, Opened().plus(csv).reviews)
+        assertEquals(Opened(), Opened().plus(lovedList))
+    }
+
     // ---------- links.json: shared by all phones on the server, also with older versions ----------
 
+    /** Fields that the versions with ratings do not know, and those that 1.38.3 does not know. */
+    private val unknownToRatings = listOf("favorite", "favoriteUpdated")
+    private val unknownTo1383 = unknownToRatings + listOf("linksUpdated", "noteUpdated", "rate", "rateUpdated")
+
     /** What an older version leaves of links.json when it rewrites it: only the fields it knows. */
-    private fun rewrittenByOlderVersion(text: String) = JSONObject(text).apply {
+    private fun rewrittenByOlderVersion(text: String, unknown: List<String> = unknownTo1383) = JSONObject(text).apply {
         val all = getJSONObject("apps")
-        for (pkg in all.keys().asSequence().toList()) for (field in listOf("linksUpdated", "noteUpdated", "rate", "rateUpdated")) all.getJSONObject(pkg).remove(field)
+        for (pkg in all.keys().asSequence().toList()) for (field in unknown) all.getJSONObject(pkg).remove(field)
     }.toString()
+
+    @Test fun favoritesSurviveAnOlderVersionOnTheServer() {
+        for (unknown in listOf(unknownToRatings, unknownTo1383)) {
+            val text = rewrittenByOlderVersion(Links.writeMine(links, loved), unknown)
+            assertEquals("the file has none now", emptyMap<String, FavoriteEntry>(), Links.parseReviews(text).favorites)
+            assertEquals(loved.favorites, Reviews.merge(loved, Links.parseReviews(text)).favorites)
+        }
+        val only = Links.writeMine(emptyMap(), ReviewBook(favorites = loved.favorites))
+        assertEquals(loved.favorites, Links.parseReviews(only).favorites)
+        assertEquals("a favourite is no reason to replace a note there", 0L, app(only, "both").getLong("updated"))
+        assertEquals("and brings no links", emptyMap<String, LinkEntry>(), Links.parseMine(rewrittenByOlderVersion(only)))
+    }
+
+    @Test fun favoritesReachAnotherPhoneDespiteAnOlderVersionBetweenThem() {
+        for (unknown in listOf(unknownToRatings, unknownTo1383)) {
+            var server = ""
+            val a = Phone(); val c = Phone()
+            fun Phone.sync() {
+                val r = Links.parseReviews(server)
+                book = Reviews.merge(book, r)
+                if (book != r) server = Links.writeMine(links, book)
+            }
+            fun older() { server = rewrittenByOlderVersion(server, unknown) }
+            a.book = Reviews.setFavorite(a.book, listOf("x"), true, 100)
+            a.sync(); older(); c.sync()
+            assertFalse("lost on the way", c.book.favorite("x"))
+            a.sync(); c.sync()
+            assertTrue("but not for good", c.book.favorite("x"))
+            a.book = Reviews.setFavorite(a.book, listOf("x"), false, 200)
+            a.sync(); older(); c.sync(); a.sync(); c.sync()
+            for (p in listOf(a, c)) assertEquals(mapOf("x" to FavoriteEntry(200, false)), p.book.favorites)
+        }
+    }
 
     private fun app(text: String, pkg: String) = JSONObject(text).getJSONObject("apps").getJSONObject(pkg)
 

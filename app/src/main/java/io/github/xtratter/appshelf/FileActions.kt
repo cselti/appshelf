@@ -128,6 +128,21 @@ internal fun MainActivity.share() {
     }, getString(R.string.share_list)))
 }
 
+/** Share the selected apps as text, with the marks of favourites, ratings, links and notes. */
+internal fun MainActivity.shareSelected() {
+    val apps = ListFile.sorted(selectedApps())
+    if (apps.isEmpty()) return
+    val reviews = ReviewStore.book(this)
+    val text = apps.joinToString("\n") { a ->
+        listOf("• " + (if (reviews.favorite(a.pkg)) Reviews.HEART else "") + a.label, a.pkg, sourceText(a), reviews.rate(a.pkg).let { if (it > 0) Reviews.text(it) else "" },
+            LinkStore.get(this, a.pkg).joinToString(" ") { it.url }, reviews.note(a.pkg)).filter { it.isNotEmpty() }.joinToString(" — ")
+    }
+    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+    }, getString(R.string.share_list)))
+}
+
 /**
  * Write the list to [uri] in the background and report the result.
  * [only] — just these apps; such a file does not count as a save of the whole list, and it replaces a local backup

@@ -76,17 +76,18 @@ Describe what the app does now, not how it changed. `CHANGELOG.md`, `CHANGELOG.r
 ## Architecture & File Map
 
 - **Domain & scanning** (`app/src/main/java/io/github/xtratter/appshelf/`):
-  - `Model.kt` (`AppInfo`, `Source`, `UpdateItem`; `Entry`: what the user has set for an app, with its date, and the one merge rule for links, tags, notes and ratings), `Apps.kt` (parallel `PackageManager` load + unchanged-app cache: raise `Apps.RULES` when what is read for an app changes, or unchanged apps keep the old values), `AppListModel.kt` (sort/search/memo cache)
+  - `Model.kt` (`AppInfo`, `Source`, `UpdateItem`; `Entry`: what the user has set for an app, with its date, and the one merge rule for links, tags, notes, ratings and favorites), `Apps.kt` (parallel `PackageManager` load + unchanged-app cache: raise `Apps.RULES` when what is read for an app changes, or unchanged apps keep the old values), `AppListModel.kt` (sort/search/memo cache)
   - `Prefs.kt`, `Secret.kt` (Keystore AES-GCM), `Passphrase.kt` (PBKDF2 + AES-GCM)
 - **Serialization & export**:
   - `ListFile.kt` (JSON/CSV/Markdown, sorting, sections), `FileActions.kt`, `SettingsIO.kt`
   - `ListEdit.kt` (editing an opened saved list, `ListOrigin`: where it came from)
 - **Tags**:
-  - `Tags.kt` (`Tag`, `TagEntry`, `TagBook`: pure logic, merge by date), `TagStore.kt` (`files/tags.json`, separate from `links.json`), `TagDialogs.kt`; the filter rows (sources, with «Left out» after «All»; tags, with «Without tags» at the end; note and ratings) are in `Chips.kt`, and `MainActivity.filtered` must know every filter. Colors never go into saved lists; names, colors and assignments are in the exported settings (`SettingsIO.kt`)
-- **Notes & ratings**:
-  - `Reviews.kt` (`NoteEntry`, `RateEntry`, `ReviewBook`: pure logic, fields in files), `ReviewStore.kt` (`files/reviews.json`, separate from `links.json`), `NoteDialog.kt`, `Stars.kt`. A note and a rating do not depend on each other, and each has its own date
-  - On the WebDAV server they stay in `links.json` with the links: older versions read and write notes there, with one date (`updated`) for links and note. A second file would make them lose notes. `Links.writeMine` says what must stay in it
-  - Files have `rate` as a whole number from 1 to 5 (Markdown: `4 ⭐`); without ratings, lists are the same as before. A saved list has no removed notes and ratings, only their absence, which changes nothing on the phone
+  - `Tags.kt` (`Tag`, `TagEntry`, `TagBook`: pure logic, merge by date), `TagStore.kt` (`files/tags.json`, separate from `links.json`), `TagDialogs.kt`; the filter rows (sources, with «Left out» after «All»; tags, with «Without tags» at the end; favorites, note and ratings) are in `Chips.kt`, and `MainActivity.filtered` must know every filter. Colors never go into saved lists; names, colors and assignments are in the exported settings (`SettingsIO.kt`)
+- **Notes, ratings & favorites**:
+  - `Reviews.kt` (`NoteEntry`, `RateEntry`, `FavoriteEntry`, `ReviewBook`: pure logic, fields in files), `ReviewStore.kt` (`files/reviews.json`, separate from `links.json`), `NoteDialog.kt`, `Stars.kt`, `Heart.kt`. A note, a rating and the favorite mark do not depend on each other, and each has its own date
+  - A favorite is only a mark to filter by: it must not change what is saved, backed up or updated. In the app it is written «Favourite», in code and files `favorite`
+  - On the WebDAV server they stay in `links.json` with the links: older versions read and write notes there, with one date (`updated`) for links and note; a rating or a favorite must not make it newer, or it would replace a newer note there. Older versions drop fields that they do not know, and the next sync of a newer one adds them again. A second file would make them lose notes. `Links.writeMine` says what must stay in it
+  - Files have `rate` as a whole number from 1 to 5 (Markdown: `4 ⭐`) and `favorite` as `true` (Markdown: `❤️` before the name); without ratings and favorites, lists are the same as before. A saved list does not say what was removed: there is only its absence, which changes nothing on the phone
   - Entries from a CSV have no date (0). Of two such, the one from the list opened later wins, also against the server (`Opened`); editing a list keeps them (`ListEdit.apply`)
 - **What goes into the saved list**:
   - `SaveChoice.kt`: ticked apps (`Prefs.saveSkipped`) or ticked tags (`Prefs.saveTags`), the one confirmed last is used (`Prefs.saveByTags`), and neither changes the ticks of the other. The rule itself is `ListFile.chosen`
@@ -95,7 +96,7 @@ Describe what the app does now, not how it changed. `CHANGELOG.md`, `CHANGELOG.r
 - **WebDAV, local backup & scheduling**:
   - `WebDav.kt`, `Sync.kt`, `LocalBackup.kt` (offline SAF folder/file backup, version rotation, `AlarmManager` + `JobScheduler` with `NETWORK_TYPE_NONE`), `Schedule.kt`, `ServerLists.kt`, `SchedulePicker.kt`
 - **Links & GitHub updates**:
-  - `Links.kt`, `LinkStore.kt` (also the sync of links, notes and ratings), `Updates.kt`, `UpdateNotifier.kt`, `UpdateAll.kt`
+  - `Links.kt`, `LinkStore.kt` (also the sync of links, notes, ratings and favorites), `Updates.kt`, `UpdateNotifier.kt`, `UpdateAll.kt`
 - **APK backups, install/restore & history**:
   - `ApkBackup.kt`, `ApkInstaller.kt`, `Uninstaller.kt`, `InstallReceiver.kt`, `InstallUi.kt`
   - `RestorePlan.kt`, `Store.kt`, `History.kt`, `PhoneCompare.kt`
@@ -104,7 +105,7 @@ Describe what the app does now, not how it changed. `CHANGELOG.md`, `CHANGELOG.r
   - `FabMenu.kt`: the button ≡ and its menu, a part of the main screen and not a window. In ≡ is what the user does with the list, in the menu ⋮ (`MenuDialogs.kt`) are the settings; a new item goes where it belongs by this rule. The Save and Restore windows are both in `SaveDialog.kt`
   - `Ui.kt` (on the main card use its `hero…` colours: `TEXT2`, `TEXT3` and `WARN` are hard to read there), `Theme.kt`, `Kit.kt`, `UiThread.kt`, `DialogKit.kt`
   - Dialogs: `ApkBackupDialog.kt`, `CatalogDialog.kt`, `DetailsDialog.kt`, `HistoryDialog.kt`, `LinkEditDialog.kt`, `ListEditDialog.kt`, `LocalBackupDialog.kt`, `MenuDialogs.kt`, `NoteDialog.kt`, `PassphraseDialog.kt`, `RestorePlanDialog.kt`, `SaveDialog.kt`, `SelectDialog.kt`, `SettingsDialog.kt`, `SyncDialog.kt`, `TagDialogs.kt`
-  - The app card (`DetailsDialog.kt`) must fit on one screen with tags, a rating, a note and two links: put an explanation into the long-press help, not into the card. `CardActions.kt` (pure logic) decides which buttons it has, in which form and order
+  - The app card (`DetailsDialog.kt`) must fit on one screen with tags, a rating, the heart, a note and two links: put an explanation into the long-press help, not into the card. `CardActions.kt` (pure logic) decides which buttons it has, in which form and order
 - **Vendored UI kit** (`app/src/main/java/io/github/xtratter/uikit/`):
   - 8 files copied from `Xtratter/android-ui-kit` v1.1 (`M3.kt`, `M3Dialog.kt`, `M3Drawables.kt`, `M3Widgets.kt`, `EdgeBlur.kt`, `Expressive.kt`, `Haptics.kt`, `Help.kt`). See `app/src/main/java/io/github/xtratter/uikit/AGENTS.md`.
 - **Unit tests** (`app/src/test/java/io/github/xtratter/appshelf/`):

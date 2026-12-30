@@ -14,7 +14,7 @@ import java.net.URL
 /**
  * Where links to sources are kept:
  * the user's own — links.json on the phone and a copy in every saved list. The file with the same name in the main WebDAV
- * folder is shared by all phones; it also has the notes and ratings ([ReviewStore]), because older versions look for notes there;
+ * folder is shared by all phones; it also has the notes, ratings and favourites ([ReviewStore]), because older versions look for notes there;
  * the catalog — sources.json from GitHub (the address can be changed in the settings), with a copy on the phone.
  * Own links always come before the catalog.
  */
@@ -56,13 +56,13 @@ object LinkStore {
         changed(ctx)
     }
 
-    /** Links, a note or a rating were changed on this phone: send them to WebDAV in the background. */
+    /** Links, a note, a rating or a favourite were changed on this phone: send them to WebDAV in the background. */
     internal fun changed(ctx: Context) {
         Prefs(ctx).linksDirty = true
         syncSoon(ctx)
     }
 
-    /** The user has opened the list [s]: its links, notes and ratings without a date must survive the next sync. */
+    /** The user has opened the list [s]: its links, notes, ratings and favourites without a date must survive the next sync. */
     @Synchronized
     fun opened(s: Snapshot) { opened = opened.plus(s) }
 
@@ -86,7 +86,7 @@ object LinkStore {
 
     // ---------- WebDAV ----------
 
-    /** Merge own links, notes and ratings with links.json on the server and write the result to both sides. Only in the background. */
+    /** Merge own links, notes, ratings and favourites with links.json on the server and write the result to both sides. Only in the background. */
     fun syncDav(ctx: Context) {
         synchronized(syncing) {
             val p = Prefs(ctx)

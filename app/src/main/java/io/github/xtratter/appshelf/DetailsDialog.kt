@@ -10,6 +10,7 @@ import android.text.Spanned
 import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
 import android.view.Gravity
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -68,7 +69,7 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
 
     // ---------- the app ----------
 
-    /** Icon, name, package and the stars. */
+    /** Icon, name and package; below these the stars and, at the right edge, the heart of a favourite. */
     private fun head() {
         val head = LinearLayout(a).apply { gravity = Gravity.CENTER_VERTICAL }
         val icon = if (installed) Icons.get(a, app.pkg, px(56f)) {} else null
@@ -83,18 +84,23 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
         head.addView(LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(px(14f), 0, 0, 0)
+            // the touch area of the heart reaches into the padding of the card, so that the heart itself ends where the texts do
+            fun text() = LinearLayout.LayoutParams(-1, -2).apply { marginEnd = px(Heart.EDGE) }
             addView(TextView(a).apply {
                 text = app.label; textSize = 20f; typeface = Ui.medium; setTextColor(Ui.TEXT)
                 maxLines = 2; ellipsize = TextUtils.TruncateAt.END
-            })
+            }, text())
             addView(TextView(a).apply {
                 text = app.pkg; textSize = 13f; setTextColor(Ui.TEXT2); maxLines = 2
                 ellipsize = TextUtils.TruncateAt.MIDDLE; setTextIsSelectable(true)
-            })
+            }, text())
             // moved by the empty part of the first star's touch area, so that the star starts where the texts do
-            addView(Stars.picker(a, app.pkg), LinearLayout.LayoutParams(-1, -2).apply { marginStart = -px(12f) })
+            addView(FrameLayout(a).apply {
+                addView(Stars.picker(a, app.pkg), FrameLayout.LayoutParams(-1, -2).apply { marginEnd = px(Heart.AREA) })
+                addView(Heart.toggle(a, app.pkg), FrameLayout.LayoutParams(px(Heart.AREA), px(Heart.AREA), Gravity.END))
+            }, LinearLayout.LayoutParams(-1, -2).apply { marginStart = -px(Stars.EDGE) })
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        box.addView(head, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(8f) })
+        box.addView(head, LinearLayout.LayoutParams(-1, -2).apply { marginEnd = -px(Heart.EDGE); bottomMargin = px(8f) })
     }
 
     /** Lines of a name and a value; the last one, the tags, can be changed. */

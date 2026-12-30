@@ -63,7 +63,7 @@ enum class Source(val title: Int, val color: Int, val stores: List<String> = emp
 }
 
 /**
- * Something the user has set for an app: links, tags, a note, a rating. [updated] is when it was changed, 0 — not known
+ * Something the user has set for an app: links, tags, a note, a rating, the mark of a favourite. [updated] is when it was changed, 0 — not known
  * (CSV files have no dates). An empty entry with a date means that it was removed, so an older one does not bring it back.
  */
 interface Entry {

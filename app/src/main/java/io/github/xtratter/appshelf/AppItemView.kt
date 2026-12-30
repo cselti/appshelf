@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.drawable.Drawable
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
@@ -39,6 +40,8 @@ class Row(
     val tags: List<Tag> = emptyList(),
     /** The user's rating, 1 to 5 stars; 0 — not rated. */
     val rate: Int = 0,
+    /** Marked by the user as a favourite. */
+    val favorite: Boolean = false,
     val style: RowStyle = RowStyle.NORMAL,
 ) {
     /** Expressive: первая и последняя строка своей буквы — у группы крупные внешние углы, внутри мелкие. */
@@ -47,7 +50,7 @@ class Row(
 }
 
 /**
- * A list row, a glass card: the icon; name and date; package and version; source, tags, note icon and rating. How much of
+ * A list row, a glass card: the icon; name and date; package and version; source, tags, note icon, rating and heart. How much of
  * it is shown depends on [Row.style].
  * Drawn entirely in onDraw, without nested views, so that a long list scrolls smoothly.
  */
@@ -70,6 +73,7 @@ class AppItemView(ctx: Context) : View(ctx) {
     /** Icons are loaded in this size; the compact row draws them smaller. */
     private val iconSize = dp(44f).toInt()
     private val noteIcon = ctx.getDrawable(R.drawable.ic_note)!!.mutate()
+    private val heartIcon = ctx.getDrawable(R.drawable.ic_heart)!!.mutate()
     private val dst = Rect()
     private val r = RectF()
     /** The text of the note under a detailed row; null — there is none. */
@@ -85,6 +89,7 @@ class AppItemView(ctx: Context) : View(ctx) {
                 listOfNotNull(r.app.label, r.app.versionName.takeIf { it.isNotBlank() }, r.source,
                     r.tags.joinToString(", ") { it.name }.takeIf { it.isNotEmpty() },
                     if (r.rate > 0) context.getString(R.string.rt_n, r.rate, Reviews.MAX_RATE) else null,
+                    if (r.favorite) context.getString(R.string.fv_title) else null,
                     r.update?.let { "→ $it" }, r.note.takeIf { it.isNotBlank() }).joinToString(", ")
             }
             brief = if (v?.style == RowStyle.COMPACT) Updates.brief(v.app.versionName) else ""
@@ -95,7 +100,8 @@ class AppItemView(ctx: Context) : View(ctx) {
     /** Where the texts of a row start and end. */
     private val textLeft get() = padH + dp(14f) + iconSize + dp(14f)
     private fun textRight(w: Int) = w - padH - dp(16f)
-    private val noteSize get() = pillP.textSize * 1.2f
+    /** Of the note icon and the heart. */
+    private val iconMark get() = pillP.textSize * 1.2f
     /** A row of three lines, normal or detailed without a note: below them there is as much space as above the name. */
     private val threeLines get() = dp(4f) + dp(72f) * grow + dp(11f) + dp(4f)
 
@@ -105,7 +111,7 @@ class AppItemView(ctx: Context) : View(ctx) {
         noteText = if (rw?.style != RowStyle.DETAILED || rw.note.isEmpty()) null else {
             // a note may be very long: only what can fit in two lines of the widest screens is measured
             val text = (if (rw.note.length > 1000) ListFile.cut(rw.note, 1000) + "…" else rw.note).replace('\n', ' ')
-            StaticLayout.Builder.obtain(text, 0, text.length, TextPaint(pkgP), (textRight(w) - textLeft - noteSize - dp(6f)).toInt().coerceAtLeast(1))
+            StaticLayout.Builder.obtain(text, 0, text.length, TextPaint(pkgP), (textRight(w) - textLeft - iconMark - dp(6f)).toInt().coerceAtLeast(1))
                 .setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false).build()
         }
         val h = when (rw?.style) {
@@ -196,7 +202,7 @@ class AppItemView(ctx: Context) : View(ctx) {
         if (ver.isNotEmpty()) { dateP.color = Ui.TEXT3; c.drawText(ver, right, y2, dateP) }
         c.drawText(Ui.ellipsize(pkgP, a.pkg, right - x - verW), x, y2, pkgP)
 
-        // third line: the source and the tags; on the right an icon if there is a note, and at the very end the rating
+        // third line: the source and the tags; on the right an icon if there is a note, the rating, and at the very end the heart
         val pillTop = y1 + dp(28f) * grow
         val ph = dp(20f) * grow
         r.set(x, pillTop, x, pillTop + ph)
@@ -213,15 +219,15 @@ class AppItemView(ctx: Context) : View(ctx) {
         drawTags(c, rw.tags, end)
         noteText?.let {
             val y = pillTop + ph + dp(6f)
-            drawNoteIcon(c, x, y + it.getLineBottom(0) / 2f)
+            drawIcon(c, noteIcon, Ui.TEXT2, x, y + it.getLineBottom(0) / 2f)
             c.save()
-            c.translate(x + noteSize + dp(6f), y)
+            c.translate(x + iconMark + dp(6f), y)
             it.draw(c)
             c.restore()
         }
     }
 
-    /** The compact row between [x] and [right]: a dot of the source, the name, the note icon, the rating and the version, or [status] if it is not just the date. */
+    /** The compact row between [x] and [right]: a dot of the source, the name, the note icon, the rating, the heart and the version, or [status] if it is not just the date. */
     private fun drawLine(c: Canvas, rw: Row, x: Float, right: Float, status: String) {
         val mid = card.centerY()
         val name = x + dp(14f)
@@ -229,7 +235,8 @@ class AppItemView(ctx: Context) : View(ctx) {
         val plain = rw.installed == null && rw.update == null
         val last = if (plain) brief else status
         val w = dateP.measureText(last)
-        val marks = (if (rw.rate > 0) pillP.measureText(Stars.short(rw.rate)) + dp(7f) else 0f) + if (rw.note.isNotEmpty()) noteSize + dp(7f) else 0f
+        val marks = (if (rw.rate > 0) pillP.measureText(Stars.short(rw.rate)) + dp(7f) else 0f) +
+            (iconMark + dp(7f)) * listOf(rw.note.isNotEmpty(), rw.favorite).count { it }
         val room = right - w - dp(10f) - marks - name
         var end = right
         if (last.isNotEmpty() && (!plain || room >= minOf(titleP.measureText(rw.app.label), (right - name) * 0.45f))) {
@@ -243,9 +250,14 @@ class AppItemView(ctx: Context) : View(ctx) {
         c.drawText(Ui.ellipsize(titleP, rw.app.label, end - name), name, mid - (titleP.ascent() + titleP.descent()) / 2, titleP)
     }
 
-    /** The rating and, before it, the icon of a note, both ending at [right] and centred on [mid]; returns where the rest of the line, from [x], must end. */
+    /** The icon of a note, the rating and the heart, as in the app card, all ending at [right] and centred on [mid]; returns where the rest of the line, from [x], must end. */
     private fun drawMarks(c: Canvas, rw: Row, right: Float, mid: Float, x: Float): Float {
         var end = right
+        if (rw.favorite) {
+            end -= iconMark
+            drawIcon(c, heartIcon, Heart.color, end, mid)
+            end -= dp(7f)
+        }
         if (rw.rate > 0) {
             val base = mid - (pillP.ascent() + pillP.descent()) / 2
             // all five stars in a detailed row, unless they would take too much of the line (large font, narrow screen)
@@ -266,18 +278,18 @@ class AppItemView(ctx: Context) : View(ctx) {
             end -= dp(7f)
         }
         if (rw.note.isNotEmpty() && noteText == null) {
-            end -= noteSize
-            drawNoteIcon(c, end, mid)
+            end -= iconMark
+            drawIcon(c, noteIcon, Ui.TEXT2, end, mid)
             end -= dp(7f)
         }
         return end
     }
 
-    private fun drawNoteIcon(c: Canvas, x: Float, mid: Float) {
-        val y = mid - noteSize / 2
-        noteIcon.setBounds(x.toInt(), y.toInt(), (x + noteSize).toInt(), (y + noteSize).toInt())
-        noteIcon.setTint(Ui.TEXT2)
-        noteIcon.draw(c)
+    private fun drawIcon(c: Canvas, icon: Drawable, color: Int, x: Float, mid: Float) {
+        val y = mid - iconMark / 2
+        icon.setBounds(x.toInt(), y.toInt(), (x + iconMark).toInt(), (y + iconMark).toInt())
+        icon.setTint(color)
+        icon.draw(c)
     }
 
     /** Tags as tinted labels to the right of [r] (the source), up to [right]; those that do not fit become «+N». Moves [r] to the last one. */

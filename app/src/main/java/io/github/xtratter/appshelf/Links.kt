@@ -27,9 +27,7 @@ data class LinkEntry(override val updated: Long, val links: List<Link>) : Entry
  */
 data class Opened(val links: Map<String, LinkEntry> = emptyMap(), val reviews: ReviewBook = ReviewBook()) {
     /** Also with the list [s], opened now. */
-    fun plus(s: Snapshot) = Opened(Entry.merge(links, undated(s.links)), Reviews.merge(reviews, ReviewBook(undated(s.reviews.notes), undated(s.reviews.rates))))
-
-    private fun <E : Entry> undated(m: Map<String, E>) = m.filterValues { it.updated == 0L }
+    fun plus(s: Snapshot) = Opened(Entry.merge(links, s.links.filterValues { it.updated == 0L }), Reviews.merge(reviews, s.reviews.undated()))
 }
 
 /** Ссылки: тип, короткая подпись, слияние, файлы. Без Android-зависимостей — проверяется unit-тестами. */
@@ -114,13 +112,13 @@ object Links {
     }
 
     /**
-     * links.json: the user's own links with their dates and, on the WebDAV server, also the notes and ratings ([reviews]).
+     * links.json: the user's own links with their dates and, on the WebDAV server, also the notes, ratings and favourites ([reviews]).
      * Versions before reviews.json keep the note there too, with one date for it and the links: for them «updated» is the
-     * newest of both. «linksUpdated» and «noteUpdated» are always written, even 0: an entry without them is from such a version.
+     * newest of both, but not of a rating or a favourite, or these could replace a newer note there. «linksUpdated» and «noteUpdated» are always written, even 0: an entry without them is from such a version.
      */
     fun writeMine(m: Map<String, LinkEntry>, reviews: ReviewBook = ReviewBook()): String {
         val apps = JSONObject()
-        for (pkg in (m.keys + reviews.notes.keys + reviews.rates.keys).sorted()) {
+        for (pkg in (m.keys + reviews.pkgs).sorted()) {
             val linked = m[pkg]?.updated ?: 0
             val noted = reviews.notes[pkg]?.updated ?: 0
             apps.put(pkg, JSONObject().apply {
@@ -145,9 +143,9 @@ object Links {
     /** The links in links.json; see [writeMine] for the dates. */
     fun parseMine(text: String): Map<String, LinkEntry> = apps(text).mapValues { (_, e) ->
         LinkEntry(if (e.has("linksUpdated")) e.optLong("linksUpdated") else e.optLong("updated"), parseLinks(e.optJSONArray("links")))
-    }.filterValues { it.updated > 0 || it.links.isNotEmpty() }   // otherwise the app has only a note or a rating
+    }.filterValues { it.updated > 0 || it.links.isNotEmpty() }   // otherwise the app has no links, only something in the reviews
 
-    /** The notes and ratings in links.json: on the server, or on the phone if an older version wrote it. */
+    /** The notes, ratings and favourites in links.json: on the server, or on the phone if an older version wrote it. */
     fun parseReviews(text: String): ReviewBook = Reviews.read(apps(text)) { it.optLong("updated") }
 
     /** Каталог (sources.json): только ссылки, без дат и удалённых. */

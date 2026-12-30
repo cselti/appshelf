@@ -18,7 +18,7 @@ which apps are missing and opens each one in the right store.
 - **Source** of every app: Google Play, F-Droid (and Droid-ify, Neo Store, Aurora Droid), Aurora Store, Obtainium, RuStore,
   GetApps, Galaxy Store, AppGallery, Amazon — or an **APK file**, including the app it was opened from ("APK · via Telegram")
 - **Install date**, version and last update in the app card
-- **Search** by name, package or your notes (tap anywhere on the top bar), **filter chips** by source, tag, rating and note and for the apps you left out, optional system apps
+- **Search** by name, package or your notes (tap anywhere on the top bar), **filter chips** by source, tag, favourites, rating and note and for the apps you left out, optional system apps
 - **Tags**: group apps your way — a tag has a name and a colour, an app can have any number of them; tap one or more tags in the row under the source chips
   to show only their apps, or "Without tags" to find the apps that have none yet; long-press a tag to rename it, change its colour, choose or save its apps, or delete it. Tag names are saved with the list (JSON, CSV, Markdown) and come back when you open a JSON or CSV one; "Apps with tags" in the Save window makes the saved list of the apps with the tags you tick. Tags, with their colours and apps, are also part of the app settings backup
 - **Save the list** as JSON (to restore later), Markdown (to read, e.g. in Obsidian) or CSV (for spreadsheets), or share it as text
@@ -33,8 +33,9 @@ which apps are missing and opens each one in the right store.
 - **What changed** (button ≡): a timeline of installs and uninstalls for a week, a month, 3 months or all time (older uninstalls can be added from list versions on the server), and a comparison with another phone from the server
 - **Updates from GitHub**: for apps with a GitHub link AppShelf checks the latest release (every 6 hours) — "1.11 → 1.12" in the list, an "Updates" chip and "Update to …" in the app card, which downloads the APK for this phone's processor and installs it; "Update all (N)" in the summary updates them in a row — apps installed by AppShelf itself update without a confirmation window (Android 12+)
 - **APK backups**: copies of apps you cannot get anywhere else (installed from APK files, or all apps) on the WebDAV server or in a folder; split apps are packed into one .apks; only changed versions are uploaded, optionally with every scheduled send; on a new phone "Install from the backup" (also in "Install all one by one")
-- **Select several apps** (long-press a row, or button ≡ → Select apps): save only them (a list file or APK copies), tag them, uninstall them one after another, leave out of / put back into the list, share
+- **Select several apps** (long-press a row, or button ≡ → Select apps): save only them (a list file or APK copies), mark them as favourites, tag them, uninstall them one after another, leave out of / put back into the list, share
 - **App settings backup**: save all AppShelf settings to a file or to this phone's folder on the WebDAV server (with or without the WebDAV password) and restore them — on this phone or another
+- **Favourites**: one tap on the heart in the app card marks the apps you care about most, and the "Favourites" chip shows only them; they have a small heart in the list, are saved with it (JSON, CSV, Markdown) and shared by your phones via WebDAV. Nothing else changes for these apps
 - **Notes** in the app card — why you need the app, which account, what to set up; they travel with the list and via WebDAV to a new phone and are searchable; an icon in the list marks the apps that have one
 - **Ratings** in the app card — 1 to 5 stars with one tap, with or without a note; shown in the list, saved with it (JSON, CSV, Markdown) and shared by your phones via WebDAV
 - **Where to download**: your own links for each app (GitHub, Telegram, a site…) in the app card, saved with the list
@@ -43,7 +44,7 @@ which apps are missing and opens each one in the right store.
 - **Long-press help**: hold a finger on a button or item to see what it does
 - **One button for the main actions**: ≡ at the bottom right opens a menu with Save, Restore, What changed and Select apps. The Save window shows what is protected and when, saves the list, APK backups or the app settings, and has collapsible Automation (WebDAV, local backup, APK backups) and What to save; the Restore window opens a saved list or the app settings from a file or from the server
 - **Local backup**: save the list as JSON to a folder on the phone (keeping up to 50 timestamped versions, or overwriting one file) or a single file (a cloud drive, a memory card…) — on a schedule (daily, on chosen days of the week, or every N days), when AppShelf opens, or both; works completely offline, and missed runs are caught up later
-- **Restore mode**: open a saved list — see how many apps are missing, show only those, filter them by source, tag, rating or note, and tap to install each from its store — or **install all one by one**: AppShelf opens each missing app in turn and moves on as soon as it is installed
+- **Restore mode**: open a saved list — see how many apps are missing, show only those, filter them by source, tag, favourites, rating or note, and tap to install each from its store — or **install all one by one**: AppShelf opens each missing app in turn and moves on as soon as it is installed
 - **Edit a saved list**: open it and tap Edit list to add apps from this phone or remove some, then save it to the same file (on the phone or on the WebDAV server) or as a new one
 - **Haptic feedback** like a Taptic Engine: crisp clicks on buttons, a double click on success, a thud on errors; strength or off in menu ⋮ → Vibration
 - **Material 3 Expressive design**: tonal surfaces, a hero summary card with a big count, list rows grouped by letter, large buttons that change shape when pressed, filter chips and a floating button that opens the menu of the main actions; the surfaces are slightly translucent (Theme → Transparency switches it off)
@@ -78,8 +79,8 @@ app/src/main/java/io/github/xtratter/appshelf/
 ├── ListEdit.kt, ListEditDialog.kt ← editing an opened saved list
 ├── Tags.kt, TagStore.kt, TagDialogs.kt ← tags: logic, storage, windows; Chips.kt — filter chips
 ├── SaveChoice.kt     ← what goes into the saved list: ticked apps or tags, apps left out
-├── Reviews.kt, ReviewStore.kt ← notes and ratings: logic, storage; NoteDialog.kt, Stars.kt — the note window and the stars
-├── Links.kt, LinkStore.kt ← links to sources: your own, the catalog; WebDAV links.json with links, notes and ratings
+├── Reviews.kt, ReviewStore.kt ← notes, ratings and favourites: logic, storage; NoteDialog.kt, Stars.kt, Heart.kt — the note window, the stars and the heart
+├── Links.kt, LinkStore.kt ← links to sources: your own, the catalog; WebDAV links.json with links, notes, ratings and favourites
 ├── WebDav.kt         ← small WebDAV client (PUT, GET, PROPFIND, MKCOL)
 ├── Schedule.kt       ← when the next scheduled backup or send is due
 ├── Sync.kt           ← WebDAV alarm → send; waits for network if needed; SyncDialog.kt — settings
@@ -97,7 +98,7 @@ app/src/main/java/io/github/xtratter/appshelf/
 ```sh
 ./gradlew assembleRelease      # → release build (R8), sign it with apksigner
 ./gradlew installDebug         # install a debug build on a connected emulator or phone
-./gradlew testDebugUnitTest    # tests: sources, sorting, file formats, tags, notes and ratings, schedule
+./gradlew testDebugUnitTest    # tests: sources, sorting, file formats, tags, notes, ratings and favourites, schedule
 ```
 
 You need JDK 17 and the Android SDK (platform 35, build-tools 35.0.0). No libraries.

@@ -4,7 +4,7 @@ import android.content.Context
 import java.io.File
 
 /**
- * Where notes and ratings are kept: reviews.json on the phone. On the WebDAV server they are in links.json, together with
+ * Where notes, ratings and favourites are kept: reviews.json on the phone. On the WebDAV server they are in links.json, together with
  * the links, see [LinkStore.syncDav]. Older versions had the notes in links.json on the phone too: they are moved from there.
  */
 object ReviewStore {
@@ -67,6 +67,10 @@ object ReviewStore {
     fun setRate(ctx: Context, pkg: String, rate: Int): Boolean =
         change(ctx) { Reviews.setRate(it, pkg, rate, System.currentTimeMillis()) }.also { if (it) LinkStore.changed(ctx) }
 
-    /** Notes and ratings from an opened list or from the server: the newer ones win. False — they could not be saved. */
+    /** Mark the apps [pkgs] as favourites, or remove the mark, all in one step. False — it could not be saved. */
+    fun setFavorite(ctx: Context, pkgs: Collection<String>, on: Boolean): Boolean =
+        change(ctx) { Reviews.setFavorite(it, pkgs, on, System.currentTimeMillis()) }.also { if (it) LinkStore.changed(ctx) }
+
+    /** What an opened list or the server has: the newer entries win. False — they could not be saved. */
     fun import(ctx: Context, other: ReviewBook): Boolean = change(ctx) { Reviews.merge(it, other) }
 }
