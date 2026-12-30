@@ -33,7 +33,7 @@ object SaveChoice {
     private fun byTags(a: MainActivity, names: Collection<String>) = count(a, TagStore.book(a).withAny(names).orEmpty(), emptySet())
     private fun now(a: MainActivity) = tags(a).let { if (it.isEmpty()) byApps(a) else byTags(a, it) }
 
-    // ---------- Save & restore → What to save ----------
+    // ---------- Save → What to save ----------
 
     /** Is there nothing to save, as chosen now? */
     fun empty(a: MainActivity): Boolean = now(a).saved == 0

@@ -103,12 +103,15 @@ class MainActivity : Activity() {
     internal var onlyLeftOut = false
     /** Выбор нескольких приложений (долгое нажатие на строку): отмеченные пакеты. */
     private val selected = LinkedHashSet<String>()
-    private val selecting get() = selected.isNotEmpty()
+    /** The selection was started from the menu ≡: it stays while nothing is ticked, until the user ends it. */
+    private var selectMode = false
+    private val selecting get() = selectMode || selected.isNotEmpty()
     private lateinit var selBar: LinearLayout
     private lateinit var selTitle: TextView
     private lateinit var selAll: TextView
     private lateinit var selTags: TextView
     private lateinit var selExclude: TextView
+    private lateinit var selHint: TextView
     private lateinit var selRow: LinearLayout
     private lateinit var selRestoreRow: LinearLayout
     private lateinit var selInstall: TextView
@@ -127,6 +130,8 @@ class MainActivity : Activity() {
     internal var pendingTag: String? = null
     private val labels = HashMap<String, String>()
     private var insetBottom = 0
+    private var insetLeft = 0
+    private var insetRight = 0
 
     internal fun dp(v: Float) = Ui.dp(this, v).toInt()
 
@@ -161,6 +166,7 @@ class MainActivity : Activity() {
         outState.putBoolean("onlyUpdates", onlyUpdates)
         outState.putBoolean("missingOnly", missingOnly)
         outState.putStringArrayList("selected", ArrayList(selected))
+        outState.putBoolean("selectMode", selectMode)
         outState.putString("format", pendingFormat.name)
         outState.putString("pendingTag", pendingTag)
         pendingOnly?.let { outState.putStringArrayList("pendingOnly", ArrayList(it)) }
@@ -195,6 +201,7 @@ class MainActivity : Activity() {
         onlyUpdates = b.getBoolean("onlyUpdates")
         missingOnly = b.getBoolean("missingOnly")
         selected.addAll(b.getStringArrayList("selected").orEmpty())
+        selectMode = b.getBoolean("selectMode")
         Format.entries.firstOrNull { it.name == b.getString("format") }?.let { pendingFormat = it }
         pendingOnly = b.getStringArrayList("pendingOnly")?.toSet()
         pendingTag = b.getString("pendingTag")
@@ -226,7 +233,7 @@ class MainActivity : Activity() {
         // вместо простого затемнения — мягкие края: список сам размывается у верхнего и нижнего края
         edges = EdgeBlur.wrap(list, 0f, Ui.withAlpha(Ui.base, 0.55f), Ui.withAlpha(Ui.base, 0.35f))!!
         edges.alwaysTop = true; edges.alwaysBottom = true   // размытие под шапкой и у края — всегда, и до прокрутки
-        if (Ui.EXPRESSIVE) buildFab()
+        fab = FabMenu(this, findViewById(R.id.root))
         topScrim.visibility = View.GONE
         searchField = findViewById(R.id.searchField)
         val barFill = Ui.withAlpha(Ui.mix(Ui.base, Ui.surface, 0.6f), 0.9f)
@@ -281,7 +288,7 @@ class MainActivity : Activity() {
         if (restoreDirty && !::list.isInitialized) return
         leaving {
             restore = null; restoreOrigin = null; missingOnly = false; clearFilters(); onlyUpdates = true
-            selected.clear()
+            forgetSelection()
             if (::list.isInitialized) render()
         }
     }
@@ -359,13 +366,14 @@ class MainActivity : Activity() {
             val top: Int
             if (Build.VERSION.SDK_INT >= 30) {
                 val bars = ins.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                top = bars.top; insetBottom = bars.bottom
-                topBar.setPadding(dp(12f) + bars.left, bars.top + dp(8f), dp(12f) + bars.right, 0)
-                list.setPadding(bars.left, list.paddingTop, bars.right, list.paddingBottom)
+                top = bars.top; insetBottom = bars.bottom; insetLeft = bars.left; insetRight = bars.right
             } else {
                 top = ins.systemWindowInsetTop; insetBottom = ins.systemWindowInsetBottom
-                topBar.setPadding(dp(12f), top + dp(8f), dp(12f), 0)
+                insetLeft = ins.systemWindowInsetLeft; insetRight = ins.systemWindowInsetRight
             }
+            topBar.setPadding(dp(12f) + insetLeft, top + dp(8f), dp(12f) + insetRight, 0)
+            list.setPadding(insetLeft, list.paddingTop, insetRight, list.paddingBottom)
+            fab.place(top, insetRight, insetBottom)
             updateListPadding()
             ins
         }
@@ -373,51 +381,25 @@ class MainActivity : Activity() {
         topBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateListPadding() }
     }
 
-    /** Expressive: плавающая кнопка главного действия — «Сохранение и восстановление» — внизу справа. */
-    private var fab: TextView? = null
-
-    private fun buildFab() {
-        val root = findViewById<android.widget.FrameLayout>(R.id.root)
-        val f = TextView(this).apply {
-            setText(R.string.save_short)
-            textSize = 16f
-            typeface = Ui.medium
-            gravity = Gravity.CENTER
-            setTextColor(Ui.onPrimaryContainer)
-            val icon = getDrawable(R.drawable.ic_save)?.mutate()?.apply { setTint(Ui.onPrimaryContainer) }
-            setCompoundDrawablesRelativeWithIntrinsicBounds(icon, null, null, null)
-            // the sizes of the small extended FAB in Material 3: 56 dp high, corners and padding of 16 dp
-            compoundDrawablePadding = dp(8f)
-            setPadding(dp(16f), 0, dp(16f), 0)
-            // wrapped, because Expressive.morph would turn a bare shape into a capsule after a press
-            background = android.graphics.drawable.InsetDrawable(Ui.pill(this@MainActivity, Ui.mix(Ui.primaryContainer, Ui.primary, 0.25f), radiusDp = 16f), 0)
-            foreground = Ui.ripple(this@MainActivity, 16f)
-            elevation = dp(6f).toFloat()
-            setOnClickListener { SaveDialog.show(this@MainActivity) }
-            Haptics.onClick(this)
-            Help.attach(this, R.string.save_restore, R.string.h_fab)
-        }
-        root.addView(f, android.widget.FrameLayout.LayoutParams(-2, dp(56f), Gravity.BOTTOM or Gravity.END).apply {
-            rightMargin = dp(16f); bottomMargin = insetBottom + dp(16f)
-        })
-        fab = f
-    }
-
-    /** Кнопка видна в обычном списке; в восстановлении, выборе, очереди и поиске — прячется. */
-    private fun updateFab() {
-        val f = fab ?: return
-        val show = restore == null && !selecting && !(::qBar.isInitialized && qBar.visibility == View.VISIBLE) &&
-            !searching
-        val lp = f.layoutParams as android.widget.FrameLayout.LayoutParams
-        if (lp.bottomMargin != insetBottom + dp(16f)) { lp.bottomMargin = insetBottom + dp(16f); f.layoutParams = lp }
-        f.visibility = if (show) View.VISIBLE else View.GONE
-    }
+    private lateinit var fab: FabMenu
 
     /** Шапка списка (сводка и чипы); отступ под панель — у неё, а не у самого списка. */
     private lateinit var headerBox: LinearLayout
 
+    /** Keep a bar at the bottom clear of the system bars and the camera cutout, in landscape also at the sides. */
+    private fun placeBar(bar: View) {
+        val lp = bar.layoutParams as android.widget.FrameLayout.LayoutParams
+        val gap = dp(12f)
+        if (lp.leftMargin == insetLeft + gap && lp.rightMargin == insetRight + gap && lp.bottomMargin == insetBottom + gap) return
+        lp.setMargins(insetLeft + gap, 0, insetRight + gap, insetBottom + gap)
+        bar.layoutParams = lp
+    }
+
     private fun updateListPadding() {
-        updateFab()
+        if (::selBar.isInitialized) placeBar(selBar)
+        if (::qBar.isInitialized) placeBar(qBar)
+        // the button is for the usual list: not while restoring, selecting, searching or installing one by one
+        fab.update(restore == null && !selecting && !searching && !(::qBar.isInitialized && qBar.visibility == View.VISIBLE))
         // сверху: под панелью — полное размытие, плавный переход — сразу под ней; снизу — плавно к краю экрана
         edges.topBand = topBar.height + dp(48f)
         edges.topRamp = dp(64f)
@@ -426,7 +408,7 @@ class MainActivity : Activity() {
         val top = topBar.height + dp(10f)
         val bottom = insetBottom + dp(16f) + (if (::selBar.isInitialized && selBar.visibility == View.VISIBLE) selBar.height + dp(12f) else 0) +
             (if (::qBar.isInitialized && qBar.visibility == View.VISIBLE) qBar.height + dp(12f) else 0) +
-            (if (fab?.visibility == View.VISIBLE) dp(72f) else 0)
+            (if (fab.visible) dp(72f) else 0)
         // отступ под панель — внутри шапки: ListView при смене своего paddingTop держит первую строку на старом
         // месте, и сводка уезжала под панель при запуске (список с прошлого запуска показывается раньше раскладки)
         if (headerBox.paddingTop != top || list.paddingTop != 0 || list.paddingBottom != bottom) list.post {
@@ -678,9 +660,8 @@ class MainActivity : Activity() {
         act(getString(R.string.q_skip), false) { qIndex++; openCurrent() }
         act(getString(R.string.q_stop), false) { finishQueue() }
         qBar.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10f) })
-        root.addView(qBar, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
-            leftMargin = dp(12f); rightMargin = dp(12f); bottomMargin = insetBottom + dp(12f)
-        })
+        root.addView(qBar, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        placeBar(qBar)
         qBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateListPadding() }
     }
 
@@ -694,8 +675,6 @@ class MainActivity : Activity() {
             else -> a?.let { getString(R.string.q_installing, it.label) }.orEmpty()
         }
         qRetry.text = getString(if (notInstalled != null) R.string.q_retry else R.string.q_open)
-        val lp = qBar.layoutParams as android.widget.FrameLayout.LayoutParams
-        if (lp.bottomMargin != insetBottom + dp(12f)) { lp.bottomMargin = insetBottom + dp(12f); qBar.layoutParams = lp }
         if (qBar.visibility != View.VISIBLE) { qBar.visibility = View.VISIBLE; updateListPadding() }
     }
 
@@ -710,8 +689,16 @@ class MainActivity : Activity() {
         render()
     }
 
+    /** «Select apps» in the menu ≡: as after a long press on a row, but nothing is ticked yet. */
+    internal fun startSelection() {
+        selectMode = true
+        render()
+    }
+
+    private fun forgetSelection() { selected.clear(); selectMode = false }
+
     private fun clearSelection() {
-        selected.clear()
+        forgetSelection()
         render()
     }
 
@@ -745,6 +732,8 @@ class MainActivity : Activity() {
             Haptics.onClick(this)
         }, LinearLayout.LayoutParams(dp(40f), dp(40f)))
         selBar.addView(head)
+        selHint = text(14f, Ui.TEXT2).apply { setText(R.string.sel_hint) }
+        selBar.addView(selHint)
         val row = LinearLayout(this).apply { isBaselineAligned = false }
         fun act(label: String, filled: Boolean, block: () -> Unit) = button(label, filled, onClick = block).also {
             it.setPadding(dp(6f), 0, dp(6f), 0)   // four in a row: longer labels do not fit with the usual padding
@@ -769,9 +758,8 @@ class MainActivity : Activity() {
         selRestoreRow.addView(selInstall, LinearLayout.LayoutParams(0, dp(42f), 1f).apply { leftMargin = dp(8f) })
         selBar.addView(selRestoreRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8f) })
         this.selRow = row
-        root.addView(selBar, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
-            leftMargin = dp(12f); rightMargin = dp(12f); bottomMargin = insetBottom + dp(12f)
-        })
+        root.addView(selBar, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        placeBar(selBar)
         selBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateListPadding() }
     }
 
@@ -781,15 +769,15 @@ class MainActivity : Activity() {
         val show = selecting
         if (show) {
             val restoring = restore != null
-            selRow.visibility = if (restoring) View.GONE else View.VISIBLE
-            selAll.visibility = selRow.visibility
+            val none = selected.isEmpty()
+            selHint.visibility = if (none) View.VISIBLE else View.GONE
+            selAll.visibility = if (restoring) View.GONE else View.VISIBLE
+            selRow.visibility = if (restoring || none) View.GONE else View.VISIBLE
             selTags.visibility = selRow.visibility
             selRestoreRow.visibility = if (restoring) View.VISIBLE else View.GONE
             Ui.fitText(selTitle, getString(R.string.sel_count, selected.size), selected.size.toString())
             selInstall.text = getString(R.string.sel_install, selected.size)
             selExclude.text = getString(if (selected.all { it in prefs.excluded }) R.string.sel_include else R.string.sel_exclude)
-            val lp = selBar.layoutParams as android.widget.FrameLayout.LayoutParams
-            if (lp.bottomMargin != insetBottom + dp(12f)) { lp.bottomMargin = insetBottom + dp(12f); selBar.layoutParams = lp }
         }
         if ((selBar.visibility == View.VISIBLE) != show) {
             selBar.visibility = if (show) View.VISIBLE else View.GONE
@@ -877,7 +865,7 @@ class MainActivity : Activity() {
     private fun closeRestore() = leaving {
         stopQueue()
         restore = null; restoreOrigin = null; missingOnly = false; clearFilters()
-        selected.clear()
+        forgetSelection()
         list.setSelection(0)
         render()
     }
@@ -910,6 +898,7 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         // «назад»: сначала закрыть поиск, потом выйти из восстановления, потом — из приложения
         when {
+            fab.close() -> {}   // the menu ≡ was open
             selecting -> clearSelection()
             searching -> showSearch(false)
             restore != null -> closeRestore()
@@ -1100,10 +1089,6 @@ class MainActivity : Activity() {
                     setOnClickListener { LocalBackupDialog.show(this@MainActivity) }
                 }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14f) })
             }
-            // без выравнивания по тексту: у кнопки с уменьшенным шрифтом базовая линия ниже, и её бы сдвинуло и обрезало
-            // Expressive: главное действие — плавающая кнопка внизу справа, под большой палец
-            if (!Ui.EXPRESSIVE) summary.addView(button(getString(R.string.save_restore), true) { SaveDialog.show(this) },
-                LinearLayout.LayoutParams(-1, dp(Ui.buttonDp)))
         } else {
             val missing = apps.count { it.pkg !in installedPkgs }
             summary.addView(text(13f, Ui.primary, Ui.medium).apply { setText(R.string.restore_title) })
@@ -1176,7 +1161,7 @@ class MainActivity : Activity() {
         refreshLinks(catalogAge = 60 * 60 * 1000L, forceDav = true)
         refreshBackups()   // для каких недостающих есть резервные копии APK
         restore = s; restoreOrigin = origin; restoreOpened = System.currentTimeMillis()
-        selected.clear()
+        forgetSelection()
         restoreSystem = s.apps.all { it.system }   // otherwise a selection of system apps would look empty
         missingOnly = missingCount() != 0
         clearFilters()

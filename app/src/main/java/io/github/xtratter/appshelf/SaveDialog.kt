@@ -14,42 +14,100 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * «Сохранение и восстановление»: сверху — что защищено и когда, затем две большие кнопки «Сохранить» и
- * «Восстановить» (каждая — свой выбор), ниже — сворачиваемые «Автоматика» и «Что сохранять».
+ * The windows «Save» and «Restore» of the menu ≡. Save: what is protected and when, what can be saved now, and the folded
+ * «Automation» and «What to save». Restore: a list or the settings, from a file or from the server.
  */
 object SaveDialog {
-    fun show(a: MainActivity) {
-        if (a.installed == null) return
-        val p = Prefs(a)
-        val dp = a.resources.displayMetrics.density
-        fun px(v: Float) = (v * dp).toInt()
-        val fmt = SimpleDateFormat("d MMM, HH:mm", Locale.getDefault())
-        fun whenText(ms: Long) = if (ms > 0) fmt.format(Date(ms)) else ""
-
-        val box = LinearLayout(a).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(px(20f), px(22f), px(20f), px(8f))
-        }
-        box.addView(TextView(a).apply {
-            setText(R.string.save_restore); textSize = 20f; typeface = Ui.medium; setTextColor(Ui.TEXT)
-            setPadding(px(4f), 0, 0, px(12f))
-        })
-        val dialog = AlertDialog.Builder(a)
+    /** What both windows are made of: a title, and cards that close the window and then do what they say. */
+    private class Frame(private val a: MainActivity, title: Int) {
+        val kit = DialogKit(a)
+        val box = TagDialogs.box(kit, a.getString(title))
+        private val dialog = AlertDialog.Builder(a)
             .setView(ScrollView(a).apply { addView(box) })
             .setNegativeButton(R.string.close, null)
             .create()
 
-        // ---------- что защищено ----------
+        /** A card in [parent] with a title and under it [sub], which is returned to change it later; [help] is for a long press. */
+        fun card(parent: LinearLayout, title: Int, sub: String, help: Int, on: Boolean = false, warn: Boolean = false, action: () -> Unit): TextView {
+            val subView = TextView(a)
+            parent.addView(LinearLayout(a).apply {
+                Help.attach(this, title, help)
+                orientation = LinearLayout.VERTICAL
+                background = GlassDrawable(a, 18f)
+                foreground = Ui.ripple(a, 18f)
+                setPadding(kit.px(16f), kit.px(12f), kit.px(16f), kit.px(12f))
+                addView(TextView(a).apply {
+                    text = a.getString(title) + if (on) "  ✓" else ""
+                    textSize = 16f; typeface = Ui.medium; setTextColor(Ui.TEXT)
+                })
+                addView(subView.apply {
+                    text = sub; textSize = 13f; setLineSpacing(0f, 1.1f)
+                    setTextColor(when { warn -> Ui.WARN; on -> Ui.primary; else -> Ui.TEXT2 })
+                    setPadding(0, kit.px(2f), 0, 0)
+                })
+                setOnClickListener { dialog.dismiss(); action() }
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = kit.px(8f) })
+            return subView
+        }
+
+        /** One card with a row for each of [actions]. */
+        fun rows(actions: List<Pair<String, () -> Unit>>) = box.addView(LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GlassDrawable(a, 22f)
+            setPadding(kit.px(4f), kit.px(4f), kit.px(4f), kit.px(4f))
+            for ((title, action) in actions) addView(TextView(a).apply {
+                text = title; textSize = 16f; setTextColor(Ui.TEXT)
+                gravity = Gravity.CENTER_VERTICAL
+                minHeight = kit.px(48f)
+                setPadding(kit.px(12f), kit.px(6f), kit.px(12f), kit.px(6f))
+                background = Ui.ripple(a, 18f)
+                setOnClickListener { dialog.dismiss(); action() }
+            }, LinearLayout.LayoutParams(-1, -2))
+        }, kit.gap(10f))
+
+        /** A block that opens and closes with a tap on its title; closed at first. */
+        fun section(title: Int, fill: (LinearLayout) -> Unit) {
+            val body = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+            box.addView(TextView(a).apply {
+                textSize = 14f; typeface = Ui.medium; setTextColor(Ui.primary)
+                setPadding(kit.px(4f), kit.px(14f), 0, kit.px(8f))
+                fun label() { text = (if (body.visibility == View.VISIBLE) "▾  " else "▸  ") + a.getString(title) }
+                label()
+                setOnClickListener {
+                    body.visibility = if (body.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                    label(); Haptics.play(Haptics.Kind.TICK)
+                }
+            })
+            box.addView(body)
+            fill(body)
+        }
+
+        fun show() {
+            dialog.show()
+            Ui.glassDialog(dialog)
+        }
+    }
+
+    /** «Save». */
+    fun show(a: MainActivity) {
+        if (a.installed == null) return
+        val p = Prefs(a)
+        val f = Frame(a, R.string.sv_save)
+        val kit = f.kit
+        val fmt = SimpleDateFormat("d MMM, HH:mm", Locale.getDefault())
+        fun whenText(ms: Long) = if (ms > 0) fmt.format(Date(ms)) else ""
+
+        // ---------- what is protected ----------
         val status = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             background = GlassDrawable(a, 22f)
-            setPadding(px(16f), px(12f), px(16f), px(12f))
+            setPadding(kit.px(16f), kit.px(12f), kit.px(16f), kit.px(12f))
         }
         fun statusLine(ok: Boolean, text: String) = status.addView(TextView(a).apply {
             this.text = (if (ok) "✓  " else "○  ") + text
             textSize = 14f; setLineSpacing(0f, 1.1f)
             setTextColor(if (ok) Ui.TEXT else Ui.TEXT3)
-            setPadding(0, px(3f), 0, px(3f))
+            setPadding(0, kit.px(3f), 0, kit.px(3f))
         })
         statusLine(p.lastSaved > 0, if (p.lastSaved > 0) a.getString(R.string.sv_list_ok, whenText(p.lastSaved), p.lastSavedName)
             else a.getString(R.string.sv_list_none))
@@ -62,80 +120,23 @@ object SaveDialog {
         statusLine(p.settingsSaved > 0, if (p.settingsSaved > 0) a.getString(R.string.sv_settings_ok, whenText(p.settingsSaved))
             else a.getString(R.string.sv_settings_none))
         a.syncLine()?.takeIf { it.second }?.let { (line, _) ->
-            status.addView(TextView(a).apply { text = line; textSize = 13f; setTextColor(Ui.WARN); setPadding(0, px(4f), 0, 0) })
+            status.addView(TextView(a).apply { text = line; textSize = 13f; setTextColor(Ui.WARN); setPadding(0, kit.px(4f), 0, 0) })
         }
         a.localBackupLine()?.takeIf { it.second }?.let { (line, _) ->
-            status.addView(TextView(a).apply { text = line; textSize = 13f; setTextColor(Ui.WARN); setPadding(0, px(4f), 0, 0) })
+            status.addView(TextView(a).apply { text = line; textSize = 13f; setTextColor(Ui.WARN); setPadding(0, kit.px(4f), 0, 0) })
         }
         Help.attach(status, R.string.h_status_t, R.string.h_status)
-        box.addView(status)
+        f.box.addView(status, kit.gap(12f))
 
-        // ---------- две большие кнопки ----------
-        fun big(text: Int, filled: Boolean, action: () -> Unit) = TextView(a).apply {
-            setText(text)
-            Help.attach(this, text, if (filled) R.string.h_save else R.string.h_restore); textSize = 16f; typeface = Ui.medium; gravity = Gravity.CENTER
-            setTextColor(if (filled) Ui.ON_ACCENT else Ui.primary)
-            background = if (filled) Ui.pill(a, Ui.primary) else Ui.pill(a, Ui.withAlpha(Ui.primary, 0.14f), Ui.withAlpha(Ui.primary, 0.35f))
-            foreground = Ui.ripple(a, 100f)
-            setOnClickListener { dialog.dismiss(); action() }
-            Haptics.onClick(this)
-        }
-        val row = LinearLayout(a).apply { isBaselineAligned = false; setPadding(0, px(14f), 0, px(6f)) }
-        row.addView(big(R.string.sv_save, true) { saveMenu(a) }, LinearLayout.LayoutParams(0, px(Ui.buttonDp), 1f))
-        row.addView(big(R.string.sv_restore, false) { restoreMenu(a) },
-            LinearLayout.LayoutParams(0, px(Ui.buttonDp), 1f).apply { leftMargin = px(10f) })
-        box.addView(row)
+        f.rows(saveActions(a))
 
-        // ---------- сворачиваемые блоки ----------
-        fun item(parent: LinearLayout, title: Int, sub: String, on: Boolean = false, warn: Boolean = false, action: () -> Unit): TextView {
-            val subView = TextView(a)
-            parent.addView(LinearLayout(a).apply {
-                Help.attach(this, title, when (title) {
-                    R.string.dav_title -> R.string.h_dav
-                    R.string.lb_title -> R.string.h_local_backup
-                    R.string.bk_title -> R.string.h_apk
-                    R.string.tg_m_save -> R.string.h_tag_save
-                    else -> R.string.h_apps_in_list
-                })
-                orientation = LinearLayout.VERTICAL
-                background = GlassDrawable(a, 18f)
-                foreground = Ui.ripple(a, 18f)
-                setPadding(px(16f), px(12f), px(16f), px(12f))
-                addView(TextView(a).apply {
-                    text = a.getString(title) + if (on) "  ✓" else ""
-                    textSize = 16f; typeface = Ui.medium; setTextColor(Ui.TEXT)
-                })
-                addView(subView.apply {
-                    text = sub; textSize = 13f; setLineSpacing(0f, 1.1f)
-                    setTextColor(when { warn -> Ui.WARN; on -> Ui.primary; else -> Ui.TEXT2 })
-                    setPadding(0, px(2f), 0, 0)
-                })
-                setOnClickListener { dialog.dismiss(); action() }
-            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(8f) })
-            return subView
-        }
-        fun section(title: Int, open: Boolean, fill: (LinearLayout) -> Unit) {
-            val body = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; visibility = if (open) View.VISIBLE else View.GONE }
-            val head = TextView(a).apply {
-                textSize = 14f; typeface = Ui.medium; setTextColor(Ui.primary)
-                setPadding(px(4f), px(14f), 0, px(8f))
-                fun label() { text = (if (body.visibility == View.VISIBLE) "▾  " else "▸  ") + a.getString(title) }
-                label()
-                setOnClickListener {
-                    body.visibility = if (body.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-                    label(); Haptics.play(Haptics.Kind.TICK)
-                }
-            }
-            box.addView(head); box.addView(body)
-            fill(body)
-        }
-        section(R.string.sv_auto, false) { b ->
+        f.section(R.string.sv_auto) { b ->
             val sync = a.syncLine()
-            item(b, R.string.dav_title, when {
+            f.card(b, R.string.dav_title, when {
                 sync != null -> sync.first.removePrefix("WebDAV: ")
                 p.davUrl.isNotEmpty() -> a.getString(R.string.dav_sub_manual)
                 else -> a.getString(R.string.dav_sub_off)
-            }, on = sync != null && !sync.second, warn = sync?.second == true) { SyncDialog.show(a) }
+            }, R.string.h_dav, on = sync != null && !sync.second, warn = sync?.second == true) { SyncDialog.show(a) }
             val local = a.localBackupLine()
             val hasTarget = LocalBackup.target(p) != null
             fun localSub(name: String) = when {
@@ -144,33 +145,32 @@ object SaveDialog {
                 else -> a.getString(if (p.localOnLaunch) R.string.lb_sub_launch else R.string.lb_sub_manual, name)
             }
             val localOn = local?.second != true && (local != null || (p.localOnLaunch && hasTarget))
-            val localView = item(b, R.string.lb_title, localSub("…"), on = localOn, warn = local?.second == true) { LocalBackupDialog.show(a) }
+            val localView = f.card(b, R.string.lb_title, localSub("…"), R.string.h_local_backup, on = localOn, warn = local?.second == true) { LocalBackupDialog.show(a) }
             // The name comes from the storage provider, which may be slow (a cloud drive)
             if (local == null && hasTarget) Thread {
                 val name = LocalBackup.targetDisplayName(a, p) ?: return@Thread
                 a.ui { localView.text = localSub(name) }
             }.start()
-            item(b, R.string.bk_title, when (ApkBackup.dest(p)) {
+            f.card(b, R.string.bk_title, when (ApkBackup.dest(p)) {
                 ApkBackup.Dest.WEBDAV -> a.getString(R.string.bk_sub_webdav)
                 ApkBackup.Dest.FOLDER -> a.getString(R.string.bk_sub_folder)
                 null -> a.getString(R.string.bk_sub_off)
-            }, on = apkOn) { ApkBackupDialog.show(a) }
+            }, R.string.h_apk, on = apkOn) { ApkBackupDialog.show(a) }
         }
-        section(R.string.sv_what, false) { b ->
+        f.section(R.string.sv_what) { b ->
             // two ways to choose, each with its own ticks: the one that makes the list now has the check mark
             val byTags = SaveChoice.tags(a).isNotEmpty()
             val hasTags = TagStore.book(a).tags.isNotEmpty()
             val empty = SaveChoice.empty(a)
-            item(b, R.string.select_title, SaveChoice.appsText(a), on = hasTags && !byTags, warn = !byTags && empty) { SaveChoice.pickApps(a) { show(a) } }
-            if (hasTags) item(b, R.string.tg_m_save, SaveChoice.tagsText(a), on = byTags, warn = byTags && empty) { SaveChoice.pickTags(a) { show(a) } }
+            f.card(b, R.string.select_title, SaveChoice.appsText(a), R.string.h_apps_in_list, on = hasTags && !byTags, warn = !byTags && empty) { SaveChoice.pickApps(a) { show(a) } }
+            if (hasTags) f.card(b, R.string.tg_m_save, SaveChoice.tagsText(a), R.string.h_tag_save, on = byTags, warn = byTags && empty) { SaveChoice.pickTags(a) { show(a) } }
         }
 
-        dialog.show()
-        Ui.glassDialog(dialog)
+        f.show()
     }
 
-    /** «Сохранить»: что и куда — разовые действия. */
-    private fun saveMenu(a: MainActivity) {
+    /** What can be saved now, and where: only the places that are set up. */
+    private fun saveActions(a: MainActivity): List<Pair<String, () -> Unit>> {
         val p = Prefs(a)
         val items = ArrayList<Pair<String, () -> Unit>>()
         items += a.getString(R.string.sv_m_file) to { SaveChoice.orTell(a) { a.saveToFile() } }
@@ -203,7 +203,7 @@ object SaveDialog {
         items += a.getString(R.string.sv_m_settings) to { SettingsDialog.save(a) }
         val withLinks = LinkStore.mine(a).count { it.value.links.isNotEmpty() }
         if (withLinks > 0) items += a.getString(R.string.links_export) to { a.exportLinks() }
-        menu(a, a.getString(R.string.sv_save), items)
+        return items
     }
 
     /**
@@ -221,14 +221,18 @@ object SaveDialog {
         ))
     }
 
-    /** «Восстановить»: список или настройки — из файла или с сервера. */
-    private fun restoreMenu(a: MainActivity) {
-        val p = Prefs(a)
-        val items = ArrayList<Pair<String, () -> Unit>>()
-        items += a.getString(R.string.sv_r_list_file) to { a.openList() }
-        if (p.davUrl.isNotEmpty()) items += a.getString(R.string.sv_r_list_server) to { ServerLists.open(a) }
-        items += a.getString(R.string.sv_r_settings) to { SettingsDialog.restore(a) }
-        menu(a, a.getString(R.string.sv_restore), items)
+    /** «Restore». */
+    fun restore(a: MainActivity) {
+        val f = Frame(a, R.string.sv_restore)
+        val cards = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        f.box.addView(cards, f.kit.gap(12f))
+        fun card(title: Int, sub: Int, action: () -> Unit) = f.card(cards, title, a.getString(sub), R.string.h_restore, action = action)
+        card(R.string.sv_r_list_file, R.string.open_file_sub) { a.openList() }
+        // the way to a list from the old phone, so it is shown on a new one too, before the server is set up
+        if (Prefs(a).davUrl.isNotEmpty()) card(R.string.sv_r_list_server, R.string.open_server_sub) { ServerLists.open(a) }
+        else card(R.string.sv_r_list_server, R.string.open_server_off) { SyncDialog.show(a) }
+        card(R.string.sv_r_settings, R.string.st_restore_sub) { SettingsDialog.restore(a) }
+        f.show()
     }
 
     private fun menu(a: MainActivity, title: String, items: List<Pair<String, () -> Unit>>) {

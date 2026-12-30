@@ -2,7 +2,6 @@
     <string name="app_name">AppShelf</string>
     <string name="search">Search</string>
     <string name="search_apps">Search apps</string>
-    <string name="save_short">Save</string>
     <string name="translucency">Transparency</string>
     <string name="sec_settings">App settings</string>
     <string name="st_save">Save settings</string>
@@ -51,8 +50,9 @@
     <string name="sv_r_list_server">App list from the server</string>
     <string name="sv_r_settings">App settings…</string>
     <string name="h_search">Tap anywhere on the bar to search by name, package and your notes. The summary and filters hide while searching.</string>
-    <string name="h_more">Menu: what changed, tags, link catalog, theme, vibration, system apps, about.</string>
-    <string name="h_fab">Everything about saving: what is protected, save or restore the list, APK backups and settings, automation.</string>
+    <string name="h_more">Menu: tags, link catalog, list view, theme, vibration, system apps, about.</string>
+    <string name="fab_title">Actions</string>
+    <string name="h_fab">What you can do with the list: save it, restore apps from a saved one, see what changed, select several apps.</string>
     <string name="h_chip_all">Show all apps, no filter.</string>
     <string name="h_chip">Show only apps from this source. Tap again to clear the filter.</string>
     <string name="h_chip_note">Show only apps that have a note. Tap again to clear the filter.</string>
@@ -78,7 +78,7 @@
     <string name="h_card_tags">Your own groups of apps: filter the list by them and save only some of the apps.</string>
     <string name="h_note">Why you need the app, which account it uses, what to set up after installing. Notes are saved with the list and shared by your phones via WebDAV.</string>
     <string name="h_link_add">GitHub, Telegram or a site where the app can be downloaded — it will help on a new phone.</string>
-    <string name="h_save">Save the list to a file or the server, share it, make APK backups, save the app settings.</string>
+    <string name="h_save">Save the list to a file or the server, share it, make APK backups, save the app settings. Automation and what goes into the list are here too.</string>
     <string name="h_restore">Open a saved list (from a file or the server) to see what is missing, or restore the settings.</string>
     <string name="h_status_t">What is protected</string>
     <string name="h_status">When and where the app list, APK backups and settings were last saved. ○ — not saved yet.</string>
@@ -292,6 +292,9 @@
     <string name="note_section">Note</string>
     <string name="note_add">Add a note</string>
     <string name="note_hint">For example: login via Gosuslugi; turn off notifications; the backup is in Settings → Export</string>
+    <string name="sel_start">Select apps</string>
+    <string name="h_sel_start">Tap the apps you want, then save, tag, leave out, share or uninstall them together. A long press on an app starts this too.</string>
+    <string name="sel_hint">Tap apps in the list to select them</string>
     <string name="sel_count">Selected: %d</string>
     <string name="sel_all">All</string>
     <string name="sel_exclude">Leave out</string>
@@ -473,7 +476,6 @@
     <string name="catalog_bad">This is not an AppShelf catalog</string>
     <string name="catalog_priority">Your own links (in the app card, on WebDAV and in saved lists) always come first; catalog links are shown after them.</string>
 
-    <string name="save_restore">Save &amp; restore</string>
     <string name="sec_save">Save</string>
     <string name="sec_restore">Restore on this phone</string>
     <string name="open_file_sub">A list saved earlier — JSON or CSV</string>

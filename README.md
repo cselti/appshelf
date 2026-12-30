@@ -20,9 +20,9 @@ which apps are missing and opens each one in the right store.
 - **Install date**, version and last update in the app card
 - **Search** by name, package or your notes (tap anywhere on the top bar), **filter chips** by source, tag, rating and note and for the apps you left out, optional system apps
 - **Tags**: group apps your way — a tag has a name and a colour, an app can have any number of them; tap one or more tags in the row under the source chips
-  to show only their apps, or "Without tags" to find the apps that have none yet; long-press a tag to rename it, change its colour, choose or save its apps, or delete it. Tag names are saved with the list (JSON, CSV, Markdown) and come back when you open a JSON or CSV one; "Apps with tags" in the save dialog makes the saved list of the apps with the tags you tick. Tags, with their colours and apps, are also part of the app settings backup
+  to show only their apps, or "Without tags" to find the apps that have none yet; long-press a tag to rename it, change its colour, choose or save its apps, or delete it. Tag names are saved with the list (JSON, CSV, Markdown) and come back when you open a JSON or CSV one; "Apps with tags" in the Save window makes the saved list of the apps with the tags you tick. Tags, with their colours and apps, are also part of the app settings backup
 - **Save the list** as JSON (to restore later), Markdown (to read, e.g. in Obsidian) or CSV (for spreadsheets), or share it as text
-- **Choose what goes into the list**: "Apps in the list" (checkboxes, search and select all / none) or "Apps with tags" in the save dialog; each remembers its ticks, the one you confirm last is used.
+- **Choose what goes into the list**: "Apps in the list" (checkboxes, search and select all / none) or "Apps with tags" in the Save window; each remembers its ticks, the one you confirm last is used.
   Separately from that, you can mark an app as left out (from its card or the selection bar): it is not offered there and not saved, shared or backed up, whatever its tags, unless you select it in the list yourself. The "Left out" chip shows only these apps; long-press it to change which they are.
   If not all apps are chosen, the summary says so, with a Change button.
   An empty list is never saved, so it cannot replace a good backup
@@ -30,10 +30,10 @@ which apps are missing and opens each one in the right store.
   or every N days at a set time, optionally only over Wi-Fi; a folder per phone, keeps the last versions (10 by default),
   a missed send is made up as soon as possible;
   on a new phone open the list straight from the server
-- **What changed** (menu ⋮): a timeline of installs and uninstalls for a week, a month, 3 months or all time (older uninstalls can be added from list versions on the server), and a comparison with another phone from the server
+- **What changed** (button ≡): a timeline of installs and uninstalls for a week, a month, 3 months or all time (older uninstalls can be added from list versions on the server), and a comparison with another phone from the server
 - **Updates from GitHub**: for apps with a GitHub link AppShelf checks the latest release (every 6 hours) — "1.11 → 1.12" in the list, an "Updates" chip and "Update to …" in the app card, which downloads the APK for this phone's processor and installs it; "Update all (N)" in the summary updates them in a row — apps installed by AppShelf itself update without a confirmation window (Android 12+)
 - **APK backups**: copies of apps you cannot get anywhere else (installed from APK files, or all apps) on the WebDAV server or in a folder; split apps are packed into one .apks; only changed versions are uploaded, optionally with every scheduled send; on a new phone "Install from the backup" (also in "Install all one by one")
-- **Select several apps** (long-press a row): save only them (a list file or APK copies), tag them, uninstall them one after another, leave out of / put back into the list, share
+- **Select several apps** (long-press a row, or button ≡ → Select apps): save only them (a list file or APK copies), tag them, uninstall them one after another, leave out of / put back into the list, share
 - **App settings backup**: save all AppShelf settings to a file or to this phone's folder on the WebDAV server (with or without the WebDAV password) and restore them — on this phone or another
 - **Notes** in the app card — why you need the app, which account, what to set up; they travel with the list and via WebDAV to a new phone and are searchable; an icon in the list marks the apps that have one
 - **Ratings** in the app card — 1 to 5 stars with one tap, with or without a note; shown in the list, saved with it (JSON, CSV, Markdown) and shared by your phones via WebDAV
@@ -41,12 +41,12 @@ which apps are missing and opens each one in the right store.
   and shared by all phones via WebDAV; plus a shared [link catalog](https://github.com/Xtratter/appshelf-sources) on GitHub;
   a GitHub link installs the APK from the latest release right in AppShelf, as does a direct .apk link; GitHub / GitLab / Codeberg links can also go to Obtainium. In restore mode an APK backup comes first (unless it is older than the version in the list and there is a direct link or a store), then the link, then the store
 - **Long-press help**: hold a finger on a button or item to see what it does
-- **Save & restore** in one window: what is protected and when, two big buttons Save and Restore, plus collapsible Automation (WebDAV, local backup, APK backups) and What to save
+- **One button for the main actions**: ≡ at the bottom right opens a menu with Save, Restore, What changed and Select apps. The Save window shows what is protected and when, saves the list, APK backups or the app settings, and has collapsible Automation (WebDAV, local backup, APK backups) and What to save; the Restore window opens a saved list or the app settings from a file or from the server
 - **Local backup**: save the list as JSON to a folder on the phone (keeping up to 50 timestamped versions, or overwriting one file) or a single file (a cloud drive, a memory card…) — on a schedule (daily, on chosen days of the week, or every N days), when AppShelf opens, or both; works completely offline, and missed runs are caught up later
 - **Restore mode**: open a saved list — see how many apps are missing, show only those, filter them by source, tag, rating or note, and tap to install each from its store — or **install all one by one**: AppShelf opens each missing app in turn and moves on as soon as it is installed
 - **Edit a saved list**: open it and tap Edit list to add apps from this phone or remove some, then save it to the same file (on the phone or on the WebDAV server) or as a new one
 - **Haptic feedback** like a Taptic Engine: crisp clicks on buttons, a double click on success, a thud on errors; strength or off in menu ⋮ → Vibration
-- **Material 3 Expressive design**: tonal surfaces, a hero summary card with a big count, list rows grouped by letter, large buttons that change shape when pressed, filter chips and a floating "Save" button for the main action; the surfaces are slightly translucent (Theme → Transparency switches it off)
+- **Material 3 Expressive design**: tonal surfaces, a hero summary card with a big count, list rows grouped by letter, large buttons that change shape when pressed, filter chips and a floating button that opens the menu of the main actions; the surfaces are slightly translucent (Theme → Transparency switches it off)
 - **Soft edges**: the list fades into a progressive blur under the top bar and at the bottom of the screen, and so do scrolling windows (Android 12+; older versions fade without blur)
 - **List view**: compact (one line per app), normal, or detailed (with the text of the note and all five stars); menu ⋮ → List view
 - **Themes**: follow system (default), light, dark, graphite, AMOLED black; colors follow the wallpaper (Android 12+); menu ⋮ → Theme
@@ -86,6 +86,7 @@ app/src/main/java/io/github/xtratter/appshelf/
 ├── LocalBackup.kt    ← offline scheduled & on-launch local backup (folder with versions or single file); LocalBackupDialog.kt — settings
 ├── Store.kt          ← opening an app in its store
 ├── MainActivity.kt   ← list, summary, filters, saving and restore mode
+├── FabMenu.kt        ← the button ≡ and its menu; SaveDialog.kt — the Save and Restore windows
 ├── AppItemView.kt    ← a list row (drawn by hand for smooth scrolling)
 ├── DetailsDialog.kt  ← app card; CardActions.kt — which buttons it has
 └── Ui.kt, Theme.kt   ← glass design and themes

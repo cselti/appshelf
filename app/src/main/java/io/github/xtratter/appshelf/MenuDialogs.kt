@@ -57,7 +57,6 @@ internal fun MainActivity.showMenu(anchor: View) {
             change(box2.isChecked)
         }
     }, LinearLayout.LayoutParams(-1, -2))
-    item(R.string.hi_title, R.string.h_history) { HistoryDialog.show(this) }
     item(R.string.tg_title, R.string.h_tags_menu) { TagDialogs.manage(this) }
     item(R.string.catalog_title, R.string.h_catalog) { CatalogDialog.show(this) }
     item(R.string.rs_title, R.string.h_rows) { rowsDialog() }
