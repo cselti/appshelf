@@ -82,9 +82,11 @@ object Suggest {
 
     /**
      * Do what the user has confirmed: create the tags that are missing and put the tags on the apps of the [chosen]
-     * suggestions, with [now] as the date. A tag that is used by its name becomes the one for the category, unless it
-     * belongs to another one. A suggestion without apps changes nothing. With [untagged], an app that has got a tag
-     * since the suggestion was made is left alone.
+     * suggestions. A tag that is used by its name becomes the one for the category, unless it belongs to another one. A
+     * suggestion without apps changes nothing.
+     * With [untagged], the tags are for many apps at once: an app that has got a tag since the suggestion was made is left
+     * alone, and the tags are undated ([Tags.guess]), so that a tag the user has given an app by hand wins, also when it
+     * comes later from another phone. Without it, the user has ticked the tag for these apps, and [now] is the date.
      */
     fun apply(b: TagBook, chosen: List<Suggestion>, now: Long, untagged: Boolean = true, random: Random = Random.Default): TagBook {
         var book = b
@@ -100,7 +102,7 @@ object Suggest {
                 tag = book.find(name) ?: continue
             }
             if (tag.category == null) book = Tags.own(book, tag.name, s.category)
-            book = Tags.change(book, pkgs, setOf(tag.name), emptySet(), now)
+            book = if (untagged) Tags.guess(book, pkgs, tag.name) else Tags.change(book, pkgs, setOf(tag.name), emptySet(), now)
         }
         return book
     }

@@ -8,7 +8,7 @@ import java.util.Locale
 
 // The connection, the registration of the phone and the sending are taken from Zero Apps
 // (https://github.com/AbsoluteXYZero/ZeroApps, GPL-3.0-or-later), which is based on AppShelf. Of its requests only the
-// two for the details of apps are here: AppShelf asks for nothing else.
+// one for the details of an app is here: AppShelf asks for nothing else.
 
 /**
  * The requests to Google Play that asking for categories needs. This is the interface of the Play Store app, which
@@ -25,7 +25,7 @@ internal class PlayApi(ctx: Context) {
 
     /** Called every second while waiting because Play asked to slow down, with the seconds that are left; 0 — going on. */
     var onWait: (Int) -> Unit = {}
-    /** Has the user stopped the run? Asked while waiting. */
+    /** Has the user stopped the run? Asked before every request and while waiting: then [PlayStopped] is thrown. */
     var stopped: () -> Boolean = { false }
     /** Play has asked to slow down in this run: the caller should leave more time between requests. */
     @Volatile var limited = false
@@ -60,19 +60,12 @@ internal class PlayApi(ctx: Context) {
         account.saveConfigToken(config)
     }
 
-    /** The details of several apps in one request. Pass app package names only: one other id makes the server reject it all. */
-    fun bulk(packages: List<String>): ProtoMessage =
-        PlayCategory.payload(call("bulkDetails", ProtoWriter().texts(1, packages.sorted()).flag(3, true).bytes()))
-
-    /** The details of one app: the reply for several has less in it. Null — Play does not have the app. */
+    /** The details of one app. The reply about several apps at once has no category, so it is not used. Null — Play does not have the app. */
     fun details(pkg: String): ProtoMessage? = try {
         PlayCategory.payload(call("details?doc=" + Uri.encode(pkg), null))
     } catch (e: PlayException) {
         if (e.code == 404) null else throw e
     }
-
-    /** The category of one app; null — Play does not have the app. */
-    fun category(pkg: String): String? = details(pkg)?.let { PlayCategory.single(it) }
 
     /** Send a request with the account's token. Without a [body], it is a GET request. */
     private fun call(path: String, body: ByteArray?): ByteArray {
@@ -110,6 +103,7 @@ internal class PlayApi(ctx: Context) {
         var attempt = 0
         var again = true
         while (true) {
+            if (stopped()) throw PlayStopped()
             try {
                 return sendOnce(url, headers, body)
             } catch (e: PlayException) {

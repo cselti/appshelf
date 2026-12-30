@@ -62,12 +62,21 @@ object SuggestDialog {
         return Suggest.of(TagStore.book(a), ListFile.sorted(a.visible(apps)), names(a), kind(a))
     }
 
-    /** [done] is called when the window is closed with a button, after the tags were added or not. */
-    fun show(a: MainActivity, done: () -> Unit = {}) {
+    /** What was taken out when the user went on to the window of Google Play or F-Droid; [again] brings it back. */
+    private var kept: Map<Category, Set<String>> = emptyMap()
+
+    /** The window as it was before the user went to the one of Google Play or F-Droid. */
+    fun again(a: MainActivity) = show(a, kept) { TagDialogs.manage(a) }
+
+    /**
+     * [without] are apps to take out from the start, by the category of their suggestion. [done] is called when the window
+     * is closed with a button, after the tags were added or not.
+     */
+    fun show(a: MainActivity, without: Map<Category, Set<String>> = emptyMap(), done: () -> Unit = {}) {
         val kit = DialogKit(a)
         val found = found(a)
         /** Apps that the user has taken out, by the category of their suggestion. */
-        val skipped = HashMap<Category, Set<String>>()
+        val skipped = HashMap(without)
         fun chosen() = found.map { s -> s.copy(apps = s.apps.filter { it.pkg !in skipped[s.category].orEmpty() }) }
 
         val box = TagDialogs.box(kit, a.getString(R.string.sg_title), a.getString(R.string.sg_text))
@@ -98,7 +107,11 @@ object SuggestDialog {
             }
             if (found.isEmpty()) rows.addView(kit.label(a.getString(R.string.sg_none), color = Ui.TEXT3, top = 6f))
             // others know more kinds of apps, but only if the user asks them
-            fun ask(line: String, title: Int, help: Int, open: () -> Unit) = rows.addView(TagDialogs.row(kit, line, null) { dialog.dismiss(); open() }.apply {
+            fun ask(line: String, title: Int, help: Int, open: () -> Unit) = rows.addView(TagDialogs.row(kit, line, null) {
+                kept = HashMap(skipped)
+                dialog.dismiss()
+                open()
+            }.apply {
                 (getChildAt(0) as TextView).maxLines = 3
                 Help.attach(this, title, help)
             })

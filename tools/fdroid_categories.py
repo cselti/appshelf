@@ -31,6 +31,9 @@ OURS = ["games", "music", "video", "photos", "social", "news", "maps", "producti
         "shopping", "health", "education", "books", "travel", "food", "weather", "sports", "lifestyle", "design", "vehicles",
         "personalization", "security", "development", "internet", "media"]
 
+# Ours that say little: many apps are also this. The first of them wins only if an app has nothing else.
+GENERAL = ["productivity", "media", "internet", "tools"]
+
 # F-Droid's wide categories. An app usually has a finer one too, and that one says more: these count only without it.
 WIDE = {
     "System": "tools",
@@ -156,18 +159,25 @@ def ours(category):
     raise KeyError(category)
 
 
+def best(mapped):
+    """
+    The one that says most about the app: any other before a GENERAL one, then the one that is there most often. F-Droid
+    lists the categories of an app by the alphabet, so their order means nothing.
+    """
+    special = [c for c in mapped if c not in GENERAL]
+    if special:
+        return max(special, key=lambda c: (special.count(c), -OURS.index(c)))
+    return min(mapped, key=GENERAL.index, default=None)
+
+
 def pick(categories):
-    """Of the categories of an app: the first fine one that we have a category for, otherwise the first wide one."""
-    fine = wide = None
+    """Our category for an app: from its fine categories if there are any that we have one for, otherwise from the wide ones."""
+    fine, wide = [], []
     for c in categories:
         mapped, is_wide = ours(c)
-        if mapped is None:
-            continue
-        if is_wide:
-            wide = wide or mapped
-        else:
-            fine = fine or mapped
-    return fine or wide
+        if mapped is not None:
+            (wide if is_wide else fine).append(mapped)
+    return best(fine) or best(wide)
 
 
 def main():

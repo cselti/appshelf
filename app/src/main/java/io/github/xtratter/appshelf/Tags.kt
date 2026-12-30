@@ -180,6 +180,15 @@ object Tags {
     }
 
     /**
+     * Put the tag [name] on the apps [pkgs], which have none, as a guess: without a date, so that in a merge any tags with
+     * a date win. An app whose tags were removed keeps the date of that, or an older list would bring them back.
+     */
+    fun guess(b: TagBook, pkgs: Collection<String>, name: String): TagBook {
+        val tag = b.find(name)?.name ?: return b
+        return b.copy(apps = b.apps + pkgs.associateWith { pkg -> TagEntry(b.apps[pkg]?.let { it.updated + 1 } ?: 0, listOf(tag)) })
+    }
+
+    /**
      * Load the tags of a saved list, see [Entry.merge]. Tags that this phone does not have yet are created with a fresh colour,
      * but only if an app gets them: a list from before a tag was deleted must not bring it back empty.
      */

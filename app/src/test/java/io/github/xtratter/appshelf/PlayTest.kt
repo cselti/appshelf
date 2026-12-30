@@ -55,29 +55,22 @@ class PlayTest {
         return if (old || (category == null && type == null)) d else d.message(15, ProtoWriter().text(18, "https://policy").message(53, info))
     }
 
-    private fun bulkReply(vararg documents: ProtoWriter): ByteArray {
-        val list = ProtoWriter()
-        for (d in documents) list.message(1, ProtoWriter().message(1, d))
-        // an entry without a document: an app that Play does not have
-        list.message(1, ProtoWriter())
-        return ProtoWriter().message(1, ProtoWriter().message(19, list)).bytes()
-    }
+    /** A reply about one app; null — without a document. */
+    private fun reply(d: ProtoWriter?) = ProtoWriter().message(1, ProtoWriter().message(2, ProtoWriter().apply { if (d != null) message(4, d) })).bytes()
 
-    @Test fun readsTheCategoriesOfABulkReply() {
-        val reply = bulkReply(document("com.tool", "TOOLS", "APPLICATION"), document("com.puzzle", "GAME_PUZZLE", "GAME"),
-            document("com.old", type = "GAME"), document("com.plain", type = "APPLICATION"), document("com.bare", details = false))
-        val found = PlayCategory.bulk(PlayCategory.payload(reply))
-        assertEquals(mapOf("com.tool" to "TOOLS", "com.puzzle" to "GAME_PUZZLE", "com.old" to "GAME", "com.plain" to "", "com.bare" to ""), found)
-        assertEquals(emptyMap<String, String>(), PlayCategory.bulk(PlayCategory.payload(bulkReply())))
-    }
+    private fun single(d: ProtoWriter?) = PlayCategory.single(PlayCategory.payload(reply(d)))
 
     @Test fun readsTheCategoryAlsoWhereOlderRepliesHadIt() {
-        val reply = bulkReply(document("com.tool", "TOOLS", "APPLICATION", old = true), document("com.old", type = "GAME", old = true))
-        assertEquals(mapOf("com.tool" to "TOOLS", "com.old" to "GAME"), PlayCategory.bulk(PlayCategory.payload(reply)))
+        assertEquals("TOOLS", single(document("com.tool", "TOOLS", "APPLICATION")))
+        assertEquals("GAME_PUZZLE", single(document("com.puzzle", "GAME_PUZZLE", "GAME")))
+        assertEquals("only the type is known", "GAME", single(document("com.game", type = "GAME")))
+        assertEquals("", single(document("com.plain", type = "APPLICATION")))
+        assertEquals("", single(document("com.bare", details = false)))
+        assertEquals("TOOLS", single(document("com.tool", "TOOLS", "APPLICATION", old = true)))
+        assertEquals("GAME", single(document("com.old", type = "GAME", old = true)))
     }
 
     @Test fun readsTheCategoryOfOneApp() {
-        fun reply(d: ProtoWriter?) = ProtoWriter().message(1, ProtoWriter().message(2, ProtoWriter().apply { if (d != null) message(4, d) })).bytes()
         assertEquals("FINANCE", PlayCategory.single(PlayCategory.payload(reply(document("com.bank", "FINANCE")))))
         assertEquals("", PlayCategory.single(PlayCategory.payload(reply(document("com.bank")))))
         assertNull(PlayCategory.single(PlayCategory.payload(reply(null))))
@@ -99,18 +92,10 @@ class PlayTest {
         assertEquals(PlayException.Kind.EMPTY, assertThrows(PlayException::class.java) { PlayCategory.payload(ByteArray(0)) }.kind)
     }
 
-    @Test fun logLineHasNumbersOfFieldsAndIdsOfCategoriesOnly() {
-        val shape = PlayCategory.shape(PlayCategory.payload(bulkReply(document("com.secret.app", "TOOLS", "APPLICATION"))))
-        assertEquals("document [1, 5, 13, 15], app [1], annotations [18, 53], ids [15.53.2=TOOLS, 15.53.1=APPLICATION]", shape)
-        // neither the package, nor the title, the maker or an address
-        for (hidden in listOf("secret", "Title", "Maker", "policy")) assertFalse(hidden, hidden in shape)
-        val old = PlayCategory.shape(PlayCategory.payload(bulkReply(document("com.secret.app", "TOOLS", "APPLICATION", old = true))))
-        assertEquals("document [1, 5, 13], app [1, 7, 18], annotations none, ids [13.1.7=TOOLS, 13.1.18=APPLICATION]", old)
-        // a reply about one app, with the category in a place that is not read yet
-        val odd = ProtoWriter().text(1, "com.secret.app").message(13, ProtoWriter().message(1, ProtoWriter().text(1, "Maker")))
-        val reply = ProtoWriter().message(1, ProtoWriter().message(2, ProtoWriter().message(4, odd).message(9, ProtoWriter().text(3, "FINANCE"))))
-        assertEquals("payload [2], details [4, 9], document [1, 13], app [1], annotations none, ids [2.9.3=FINANCE]",
-            PlayCategory.shape(PlayCategory.payload(reply.bytes())))
+    @Test fun logLineShowsWhereIdsAreInAReply() {
+        assertEquals("payload [2], document [1, 5, 13, 15], app [1], annotations [18, 53], ids [2.4.15.53.2=TOOLS, 2.4.15.53.1=APPLICATION]",
+            PlayCategory.shape(PlayCategory.payload(reply(document("com.app", "TOOLS", "APPLICATION")))))
+        assertEquals("payload [2], document none, app none, annotations none, ids []", PlayCategory.shape(PlayCategory.payload(reply(null))))
     }
 
     /** A document that has its category where nobody expects it: as an id, inside an address, or as an English name. */
@@ -127,6 +112,7 @@ class PlayTest {
         assertEquals("GAME_ROLE_PLAYING", PlayCategory.named("browse?cat=GAME_ROLE_PLAYING&c=3"))
         assertEquals("MAPS_AND_NAVIGATION", PlayCategory.named("Maps & Navigation"))
         assertEquals("GAME_PUZZLE", PlayCategory.named("puzzle"))
+        assertEquals("a name in capitals is not an id", "GAME_MUSIC", PlayCategory.named("MUSIC"))
         for (other in listOf("", "HUF", "DETAILS_PAGE", "Tools for everybody", "com.tools.app", "TOOLSET", "MY_TOOLS", "x".repeat(400) + " TOOLS"))
             assertNull(other, PlayCategory.named(other))
         // the name of the app, its maker and its description are not looked at, although they name categories here
@@ -134,34 +120,51 @@ class PlayTest {
         assertEquals(emptyList<Pair<String, String>>(), PlayCategory.places(read(odd("a", null))))
     }
 
-    @Test fun readsTheCategoryWhereAPlayStoreOf2026HasIt() {
-        fun doc(name: String?, id: String?) = ProtoWriter().text(1, "p").text(5, "Tools").message(13, ProtoWriter().message(1, ProtoWriter().text(1, "Maker")
+    /** A document of 2026: the English name and the id stand side by side in the details of the app. */
+    private fun doc2026(name: String?, id: String?, type: String? = null) = ProtoWriter().text(1, "p").text(5, "Tools").message(13, ProtoWriter().message(1,
+        ProtoWriter().text(1, "Maker").apply { if (type != null) text(18, type) }
             .message(66, ProtoWriter().message(9, ProtoWriter().message(1, ProtoWriter().apply { if (name != null) text(1, name); if (id != null) text(3, id) })))))
-        fun reply(d: ProtoWriter) = ProtoWriter().message(1, ProtoWriter().message(2, ProtoWriter().message(4, d))).bytes()
-        assertEquals("SHOPPING", PlayCategory.single(PlayCategory.payload(reply(doc("Shopping", null)))))
-        assertEquals("TRAVEL_AND_LOCAL", PlayCategory.single(PlayCategory.payload(reply(doc(null, "TRAVEL_AND_LOCAL")))))
-        assertEquals("a name that is not known yet is kept", "Smart Home", PlayCategory.single(PlayCategory.payload(reply(doc("Smart Home", null)))))
-        assertEquals("", PlayCategory.single(PlayCategory.payload(reply(doc(null, null)))))
+
+    @Test fun readsTheCategoryWhereAPlayStoreOf2026HasIt() {
+        assertEquals("SHOPPING", single(doc2026("Shopping", null)))
+        assertEquals("TRAVEL_AND_LOCAL", single(doc2026(null, "TRAVEL_AND_LOCAL")))
+        assertEquals("a name that is not known yet is kept", "Smart Home", single(doc2026("Smart Home", null)))
+        assertEquals("", single(doc2026(null, null)))
     }
 
-    @Test fun learnsThePlaceFromSeveralAppsAndReadsItThere() {
-        val docs = listOf(odd("a", "category/TOOLS"), odd("b", "Finance"), odd("c", null)).map { read(it) }
-        assertEquals("48.3.2", PlayCategory.learn(docs))
-        assertEquals(listOf("TOOLS", "FINANCE", ""), docs.map { PlayCategory.categoryAt(it, "48.3.2") })
-        assertEquals("", PlayCategory.categoryAt(docs[0], "48.4.2"))
-        assertEquals("a text that is not a name", "", PlayCategory.categoryAt(docs[0], "48.9"))
-        // a name that is not known here yet is kept as it is, and a later version can know it
-        assertEquals("Smart Home", PlayCategory.categoryAt(read(odd("d", "Smart Home")), "48.3.2"))
+    @Test fun idCountsMoreThanTheNameBesideIt() {
+        // «Sports» is the name of a category of apps and of one of games
+        assertEquals("GAME_SPORTS", single(doc2026("Sports", "GAME_SPORTS")))
+        assertEquals("SPORTS", single(doc2026("Sports", "SPORTS")))
+        assertEquals("GAME_SPORTS", single(doc2026("Sports", null, "GAME")))
+        assertEquals("SPORTS", single(doc2026("Sports", null)))
+        // an unknown name hides neither a known id nor that it is a game
+        assertEquals("HOUSE_AND_HOME", single(doc2026("Smart Home", "HOUSE_AND_HOME")))
+        assertEquals("GAME", single(doc2026("Match three", null, "GAME")))
+        // with only the name, Android may still know that it is a game
+        val kind = PlayCategory.kind(mapOf("ball" to "SPORTS", "scores" to "SPORTS", "learn" to "EDUCATION"))
+        assertEquals(Category.GAMES, kind(app("ball", "", Category.GAMES)))
+        assertEquals(Category.SPORTS, kind(app("scores", "", Category.NEWS)))
+        assertEquals("Play is finer otherwise", Category.EDUCATION, kind(app("learn", "", Category.GAMES)))
+    }
+
+    @Test fun findsThePlaceOfACategoryThatIsKnown() {
+        val doc = read(odd("a", "category/TOOLS").text(60, "Finance"))
+        assertEquals("48.3.2", PlayCategory.placeOf(doc, "TOOLS"))
+        assertEquals("60", PlayCategory.placeOf(doc, "FINANCE"))
+        assertNull(PlayCategory.placeOf(doc, "WEATHER"))
+        assertEquals("the shorter one", "50", PlayCategory.placeOf(read(odd("a", "TOOLS").text(50, "TOOLS")), "TOOLS"))
+        assertEquals("", PlayCategory.categoryOf(read(odd("a", "TOOLS"))))
+        assertEquals("TOOLS", PlayCategory.categoryOf(read(odd("a", "TOOLS")), "48.3.2"))
+        assertEquals("an address is not a name", "", PlayCategory.categoryOf(read(odd("a", null)), "48.9"))
+    }
+
+    @Test fun onlyAKnownCategoryShowsThatTheReplyWasReadRight() {
+        for (yes in listOf("TOOLS", "GAME_PUZZLE", "FAMILY")) assertTrue(yes, PlayCategory.certain(yes))
+        for (no in listOf("", "GAME", "Smart Home", "Contains ads", "ROBOTS")) assertFalse(no, PlayCategory.certain(no))
         assertNull(PlayCategory.map("Smart Home"))
         assertEquals(Category.SHOPPING, PlayCategory.map("Shopping"))
         assertEquals(Category.GAMES, PlayCategory.map("Role Playing"))
-        // one app of three is not enough to trust a place, one of one is
-        assertNull(PlayCategory.learn(listOf(odd("a", "TOOLS"), odd("b", null), odd("c", null)).map { read(it) }))
-        assertEquals("48.3.2", PlayCategory.learn(listOf(read(odd("a", "TOOLS")))))
-        assertNull(PlayCategory.learn(emptyList()))
-        // of two places that are as good, the shorter one
-        val two = listOf("TOOLS", "SOCIAL").map { read(odd("a", it).text(50, it)) }
-        assertEquals("50", PlayCategory.learn(two))
     }
 
     @Test fun waitsLongerEachTimeAndGivesUpAfterAFewTries() {
@@ -211,10 +214,12 @@ class PlayTest {
     @Test fun answersRoundTrip() {
         val answers = mapOf("com.tool" to "TOOLS", "com.gone" to "", "a.game" to "GAME_PUZZLE")
         assertEquals(answers, PlayCategory.parse(PlayCategory.write(answers)))
-        // a file of the first version: its «nothing» is not trusted, those apps are asked about again
-        val first = PlayCategory.write(answers).replace("\"version\": 2", "\"version\": 1")
-        assertTrue("\"version\": 1" in first)
-        assertEquals(answers.filterValues { it.isNotEmpty() }, PlayCategory.parse(first))
+        // in files of earlier versions «nothing» is not trusted: those apps are asked about again
+        for (v in 1..2) {
+            val earlier = PlayCategory.write(answers).replace("\"version\": 3", "\"version\": $v")
+            assertTrue("\"version\": $v" in earlier)
+            assertEquals(answers.filterValues { it.isNotEmpty() }, PlayCategory.parse(earlier))
+        }
         assertEquals(emptyMap<String, String>(), PlayCategory.parse(""))
         assertEquals(emptyMap<String, String>(), PlayCategory.parse(PlayCategory.write(emptyMap())))
         assertThrows(IllegalArgumentException::class.java) { PlayCategory.parse("""{"apps": {}}""") }

@@ -314,6 +314,7 @@ class MainActivity : Activity() {
         current = java.lang.ref.WeakReference(this)
         UpdateAll.attach(this)
         ApkBackupDialog.attach(this)
+        PlayDialog.attach(this)
         // вернулись из настроек с разрешением на установку — продолжаем отложенную установку APK
         ApkInstaller.resume(this)
 
@@ -323,6 +324,8 @@ class MainActivity : Activity() {
         if (current?.get() === this) current = null
         UpdateAll.detach()
         ApkBackupDialog.detach(this)
+        PlayDialog.detach(this)
+        FdroidDialog.detach(this)
         io.shutdown()   // фоновый поток этого экрана не должен жить после него
         super.onDestroy()
     }
@@ -517,6 +520,13 @@ class MainActivity : Activity() {
 
     // ---------- данные ----------
 
+    private var onLoaded: (() -> Unit)? = null
+
+    /** Do [then] with the list of apps: now, or, on a screen that has just been made, as soon as the list is there. */
+    internal fun whenLoaded(then: () -> Unit) { if (installed != null) then() else onLoaded = then }
+
+    private fun loaded() { onLoaded?.let { onLoaded = null; it() } }
+
     private fun reload() {
         // первый показ — сразу список с прошлого запуска (сохранять и записывать журнал будем только по свежему)
         if (installed == null) Thread {
@@ -526,6 +536,7 @@ class MainActivity : Activity() {
                 installed = old
                 installedPkgs = old.mapTo(HashSet()) { it.pkg }
                 render()
+                loaded()
             }
         }.start()
         val before = installed
@@ -542,6 +553,7 @@ class MainActivity : Activity() {
                 labels.clear()
                 Icons.forgetMissing()
                 render()
+                loaded()
                 localBackupOnLaunch()
                 // обновления с GitHub (раз в 6 часов на репозиторий) — в фоне
                 val app = applicationContext

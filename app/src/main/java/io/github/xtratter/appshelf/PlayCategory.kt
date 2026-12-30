@@ -83,13 +83,22 @@ object PlayCategory {
     private const val DEEP = 10
     private const val MANY = 40
 
-    /** Which category of Play a text names: by its id, by an id inside it, or by its English name. Null — none. */
-    internal fun named(text: String): String? {
+    /** The id of a category that a text is, or that is inside it. Null — none. */
+    private fun idIn(text: String): String? {
         val t = text.trim()
         if (t.isEmpty() || t.length > 300) return null
-        if (ID.matches(t)) return t.takeIf { map(it) != null || it in NONE }
-        return INSIDE.find(t)?.value ?: NAMES[t.lowercase()]
+        if (ID.matches(t)) return t.takeIf { it in OURS || it in NONE || it == "GAME" || it.startsWith("GAME_") }
+        return INSIDE.find(t)?.value
     }
+
+    /** Which category of Play a text names: by its id, by an id inside it, or by its English name. Null — none. */
+    internal fun named(text: String): String? = idIn(text) ?: NAMES[text.trim().lowercase()]
+
+    /**
+     * Does this answer name a category that is known here? Then the reply was read at the right place. Not a bare
+     * «GAME», which comes from the type of an app and is there also when the category is not, and not an unknown name.
+     */
+    internal fun certain(answer: String): Boolean = answer.isNotEmpty() && answer != "GAME" && (map(answer) != null || answer in NONE)
 
     /**
      * Every place of a [document] where a text names a category of Play, as the path of field numbers to it and the
@@ -112,37 +121,23 @@ object PlayCategory {
         return out
     }
 
-    /**
-     * The place where most of the [documents] have a category, of at least two of them if there are that many; null —
-     * no such place. Of two places that are as good, the shorter path.
-     */
-    internal fun learn(documents: List<ProtoMessage>): String? {
-        val count = HashMap<String, Int>()
-        for (d in documents) for (path in places(d).map { it.first }.distinct()) count[path] = (count[path] ?: 0) + 1
-        val need = minOf(2, documents.size)
-        return count.filterValues { it >= need }.entries.sortedWith(compareBy({ -it.value }, { it.key.length }, { it.key })).firstOrNull()?.key
-    }
+    /** Where a [document] names the [category] that it is known to have: the shortest path. Null — nowhere. */
+    internal fun placeOf(document: ProtoMessage, category: String): String? =
+        places(document).filter { it.second == category }.map { it.first }.minWithOrNull(compareBy({ it.length }, { it }))
 
     /** A text that may be the name of a category that is not known here yet: short, of words only. */
     private val NAME = Regex("[\\p{L}][\\p{L} &,'-]{1,39}")
 
-    /**
-     * The category that a [document] has at the place [path] ([learn]); empty — nothing there. A text there that names
-     * no category known here is returned as it is, if it looks like a name: it is kept with the answers, so that a later
-     * version that knows it needs no new request.
-     */
-    internal fun categoryAt(document: ProtoMessage, path: String): String {
+    /** The texts that a [document] has at the place [path], a path of field numbers. */
+    private fun textsAt(document: ProtoMessage, path: String): List<String> {
         var level = listOf(document)
         val numbers = path.split('.').map { it.toInt() }
         for ((i, number) in numbers.withIndex()) {
             val parts = level.flatMap { m -> m.parts().filter { it.first == number }.map { it.second } }
-            if (i == numbers.lastIndex) {
-                val texts = parts.map { it.toString(Charsets.UTF_8).trim() }
-                return texts.firstNotNullOfOrNull { named(it) } ?: texts.firstOrNull { NAME.matches(it) }.orEmpty()
-            }
+            if (i == numbers.lastIndex) return parts.map { it.toString(Charsets.UTF_8) }
             level = parts.mapNotNull { runCatching { ProtoMessage(it) }.getOrNull() }
         }
-        return ""
+        return emptyList()
     }
 
     /** The document of a reply about one app; null — the reply has none. */
@@ -190,7 +185,6 @@ object PlayCategory {
     private const val COMMANDS = 2
     private const val DISPLAY_ERROR = 2
     private const val PAYLOAD_DETAILS = 2
-    private const val PAYLOAD_BULK_DETAILS = 19
     // of a document; the category is in its annotations, and in older replies in its details of an app
     private const val DOC_ID = 1
     private const val DOC_DETAILS = 13
@@ -221,50 +215,45 @@ object PlayCategory {
     private fun info(document: ProtoMessage) = document.message(DOC_ANNOTATIONS)?.message(CATEGORY_INFO)
 
     /**
-     * Where the reply about one app has its category for a Play Store of 2026, found by [learn] on a phone: in the details
-     * of the app. Tried after the places of older replies.
+     * Where the reply about one app has its category for a Play Store of 2026, found on a phone: in the details of the
+     * app, first its English name and then its id.
      */
     private val PLACES = listOf("13.1.66.9.1.1", "13.1.66.9.1.3")
 
-    /** The category of a document; empty — it has none. Of an app with only «game or not», a game is still a game. */
-    internal fun categoryOf(document: ProtoMessage): String {
+    /**
+     * The category of a document; empty — it has none. An exact id counts more than a name wherever it stands, because
+     * some names are used twice («Sports»). [learned] is one more place to look at. Of an app with only «game or not», a
+     * game is still a game. A text at a known place that names no known category is returned as it is, if it looks like
+     * a name: it is kept with the answers, so that a later version that knows it needs no new request.
+     */
+    internal fun categoryOf(document: ProtoMessage, learned: String? = null): String {
         val info = info(document)
         val app = app(document)
-        val named = info?.text(INFO_CATEGORY)?.trim().orEmpty().ifEmpty { app?.texts(APP_CATEGORY)?.firstOrNull { it.isNotBlank() }?.trim().orEmpty() }
-        if (named.isNotEmpty()) return named
-        PLACES.firstNotNullOfOrNull { categoryAt(document, it).ifEmpty { null } }?.let { return it }
+        val texts = (listOf(info?.text(INFO_CATEGORY).orEmpty()) + app?.texts(APP_CATEGORY).orEmpty() +
+            (PLACES + listOfNotNull(learned)).flatMap { textsAt(document, it) }).map { it.trim() }.filter { it.isNotEmpty() }
+        texts.firstNotNullOfOrNull { t -> idIn(t)?.takeIf { it != "GAME" } }?.let { return it }
         val game = info?.text(INFO_TYPE).equals("GAME", ignoreCase = true) || app?.text(APP_TYPE).equals("GAME", ignoreCase = true)
-        return if (game) "GAME" else ""
-    }
-
-    /** The apps of a reply to «bulkDetails» with their categories. An app that Play does not have is not in it. */
-    internal fun bulk(payload: ProtoMessage): Map<String, String> {
-        val found = LinkedHashMap<String, String>()
-        for (entry in payload.message(PAYLOAD_BULK_DETAILS)?.messages(1).orEmpty()) {
-            val document = entry.message(1) ?: continue
-            val id = document.text(DOC_ID)
-            if (id.isNotEmpty()) found[id] = categoryOf(document)
+        val name = texts.firstNotNullOfOrNull { NAMES[it.lowercase()] }
+        return when {
+            game -> name?.takeIf { it.startsWith("GAME_") } ?: if (name == "SPORTS") "GAME_SPORTS" else "GAME"
+            name != null -> name
+            else -> texts.firstOrNull { ID.matches(it) || NAME.matches(it) }.orEmpty()
         }
-        return found
     }
 
     /** The category in a reply to «details» of one app; null — the reply has no app. */
     internal fun single(payload: ProtoMessage): String? = document(payload)?.let { categoryOf(it) }
 
     /**
-     * For the log, when Google changes the reply: which fields the first app has, as numbers, and where in it there are
-     * texts that look like the id of a category. Nothing else of the content, so nothing about the user or the app.
+     * For the log, when Google has changed the reply about the app of the check ([PlayRun]): which fields it has, as
+     * numbers, and where there are texts that look like an id. Only for that app, which is the same for everybody.
      */
     internal fun shape(payload: ProtoMessage): String {
-        val one = payload.message(PAYLOAD_DETAILS)
-        val document = payload.message(PAYLOAD_BULK_DETAILS)?.messages(1)?.firstNotNullOfOrNull { it.message(1) } ?: one?.message(4)
+        val document = document(payload)
         val ids = ArrayList<String>()
-        // of a reply about one app, all of it: the document may be somewhere else in it than expected
-        (if (one != null) payload else document)?.let { ids(it, "", 0, ids) }
-        val reply = if (one == null) "" else "payload ${payload.numbers()}, details ${one.numbers()}, "
-        if (document == null) return reply + "no document, ids $ids"
-        return reply + "document ${document.numbers()}, app ${app(document)?.numbers() ?: "none"}, " +
-            "annotations ${document.message(DOC_ANNOTATIONS)?.numbers() ?: "none"}, ids $ids"
+        ids(payload, "", 0, ids)
+        return "payload ${payload.numbers()}, document ${document?.numbers() ?: "none"}, app ${document?.let { app(it) }?.numbers() ?: "none"}, " +
+            "annotations ${document?.message(DOC_ANNOTATIONS)?.numbers() ?: "none"}, ids $ids"
     }
 
     private const val DEPTH = 8
@@ -290,8 +279,8 @@ object PlayCategory {
         return JSONObject().put("format", FORMAT).put("version", VERSION).put("apps", apps).toString(2) + "\n"
     }
 
-    /** 2: a text that names no known category is kept, and «nothing» means that Play has nothing. */
-    private const val VERSION = 2
+    /** 3: «nothing» is stored only after the run has seen that it can read categories ([PlayRun]). */
+    private const val VERSION = 3
 
     fun parse(text: String): Map<String, String> {
         if (text.isBlank()) return emptyMap()
@@ -299,7 +288,7 @@ object PlayCategory {
         require(o.optString("format") == FORMAT) { "not AppShelf Play answers" }
         val apps = o.optJSONObject("apps") ?: return emptyMap()
         val all = apps.keys().asSequence().associateWith { apps.optString(it) }
-        // version 1 read fewer forms of a reply: its «nothing» may be a category that it did not see, so those apps are asked about again
+        // earlier versions also stored «nothing» when they had not found the category: those apps are asked about again
         return if (o.optInt("version") < VERSION) all.filterValues { it.isNotEmpty() } else all
     }
 
@@ -310,6 +299,12 @@ object PlayCategory {
     fun askable(apps: List<AppInfo>, book: TagBook, answers: Map<String, String>): List<AppInfo> =
         apps.filter { it.source == Source.PLAY && it.pkg !in answers && book.of(it.pkg).isEmpty() }
 
-    /** What kind an app is, from every source: Play's answer first, it is finer than what Android has. */
-    fun kind(answers: Map<String, String>): (AppInfo) -> Category? = { app -> answers[app.pkg]?.let { map(it) } ?: app.category }
+    /**
+     * What kind an app is: Play's answer first, it is finer than what Android has. But Play calls both an app about sports
+     * and a sports game «Sports»: if Android knows that it is a game, it is one.
+     */
+    fun kind(answers: Map<String, String>): (AppInfo) -> Category? = { app ->
+        val play = answers[app.pkg]?.let { map(it) }
+        if (play == null || (play == Category.SPORTS && app.category == Category.GAMES)) app.category else play
+    }
 }

@@ -2,6 +2,7 @@ package io.github.xtratter.appshelf
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ListEditTest {
@@ -49,7 +50,9 @@ class ListEditTest {
     }
 
     @Test fun editedListSurvivesJson() {
-        val s = ListEdit.apply(saved, listOf(app("b")), setOf("c"), emptyMap())
+        // an installed app has a category, which is not in the file: after a rotation the list must still be the one that was saved
+        val s = ListEdit.apply(saved, listOf(app("b").copy(category = Category.GAMES)), setOf("c"), emptyMap())
+        assertTrue(s.apps.any { it.pkg == "b" })
         assertEquals(s, ListFile.read(ListFile.write(s, Format.JSON)))
     }
 

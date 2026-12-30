@@ -52,7 +52,7 @@ class PlayAccount(ctx: Context) {
     /** Change the account. The device identity belongs to the phone, so it stays. */
     fun choose(newName: String) = prefs.edit().putString("account", newName).apply()
 
-    /** Forget the account and the registration of the phone. What Play has answered about apps stays. */
+    /** Forget the account and the registration of the phone. Call [PlayCategories.signOut], which also drops the answers that may depend on the account. */
     fun signOut() = prefs.edit().clear().apply()
 
     fun saveDevice(id: String, consistency: String) = prefs.edit()

@@ -14,11 +14,19 @@ import java.io.IOException
  * account, the progress and the result. Nothing is sent before the user has read the first window and tapped «Ask».
  */
 object PlayDialog {
-    /** The text of the line in the window «Suggested tags»; null — there is nothing to ask about and nothing going on. */
+    /** The progress window and the screen it is on. The run does not belong to a screen: it survives rotation ([attach]). */
+    private var window: AlertDialog? = null
+    private var host: MainActivity? = null
+
+    /**
+     * The text of the line in the window «Suggested tags»; null — there is nothing to ask about, nothing going on and no
+     * account to sign out of.
+     */
     fun line(a: MainActivity): String? {
-        PlayCategories.job?.takeIf { !it.ended }?.let { return a.getString(R.string.pl_running, it.done, it.total) }
+        if (a.restore != null) return null
+        PlayCategories.job?.takeIf { !it.ended }?.let { return a.getString(R.string.pl_running, it.asked, it.total) }
         val n = PlayCategories.askable(a).size
-        return if (n > 0) a.getString(R.string.pl_item, n) else null
+        return if (n > 0) a.getString(R.string.pl_item, n) else if (PlayAccount(a).name.isNotEmpty()) a.getString(R.string.pl_item_account) else null
     }
 
     fun open(a: MainActivity) {
@@ -26,23 +34,25 @@ object PlayDialog {
         if (running != null) progress(a, running) else ask(a)
     }
 
-    /** What will happen, before anything does. */
+    /** What will happen, before anything does. With nothing to ask about, only the account and how to sign out. */
     private fun ask(a: MainActivity) {
         val n = PlayCategories.askable(a).size
-        if (n == 0) return
-        val account = PlayAccount(a)
-        val text = a.getString(R.string.pl_text, n) + if (account.name.isEmpty()) "" else "\n\n" + a.getString(R.string.pl_account, account.name)
+        val name = PlayAccount(a).name
+        if (n == 0 && name.isEmpty()) return back(a)
+        val text = (if (n > 0) a.getString(R.string.pl_text, n) else a.getString(R.string.pl_nothing)) +
+            if (name.isEmpty()) "" else "\n\n" + a.getString(R.string.pl_account, name)
         val b = AlertDialog.Builder(a).setTitle(R.string.pl_title).setMessage(text)
-            .setPositiveButton(R.string.pl_go) { _, _ -> start(a) }
-            .setNegativeButton(android.R.string.cancel) { _, _ -> back(a) }
-        if (account.name.isNotEmpty()) b.setNeutralButton(R.string.pl_sign_out) { _, _ ->
-            account.signOut()
+            .setNegativeButton(if (n > 0) android.R.string.cancel else R.string.close) { _, _ -> back(a) }
+        if (n > 0) b.setPositiveButton(R.string.pl_go) { _, _ -> start(a) }
+        if (name.isNotEmpty()) b.setNeutralButton(R.string.pl_sign_out) { _, _ ->
+            PlayCategories.signOut(a)
             Toast.makeText(a, R.string.pl_signed_out, Toast.LENGTH_LONG).show()
+            back(a)
         }
         b.show().also { Ui.glassDialog(it) }
     }
 
-    private fun back(a: MainActivity) = SuggestDialog.show(a) { TagDialogs.manage(a) }
+    private fun back(a: MainActivity) { if (a.restore == null) SuggestDialog.again(a) }
 
     private fun start(a: MainActivity) {
         if (PlayAccount(a).name.isNotEmpty()) return run(a)
@@ -71,34 +81,63 @@ object PlayDialog {
         return true
     }
 
-    private fun run(a: MainActivity) {
+    /** The screen may have been made anew behind the picker: then its list of apps is not there yet. */
+    private fun run(a: MainActivity) = a.whenLoaded {
         val pkgs = PlayCategories.askable(a).map { it.pkg }
-        if (pkgs.isNotEmpty()) progress(a, PlayCategories.start(a, pkgs))
+        if (pkgs.isEmpty()) back(a) else progress(a, PlayCategories.start(a, pkgs))
     }
 
+    private fun text(a: MainActivity, job: PlayCategories.Job) = a.getString(R.string.pl_progress, job.asked, job.total) +
+        if (job.waiting > 0) "\n\n" + a.getString(R.string.pl_waiting, job.waiting) else ""
+
     private fun progress(a: MainActivity, job: PlayCategories.Job) {
-        fun text() = a.getString(R.string.pl_progress, job.done, job.total) +
-            if (job.waiting > 0) "\n\n" + a.getString(R.string.pl_waiting, job.waiting) else ""
-        val dialog = AlertDialog.Builder(a).setTitle(R.string.pl_title).setMessage(text()).setCancelable(false)
+        close()
+        host = a
+        window = AlertDialog.Builder(a).setTitle(R.string.pl_title).setMessage(text(a, job)).setCancelable(false)
             // the run ends before its next request; what was answered so far is kept
             .setNegativeButton(R.string.pl_stop) { _, _ -> job.stop = true }
             .show().also { Ui.glassDialog(it) }
-        job.watcher = {
-            if (!job.ended) dialog.setMessage(text()) else {
-                job.watcher = null
-                if (dialog.isShowing && !a.isDestroyed) dialog.dismiss()
-                liveHost(a)?.let { ended(it, job) }
-            }
-        }
-        if (job.ended) job.watcher?.invoke()
+        job.watcher = { update(job) }
+        if (job.ended) update(job)
     }
 
-    private fun ended(a: MainActivity, job: PlayCategories.Job) {
+    private fun update(job: PlayCategories.Job) {
+        val a = host
+        if (!job.ended) {
+            if (a != null) window?.setMessage(text(a, job))
+            return
+        }
+        // only who is still waiting in front of this window is taken on to the suggestions
+        val waiting = window?.isShowing == true
+        close()
+        (a?.let { liveHost(it) } ?: MainActivity.current?.get()?.takeIf { !it.isDestroyed })?.let { ended(it, job, waiting) }
+    }
+
+    private fun close() {
+        runCatching { window?.dismiss() }
+        window = null; host = null
+    }
+
+    /** The screen [a] is in front: show the progress of a run that was started on another one, or how it ended meanwhile. */
+    fun attach(a: MainActivity) {
+        val job = PlayCategories.job ?: return
+        if (job.ended) ended(a, job, waiting = false)
+        else if (!job.stop && (host !== a || window?.isShowing != true)) progress(a, job)
+    }
+
+    /** The screen [a] is closing: its window closes with it, the run goes on. */
+    fun detach(a: MainActivity) { if (host === a) close() }
+
+    private fun ended(a: MainActivity, job: PlayCategories.Job, waiting: Boolean) {
+        if (job.reported) return
+        job.reported = true
         a.refresh()
         val e = job.error
         when {
             // Google's own window: the user allows AppShelf to use the account, or not
             e is ApprovalNeeded -> try {
+                // as a task of its own it would answer «cancelled» at once, and nothing would go on after the user agrees
+                e.intent.flags = e.intent.flags and Intent.FLAG_ACTIVITY_NEW_TASK.inv()
                 @Suppress("DEPRECATION")
                 a.startActivityForResult(e.intent, MainActivity.REQ_PLAY_APPROVAL)
             } catch (x: ActivityNotFoundException) {
@@ -107,11 +146,11 @@ object PlayDialog {
             e != null -> {
                 Haptics.play(Haptics.Kind.ERROR)
                 val kept = if (job.done > 0) "\n\n" + a.getString(R.string.pl_kept, job.done) else ""
-                message(a, a.getString(R.string.pl_failed, reason(a, e)) + kept) { if (job.done > 0) back(a) }
+                message(a, a.getString(R.string.pl_failed, reason(a, e)) + kept) { if (job.done > 0 && waiting) back(a) }
             }
             else -> {
-                Toast.makeText(a, a.getString(R.string.pl_done, job.found, job.done), Toast.LENGTH_LONG).show()
-                back(a)
+                if (job.asked > 0) Toast.makeText(a, a.getString(R.string.pl_done, job.found, job.asked), Toast.LENGTH_LONG).show()
+                if (waiting && !job.stop) back(a)
             }
         }
     }

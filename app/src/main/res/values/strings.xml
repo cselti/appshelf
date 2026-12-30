@@ -622,7 +622,9 @@
     <string name="pl_item">Ask Google Play about %d apps…</string>
     <string name="pl_running">Asking Google Play… %1$d of %2$d</string>
     <string name="pl_title">Ask Google Play</string>
-    <string name="pl_text">Google Play knows the kind of the apps installed from it more exactly than Android: tools, finance, shopping and so on.\n\nTo ask about %d apps, AppShelf\n• uses a Google account of this phone, which you choose next;\n• registers this phone with Google Play once: model, Android version, screen and the like;\n• sends the package names of these apps, which Google Play installed itself.\n\nNothing else is sent, and only when you tap “Ask”. This is the interface of the Play Store app; Google does not offer it to other apps.</string>
+    <string name="pl_text">Google Play knows the kind of the apps installed from it more exactly than Android: tools, finance, shopping and so on.\n\nTo ask about %d apps, AppShelf\n• uses a Google account of this phone, which you choose the first time;\n• registers this phone with Google Play once: model, Android version, screen and the like;\n• sends the package names of these apps, which Google Play installed itself, and sometimes that of Google Maps, to check that the answers can be read.\n\nNothing else is sent, and only when you tap “Ask”. This is the interface of the Play Store app; Google does not offer it to other apps.</string>
+    <string name="pl_item_account">Google Play: account…</string>
+    <string name="pl_nothing">There are no apps to ask about now.</string>
     <string name="pl_account">Account: %s</string>
     <string name="pl_go">Ask</string>
     <string name="pl_sign_out">Sign out</string>

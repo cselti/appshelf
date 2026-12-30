@@ -87,10 +87,36 @@ class SuggestTest {
         val after = Suggest.apply(book, found, 100)
         assertEquals(listOf("Games", "Music", "Social"), after.tags.map { it.name })
         assertEquals(found.map { it.tag }, after.tags)   // the colours that were shown, and the categories
-        assertEquals(TagEntry(100, listOf("Games")), after.apps["go"])
-        assertEquals(TagEntry(100, listOf("Social")), after.apps["mail"])
+        assertEquals("a guess has no date", TagEntry(0, listOf("Games")), after.apps["go"])
+        assertEquals(TagEntry(0, listOf("Social")), after.apps["mail"])
         assertNull(after.apps["calc"])
         assertEquals("nothing is left to suggest", emptyList<Suggestion>(), suggest(after))
+    }
+
+    @Test fun tagsGivenByHandWinOverSuggestedOnes() {
+        // the old phone: «Office» was put on the mail app long ago; on the new one all suggestions were added first
+        val old = Tags.change(Tags.put(TagBook(), null, "Office", 1, 5), setOf("mail"), setOf("Office"), emptySet(), 5)
+        val new = Suggest.apply(TagBook(), suggest(TagBook()), 100)
+        assertEquals(listOf("Office"), Tags.load(new, old.apps).names("mail"))
+        assertEquals("the others stay", listOf("Games"), Tags.load(new, old.apps).names("chess"))
+        assertEquals("and the other way round", listOf("Office"), Tags.load(old, new.apps).names("mail"))
+        assertEquals("an app without tags there gets the suggested one", listOf("Games"), Tags.load(old, new.apps).names("chess"))
+        // tags from a CSV have no date either: the list opened later wins
+        assertEquals(listOf("Office"), Tags.load(new, mapOf("mail" to TagEntry(0, listOf("Office")))).names("mail"))
+        // what the user changes later is by hand
+        val changed = Tags.change(new, setOf("mail"), setOf("Games"), setOf("Social"), 200)
+        assertEquals(listOf("Games"), Tags.load(changed, old.apps).names("mail"))
+        // so is a tag ticked for one app
+        val one = Suggest.apply(TagBook(), suggest(TagBook()).filter { it.category == Category.SOCIAL }, 100, untagged = false)
+        assertEquals(TagEntry(100, listOf("Social")), one.apps["mail"])
+    }
+
+    @Test fun suggestedTagDoesNotLoseToTheListFromBeforeTheTagsWereRemoved() {
+        val old = Tags.change(Tags.put(TagBook(), null, "Office", 1, 5), setOf("mail"), setOf("Office"), emptySet(), 5)
+        val removed = Tags.change(old, setOf("mail"), emptySet(), setOf("Office"), 50)
+        val after = Suggest.apply(removed, suggest(removed), 100)
+        assertEquals(TagEntry(51, listOf("Social")), after.apps["mail"])
+        assertEquals(listOf("Social"), Tags.load(after, old.apps).names("mail"))
     }
 
     @Test fun untickedAppsAndEmptySuggestionsChangeNothing() {
