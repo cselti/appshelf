@@ -164,6 +164,22 @@ class PlayTest {
         assertEquals("50", PlayCategory.learn(two))
     }
 
+    @Test fun waitsLongerEachTimeAndGivesUpAfterAFewTries() {
+        assertTrue(PlayCategory.limited(429))
+        assertTrue(PlayCategory.limited(503))
+        for (code in listOf(200, 401, 403, 404, 500, 502)) assertFalse("$code", PlayCategory.limited(code))
+        assertEquals(listOf(5, 15, 45, null), (0..3).map { PlayCategory.wait(it, 0) })
+        // what the server asks for counts if it is more, but not without end
+        assertEquals(30, PlayCategory.wait(0, 30))
+        assertEquals(15, PlayCategory.wait(1, 2))
+        assertEquals(120, PlayCategory.wait(2, 120))
+        assertNull("an hour is not waited for", PlayCategory.wait(0, 3600))
+        assertNull(PlayCategory.wait(7, 1))
+        assertEquals(30, PlayCategory.retryAfter(" 30 "))
+        for (other in listOf(null, "", "soon", "Wed, 21 Oct 2026 07:28:00 GMT", "-5")) assertEquals(0, PlayCategory.retryAfter(other))
+        assertEquals(60, PlayException("x", 429, retryAfter = 60).retryAfter)
+    }
+
     // ---------- categories ----------
 
     @Test fun everyKindOfGameIsAGame() {

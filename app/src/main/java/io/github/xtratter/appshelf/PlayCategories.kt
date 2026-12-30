@@ -17,6 +17,8 @@ object PlayCategories {
     private const val ENOUGH = 3
     /** Between requests for single apps, milliseconds. */
     private const val PAUSE = 150L
+    /** The same after Play has asked to slow down once in the run. */
+    private const val PAUSE_SLOW = 1_000L
     /** Apps asked about one by one before their answers are saved and the progress is shown. */
     private const val GROUP = 10
 
@@ -52,6 +54,8 @@ object PlayCategories {
         @Volatile var stop = false
         @Volatile var ended = false
         @Volatile var error: Exception? = null
+        /** Seconds left of a wait that Play asked for; 0 — not waiting. */
+        @Volatile var waiting = 0
         var watcher: (() -> Unit)? = null
     }
 
@@ -69,9 +73,12 @@ object PlayCategories {
         Thread({
             try {
                 run(app, pkgs, j, ::tell)
+            } catch (e: PlayStopped) {
+                // the user stopped it during a wait: what was answered so far is kept, as with any stop
             } catch (e: Exception) {
                 j.error = e
             }
+            j.waiting = 0
             j.ended = true
             tell()
         }, "play-categories").start()
@@ -80,6 +87,8 @@ object PlayCategories {
 
     private fun run(ctx: Context, pkgs: List<String>, j: Job, tell: () -> Unit) {
         val api = PlayApi(ctx)
+        api.stopped = { j.stop }
+        api.onWait = { j.waiting = it; tell() }
         api.connect()
         val unknown = HashSet<String>()
         fun keep(answers: Map<String, String>) {
@@ -125,11 +134,12 @@ object PlayCategories {
                     val category = if (document == null) "" else PlayCategory.categoryOf(document).ifEmpty { place?.let { PlayCategory.categoryAt(document, it) }.orEmpty() }
                     if (document == null) gone++ else if (category.isEmpty()) bare++
                     answers[pkg] = category
-                    Thread.sleep(PAUSE)
+                    Thread.sleep(if (api.limited) PAUSE_SLOW else PAUSE)
                 }
                 keep(answers)
             }
-            android.util.Log.d("AppShelf", "play: ${j.done} asked one by one, ${j.found} with a category, $gone not on Play, $bare on Play without a category")
+            android.util.Log.d("AppShelf", "play: ${j.done} asked one by one, ${j.found} with a category, $gone not on Play, $bare on Play without a category" +
+                if (api.limited) ", slowed down by Play" else "")
         }
         if (unknown.isNotEmpty()) android.util.Log.d("AppShelf", "play: categories that are not known here: ${unknown.sorted()}")
     }

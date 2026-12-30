@@ -23,6 +23,14 @@ internal class PlayApi(ctx: Context) {
         const val PAYLOAD_DEVICE_CONFIG = 28
     }
 
+    /** Called every second while waiting because Play asked to slow down, with the seconds that are left; 0 — going on. */
+    var onWait: (Int) -> Unit = {}
+    /** Has the user stopped the run? Asked while waiting. */
+    var stopped: () -> Boolean = { false }
+    /** Play has asked to slow down in this run: the caller should leave more time between requests. */
+    @Volatile var limited = false
+        private set
+
     private val account = PlayAccount(ctx)
     private val profile = DeviceProfile(ctx.applicationContext)
     @Volatile private var token = ""
@@ -93,14 +101,32 @@ internal class PlayApi(ctx: Context) {
         return headers
     }
 
-    /** Google's servers sometimes fail for a moment with HTTP 500, and the same request works right after. */
+    /**
+     * Send, and try again where that helps. When Play says «too many requests», wait as long as it asks, or longer each
+     * time ([PlayCategory.wait]), a few times. Its servers also fail for a moment with another HTTP 5xx now and then, and
+     * the same request works right after: one more try for that.
+     */
     private fun send(url: String, headers: Map<String, String>, body: ByteArray?): ByteArray {
-        try {
-            return sendOnce(url, headers, body)
-        } catch (e: PlayException) {
-            if (e.code !in 500..599) throw e
-            Thread.sleep(2_000)
-            return sendOnce(url, headers, body)
+        var attempt = 0
+        var again = true
+        while (true) {
+            try {
+                return sendOnce(url, headers, body)
+            } catch (e: PlayException) {
+                if (PlayCategory.limited(e.code)) {
+                    limited = true
+                    val seconds = PlayCategory.wait(attempt++, e.retryAfter) ?: throw e
+                    for (left in seconds downTo 1) {
+                        if (stopped()) throw PlayStopped()
+                        onWait(left)
+                        Thread.sleep(1_000)
+                    }
+                    onWait(0)
+                } else if (e.code in 500..599 && again) {
+                    again = false
+                    Thread.sleep(2_000)
+                } else throw e
+            }
         }
     }
 
@@ -120,8 +146,9 @@ internal class PlayApi(ctx: Context) {
             if (code in 200..299) return connection.inputStream.use { it.readBytes() }
             val reply = connection.errorStream?.use { it.readBytes() } ?: ByteArray(0)
             val message = PlayCategory.serverMessage(reply)
-            if (message.isNotEmpty()) throw PlayException(message, code)
-            throw PlayException("Google Play refused the request", code, PlayException.Kind.REFUSED)
+            val retryAfter = PlayCategory.retryAfter(connection.getHeaderField("Retry-After"))
+            if (message.isNotEmpty()) throw PlayException(message, code, retryAfter = retryAfter)
+            throw PlayException("Google Play refused the request", code, PlayException.Kind.REFUSED, retryAfter)
         } finally {
             connection.disconnect()
         }

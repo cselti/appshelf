@@ -635,6 +635,7 @@
     <string name="pl_signed_out">Аккаунт и регистрация этого телефона забыты</string>
     <string name="pl_stop">Остановить</string>
     <string name="pl_progress">%1$d из %2$d приложений</string>
+    <string name="pl_waiting">Google Play просит не спешить. Продолжим через %d с…</string>
     <string name="pl_done">Google Play знает вид %1$d из %2$d приложений</string>
     <string name="pl_no_accounts">На этом телефоне нет аккаунта Google, от имени которого можно спросить.</string>
     <string name="pl_failed">Не удалось спросить Google Play: %s.</string>

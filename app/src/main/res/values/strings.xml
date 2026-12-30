@@ -629,6 +629,7 @@
     <string name="pl_signed_out">The account and the registration of this phone are forgotten</string>
     <string name="pl_stop">Stop</string>
     <string name="pl_progress">%1$d of %2$d apps</string>
+    <string name="pl_waiting">Google Play asks to slow down. Going on in %d s…</string>
     <string name="pl_done">Google Play knows the kind of %1$d of %2$d apps</string>
     <string name="pl_no_accounts">This phone has no Google account to ask with.</string>
     <string name="pl_failed">Google Play could not be asked: %s.</string>

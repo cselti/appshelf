@@ -77,7 +77,8 @@ object PlayDialog {
     }
 
     private fun progress(a: MainActivity, job: PlayCategories.Job) {
-        fun text() = a.getString(R.string.pl_progress, job.done, job.total)
+        fun text() = a.getString(R.string.pl_progress, job.done, job.total) +
+            if (job.waiting > 0) "\n\n" + a.getString(R.string.pl_waiting, job.waiting) else ""
         val dialog = AlertDialog.Builder(a).setTitle(R.string.pl_title).setMessage(text()).setCancelable(false)
             // the run ends before its next request; what was answered so far is kept
             .setNegativeButton(R.string.pl_stop) { _, _ -> job.stop = true }

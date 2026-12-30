@@ -3,8 +3,11 @@ package io.github.xtratter.appshelf
 import org.json.JSONObject
 import java.io.IOException
 
-/** Why a request to Google Play failed; [code] is the HTTP status if there was one. The screen has a text for each [kind]. */
-class PlayException(message: String, val code: Int = 0, val kind: Kind = Kind.SERVER) : IOException(message) {
+/**
+ * Why a request to Google Play failed; [code] is the HTTP status if there was one. The screen has a text for each [kind].
+ * [retryAfter] is how many seconds the server asks to wait before the next request; 0 — it did not say.
+ */
+class PlayException(message: String, val code: Int = 0, val kind: Kind = Kind.SERVER, val retryAfter: Int = 0) : IOException(message) {
     enum class Kind {
         /** The [message] is what the server says itself. */
         SERVER, EMPTY, REFUSED, NOT_REGISTERED, NO_PROFILE,
@@ -12,6 +15,9 @@ class PlayException(message: String, val code: Int = 0, val kind: Kind = Kind.SE
         NO_CATEGORIES,
     }
 }
+
+/** The user stopped the run while it was waiting for Google Play: not a failure. */
+class PlayStopped : IOException("stopped")
 
 /**
  * The categories of Google Play: which of ours each one is, how they are read from a reply and how the answers are kept.
@@ -153,6 +159,29 @@ object PlayCategory {
         id == "GAME" || id.startsWith("GAME_") -> Category.GAMES
         else -> OURS[id] ?: NAMES[id.lowercase()]?.let { known -> if (known.startsWith("GAME_")) Category.GAMES else OURS[known] }
     }
+
+    // ---------- when Play asks to slow down ----------
+
+    /** Waits before the second, third and fourth try, in seconds. After that the run gives up and keeps what it has. */
+    private val WAITS = listOf(5, 15, 45)
+    /** Longer than this is not waited for: the user would think that the app hangs. */
+    private const val LONGEST = 120
+
+    /** Does this status say «too many requests, come back later»? */
+    fun limited(code: Int): Boolean = code == 429 || code == 503
+
+    /**
+     * How many seconds to wait before trying again, after the try number [attempt] (0 — the first) was turned away with
+     * [limited]; [retryAfter] is what the server asks for, 0 — nothing. Null — give up: it was tried often enough, or the
+     * server asks for more patience than is reasonable.
+     */
+    fun wait(attempt: Int, retryAfter: Int): Int? {
+        val own = WAITS.getOrNull(attempt) ?: return null
+        return maxOf(own, retryAfter).takeIf { it <= LONGEST }
+    }
+
+    /** The value of the header «Retry-After» as seconds; 0 if it is not a number of seconds (it may be a date). */
+    fun retryAfter(header: String?): Int = header?.trim()?.toIntOrNull()?.coerceAtLeast(0) ?: 0
 
     // ---------- replies ----------
 
