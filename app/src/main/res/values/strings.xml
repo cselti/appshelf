@@ -74,7 +74,10 @@
     <string name="h_exclude">Do not save this app in the list (file, server, Share), unless you select it yourself and save or share the selection. Its row becomes translucent. The “Left out” chip above the list shows only such apps; long-press it to change which they are.</string>
     <string name="h_uninstall">Uninstall the app — Android will ask to confirm.</string>
     <string name="h_copy">Copy the package name, e.g. for a search or a link.</string>
-    <string name="h_install">Open the app in its store to install it. Your link or APK backup — with the buttons above.</string>
+    <string name="h_install">Open the app in its store to install it. If there is a link or an APK backup, it has its own button.</string>
+    <string name="h_card_tags">Your own groups of apps: filter the list by them and save only some of the apps.</string>
+    <string name="h_note">Why you need the app, which account it uses, what to set up after installing. Notes are saved with the list and shared by your phones via WebDAV.</string>
+    <string name="h_link_add">GitHub, Telegram or a site where the app can be downloaded — it will help on a new phone.</string>
     <string name="h_save">Save the list to a file or the server, share it, make APK backups, save the app settings.</string>
     <string name="h_restore">Open a saved list (from a file or the server) to see what is missing, or restore the settings.</string>
     <string name="h_status_t">What is protected</string>
@@ -287,7 +290,7 @@
     <string name="rv_damaged">The notes and ratings on this phone could not be read. To get them back, open an earlier saved list.</string>
     <string name="rv_not_saved">Could not save the notes and ratings — check the free space on the phone</string>
     <string name="note_section">Note</string>
-    <string name="note_empty">Add a note — why you need the app, which account, what to set up after installing</string>
+    <string name="note_add">Add a note</string>
     <string name="note_hint">For example: login via Gosuslugi; turn off notifications; the backup is in Settings → Export</string>
     <string name="sel_count">Selected: %d</string>
     <string name="sel_all">All</string>
@@ -433,8 +436,7 @@
     <string name="lk_apk">APK file</string>
     <string name="lk_site">Website</string>
     <string name="lk_section">Where to download</string>
-    <string name="lk_empty">No links yet. Add GitHub, Telegram or a site — it will help on a new phone.</string>
-    <string name="lk_long_press">Long-press your link to change or delete it</string>
+    <string name="lk_change">%s: change or delete the link</string>
     <string name="lk_from_catalog">from the catalog</string>
     <string name="lk_add">Add a link</string>
     <string name="lk_edit">Link</string>
@@ -522,7 +524,7 @@
     <string name="h_chip_untagged">Show only apps that have no tags yet; tap tags too to add their apps. Tap again to clear the filter.</string>
     <string name="tg_new">+ New tag</string>
     <string name="tg_none">No tags yet. Create one to group apps your way, filter the list by it and save only its apps.</string>
-    <string name="tg_card_empty">Add tags — to filter the list and save only some of the apps</string>
+    <string name="tg_card_add">Add tags</string>
     <string name="tg_new_title">New tag</string>
     <string name="tg_edit_title">Edit tag</string>
     <string name="tg_name">Name</string>

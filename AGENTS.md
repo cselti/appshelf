@@ -103,10 +103,11 @@ Describe what the app does now, not how it changed. `CHANGELOG.md`, `CHANGELOG.r
   - `MainActivity.kt` (~1,240 LOC — keep it from growing), `AppItemView.kt` (a list row in three heights, `RowStyle`), `Icons.kt`
   - `Ui.kt` (on the main card use its `hero…` colours: `TEXT2`, `TEXT3` and `WARN` are hard to read there), `Theme.kt`, `Kit.kt`, `UiThread.kt`, `DialogKit.kt`
   - Dialogs: `ApkBackupDialog.kt`, `CatalogDialog.kt`, `DetailsDialog.kt`, `HistoryDialog.kt`, `LinkEditDialog.kt`, `ListEditDialog.kt`, `LocalBackupDialog.kt`, `MenuDialogs.kt`, `NoteDialog.kt`, `PassphraseDialog.kt`, `RestorePlanDialog.kt`, `SaveDialog.kt`, `SelectDialog.kt`, `SettingsDialog.kt`, `SyncDialog.kt`, `TagDialogs.kt`
+  - The app card (`DetailsDialog.kt`) must fit on one screen with tags, a rating, a note and two links: put an explanation into the long-press help, not into the card. `CardActions.kt` (pure logic) decides which buttons it has, in which form and order
 - **Vendored UI kit** (`app/src/main/java/io/github/xtratter/uikit/`):
   - 8 files copied from `Xtratter/android-ui-kit` v1.1 (`M3.kt`, `M3Dialog.kt`, `M3Drawables.kt`, `M3Widgets.kt`, `EdgeBlur.kt`, `Expressive.kt`, `Haptics.kt`, `Help.kt`). See `app/src/main/java/io/github/xtratter/uikit/AGENTS.md`.
 - **Unit tests** (`app/src/test/java/io/github/xtratter/appshelf/`):
-  - 14 pure-JVM JUnit 4 files: `ApkBackupTest.kt`, `LinksTest.kt`, `LinksEdgeTest.kt`, `ListEditTest.kt`, `ListFileTest.kt`, `ListModelTest.kt`, `LocalBackupTest.kt`, `PassphraseTest.kt`, `RestorePlanTest.kt`, `ReviewsTest.kt`, `ScheduleTest.kt`, `TagsTest.kt`, `UpdateNotifierTest.kt`, `UpdatesEdgeTest.kt`.
+  - 15 pure-JVM JUnit 4 files: `ApkBackupTest.kt`, `CardActionsTest.kt`, `LinksTest.kt`, `LinksEdgeTest.kt`, `ListEditTest.kt`, `ListFileTest.kt`, `ListModelTest.kt`, `LocalBackupTest.kt`, `PassphraseTest.kt`, `RestorePlanTest.kt`, `ReviewsTest.kt`, `ScheduleTest.kt`, `TagsTest.kt`, `UpdateNotifierTest.kt`, `UpdatesEdgeTest.kt`.
 - **Metadata & release**:
   - `docs/fdroid/io.github.xtratter.appshelf.yml`, `fastlane/metadata/android/{en-US,ru-RU}/`, `CHANGELOG.md`, `CHANGELOG.ru.md`.
 

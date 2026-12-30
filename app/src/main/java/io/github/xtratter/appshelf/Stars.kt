@@ -9,6 +9,8 @@ import android.widget.TextView
 /** The user's rating on the screen: the short form for a list row and the stars to tap in the app card. */
 internal object Stars {
     private const val STAR = "★"
+    /** Touch area of a star to tap, dp. */
+    private const val AREA = 44f
 
     /** Gold; darker in the light theme, or it would be lost on the background. */
     val gold get() = if (Ui.light) 0xFFCC8000.toInt() else 0xFFFFC107.toInt()
@@ -20,7 +22,11 @@ internal object Stars {
     fun short(rate: Int) = STAR + rate
 
     /** Five stars that show the rating of the app [pkg]. A tap saves another one at once; a tap on the present one removes it. */
-    fun picker(a: MainActivity, pkg: String) = LinearLayout(a).apply {
+    fun picker(a: MainActivity, pkg: String) = object : LinearLayout(a) {
+        /** With little room the touch areas get narrower than [AREA], the stars do not. */
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = super.onMeasure(MeasureSpec.makeMeasureSpec(
+            minOf(MeasureSpec.getSize(widthMeasureSpec), a.dp(AREA) * Reviews.MAX_RATE), MeasureSpec.EXACTLY), heightMeasureSpec)
+    }.apply {
         // what the user sees: a sync may have changed the stored one meanwhile
         var shown = 0
         fun show() {
@@ -43,7 +49,7 @@ internal object Stars {
                 show()
                 a.refresh()
             }
-        }, LinearLayout.LayoutParams(a.dp(44f), a.dp(44f)))
+        }, LinearLayout.LayoutParams(0, a.dp(AREA), 1f))
         show()
     }
 }

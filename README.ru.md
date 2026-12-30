@@ -87,7 +87,7 @@ app/src/main/java/io/github/xtratter/appshelf/
 ├── Store.kt          ← открыть приложение в его магазине
 ├── MainActivity.kt   ← список, сводка, фильтры, сохранение и режим восстановления
 ├── AppItemView.kt    ← строка списка (рисуется вручную для плавной прокрутки)
-├── DetailsDialog.kt  ← карточка приложения
+├── DetailsDialog.kt  ← карточка приложения; CardActions.kt — какие в ней кнопки
 └── Ui.kt, Theme.kt   ← стеклянный дизайн и темы
 ```
 

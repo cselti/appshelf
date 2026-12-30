@@ -2,11 +2,14 @@ package io.github.xtratter.appshelf
 
 import io.github.xtratter.uikit.Help
 import android.app.AlertDialog
+import android.content.res.ColorStateList
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewTreeObserver
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -14,6 +17,8 @@ import android.widget.TextView
 internal class DialogKit(val a: MainActivity, private val busy: () -> Boolean = { false }) {
     private val dp = a.resources.displayMetrics.density
     fun px(v: Float) = (v * dp).toInt()
+    /** Is there room for texts and buttons side by side? Not with a large font or on a narrow screen. */
+    val roomy = a.resources.configuration.run { screenWidthDp / fontScale } >= 300
 
         fun label(text: String, size: Float = 13.5f, color: Int = Ui.TEXT2, top: Float = 0f) = TextView(a).apply {
             this.text = text; textSize = size; setTextColor(color); setLineSpacing(0f, 1.1f)
@@ -50,19 +55,66 @@ internal class DialogKit(val a: MainActivity, private val busy: () -> Boolean = 
          * [title] and [help]. If there is little room (large font, narrow screen), the button is under the text.
          */
         fun action(text: String, color: Int, button: Int, title: Int, help: Int, onClick: () -> Unit) = LinearLayout(a).apply {
-            val beside = a.resources.configuration.run { screenWidthDp / fontScale } >= 300
-            orientation = if (beside) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            gravity = if (beside) Gravity.CENTER_VERTICAL else Gravity.START
-            setPadding(0, 0, 0, px(if (beside) 8f else 16f))   // under its text, the button must be closer to it than to the next one
+            orientation = if (roomy) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            gravity = if (roomy) Gravity.CENTER_VERTICAL else Gravity.START
+            setPadding(0, 0, 0, px(if (roomy) 8f else 16f))   // under its text, the button must be closer to it than to the next one
             addView(label(text, 14f, color).apply { setPadding(0, 0, 0, 0) },
-                if (beside) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(-1, -2))
+                if (roomy) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(-1, -2))
             addView(a.button(a.getString(button), false, Ui.onHero, onClick).apply {
                 // the button is as wide as its text, so the text must not adapt to the width of the button
                 setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE)
                 textSize = 14f
                 contentDescription = "${this.text}: $text"   // TalkBack: what it changes
                 Help.attach(this, title, help)
-            }, LinearLayout.LayoutParams(-2, px(40f)).apply { if (beside) marginStart = px(12f) else topMargin = px(6f) })
+            }, LinearLayout.LayoutParams(-2, px(40f)).apply { if (roomy) marginStart = px(12f) else topMargin = px(6f) })
+        }
+        /** A thin line between two parts of a window. */
+        fun divider() = View(a).apply {
+            setBackgroundColor(Ui.ink(0x1F))
+            layoutParams = LinearLayout.LayoutParams(-1, px(1f).coerceAtLeast(1)).apply { topMargin = px(6f); bottomMargin = px(6f) }
+        }
+        fun icon(image: Int, color: Int, size: Float) = ImageView(a).apply {
+            setImageResource(image)
+            imageTintList = ColorStateList.valueOf(color)
+            layoutParams = LinearLayout.LayoutParams(px(size), px(size))
+        }
+        /** A button of a row of several: the icon [image] above its [text], which may take two lines. */
+        fun tile(image: Int, text: String, onClick: () -> Unit) = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(px(2f), px(10f), px(2f), px(8f))
+            background = Ui.ripple(a, 14f)
+            contentDescription = text
+            addView(icon(image, Ui.primary, 24f))
+            addView(TextView(a).apply {
+                this.text = text
+                textSize = 12.5f; setTextColor(Ui.TEXT); gravity = Gravity.CENTER
+                maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+                setPadding(0, px(6f), 0, 0)
+            })
+            setOnClickListener { onClick() }
+        }
+        /** A button over the whole width: the icon [image] and its [text]; a [danger] is red. */
+        fun line(image: Int, text: String, danger: Boolean = false, onClick: () -> Unit) = wide(LinearLayout(a).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = px(44f)
+            // moved by the empty margin of the picture, so that it starts where the texts do
+            addView(icon(image, if (danger) Ui.HOT else Ui.primary, 22f).apply { (layoutParams as LinearLayout.LayoutParams).marginStart = -px(3f) })
+            addView(TextView(a).apply {
+                this.text = text
+                textSize = 15f; setTextColor(if (danger) Ui.HOT else Ui.TEXT)
+                setPadding(px(16f), px(4f), 0, px(4f))
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        }, onClick)
+        /**
+         * Make [v] a row to tap in a vertical box. Its ripple is wider than the texts, which stay in line with those around it:
+         * the box must not clip to its padding.
+         */
+        fun <V : View> wide(v: V, onClick: () -> Unit): V = v.apply {
+            background = Ui.ripple(a, 12f)
+            setPadding(px(8f), paddingTop, px(8f), paddingBottom)
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { marginStart = -px(8f); marginEnd = -px(8f) }
+            setOnClickListener { onClick() }
         }
         fun gap(h: Float) = LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(h) }
 }

@@ -73,7 +73,10 @@
     <string name="h_exclude">Не сохранять это приложение в списке (файл, сервер, «Поделиться»), если только вы сами не отметите его и не сохраните выбранное или не поделитесь им. Его строка станет полупрозрачной. Чип «Исключённые» над списком показывает только такие приложения; удерживайте его, чтобы изменить их набор.</string>
     <string name="h_uninstall">Удалить приложение — Android попросит подтвердить.</string>
     <string name="h_copy">Скопировать имя пакета, например для поиска или ссылки.</string>
-    <string name="h_install">Открыть приложение в его магазине, чтобы установить. Своя ссылка или копия APK — кнопками выше.</string>
+    <string name="h_install">Открыть приложение в его магазине, чтобы установить. Если есть ссылка или копия APK, для них есть свои кнопки.</string>
+    <string name="h_card_tags">Ваши группы приложений: по ним можно фильтровать список и сохранять только часть приложений.</string>
+    <string name="h_note">Зачем приложение, какой вход, что настроить после установки. Заметки сохраняются вместе со списком и через WebDAV передаются на другие ваши телефоны.</string>
+    <string name="h_link_add">GitHub, Telegram или сайт, где можно скачать приложение, — пригодится на новом телефоне.</string>
     <string name="h_save">Сохранить список в файл или на сервер, поделиться им, сделать копии APK, сохранить настройки приложения.</string>
     <string name="h_restore">Открыть сохранённый список (из файла или с сервера) — покажет, чего не хватает, — или восстановить настройки.</string>
     <string name="h_status_t">Что защищено</string>
@@ -234,8 +237,8 @@
     <string name="d_system">системное</string>
     <string name="d_status">Сейчас</string>
     <string name="open_app">Открыть</string>
-    <string name="open_store">Страница в магазине</string>
-    <string name="app_settings">О приложении (система)</string>
+    <string name="open_store">Магазин</string>
+    <string name="app_settings">Сведения</string>
     <string name="copy_pkg">Скопировать имя пакета</string>
     <string name="copied">Скопировано</string>
     <string name="install_from">Установить из %s</string>
@@ -279,7 +282,7 @@
     <string name="rv_damaged">Не удалось прочитать заметки и оценки на этом телефоне. Чтобы вернуть их, откройте сохранённый раньше список.</string>
     <string name="rv_not_saved">Не удалось сохранить заметки и оценки — проверьте свободное место на телефоне</string>
     <string name="note_section">Заметка</string>
-    <string name="note_empty">Добавить заметку — зачем приложение, какой вход, что настроить после установки</string>
+    <string name="note_add">Добавить заметку</string>
     <string name="note_hint">Например: вход через Госуслуги; выключить уведомления; резервная копия — Настройки → Экспорт</string>
     <string name="sel_count">Выбрано: %d</string>
     <string name="sel_all">Все</string>
@@ -433,8 +436,7 @@
     <string name="lk_apk">APK-файл</string>
     <string name="lk_site">Сайт</string>
     <string name="lk_section">Где скачать</string>
-    <string name="lk_empty">Ссылок пока нет. Добавьте GitHub, Telegram или сайт — пригодится на новом телефоне.</string>
-    <string name="lk_long_press">Удержание на своей ссылке — изменить или удалить</string>
+    <string name="lk_change">%s: изменить или удалить ссылку</string>
     <string name="lk_from_catalog">из каталога</string>
     <string name="lk_add">Добавить ссылку</string>
     <string name="lk_edit">Ссылка</string>
@@ -528,7 +530,7 @@
     <string name="h_chip_untagged">Показать только приложения, у которых ещё нет меток; нажмите и на метки — добавятся их приложения. Нажмите ещё раз — фильтр снимется.</string>
     <string name="tg_new">+ Новая метка</string>
     <string name="tg_none">Меток пока нет. Создайте метку, чтобы группировать приложения по-своему, фильтровать по ней список и сохранять только её приложения.</string>
-    <string name="tg_card_empty">Добавить метки — чтобы фильтровать список и сохранять часть приложений</string>
+    <string name="tg_card_add">Добавить метки</string>
     <string name="tg_new_title">Новая метка</string>
     <string name="tg_edit_title">Изменить метку</string>
     <string name="tg_name">Название</string>
