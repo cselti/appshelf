@@ -1,6 +1,7 @@
 package io.github.xtratter.appshelf
 
 import io.github.xtratter.uikit.Haptics
+import io.github.xtratter.uikit.Help
 import android.app.AlertDialog
 import android.content.res.ColorStateList
 import android.text.InputFilter
@@ -52,6 +53,14 @@ object TagDialogs {
             addView(kit.label((counts[t] ?: 0).toString(), 15f).apply { setPadding(kit.px(12f), 0, 0, 0) })
         })
         box.addView(row(kit, a.getString(R.string.tg_new), null) { dialog.dismiss(); edit(a, null) { manage(a) } })
+        // only while there is something to suggest: a row that leads nowhere would be worse than none
+        val suggested = SuggestDialog.found(a).sumOf { it.apps.size }
+        if (suggested > 0) box.addView(row(kit, a.getString(R.string.sg_item, suggested), null) { dialog.dismiss(); SuggestDialog.show(a) { manage(a) } }
+            .apply {
+                // two lines for a large font: the number at the end must not be cut off
+                (getChildAt(0) as TextView).maxLines = 2
+                Help.attach(this, R.string.sg_title, R.string.h_suggest)
+            })
         dialog.show()
         Ui.glassDialog(dialog)
     }
@@ -161,7 +170,7 @@ object TagDialogs {
     }
 
     /** Change which apps have which tags, then [done]. This may change the saved list, so the local backup is updated at once, as after leaving an app out. */
-    private fun assign(a: MainActivity, done: () -> Unit, edit: (TagBook, Long) -> TagBook) {
+    internal fun assign(a: MainActivity, done: () -> Unit, edit: (TagBook, Long) -> TagBook) {
         val ok = TagStore.change(a, edit)
         a.refresh()
         done()

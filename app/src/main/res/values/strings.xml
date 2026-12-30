@@ -553,7 +553,7 @@
     <string name="tg_delete_title">Delete the tag “%s”?</string>
     <string name="tg_delete_text">It will be taken off its apps. The apps themselves stay.</string>
     <string name="h_tags">Your own groups of apps. Tap a tag to show only its apps, tap more tags to add theirs; long-press a tag to change its name and colour, choose or save its apps, or delete it.</string>
-    <string name="h_tags_menu">All your tags: create one, change its name and colour, choose or save its apps, or delete it.</string>
+    <string name="h_tags_menu">All your tags: create one, change its name and colour, choose or save its apps, or delete it. “Suggest tags” offers tags for the apps without any, by the kind of app.</string>
     <string name="tg_damaged">The tags on this phone could not be read. To get them back, open an earlier saved list or restore the settings.</string>
     <string name="sc_out_title">Left out of the list</string>
     <string name="sc_out_count">%1$d of %2$d are left out · ticked apps are not saved</string>
@@ -570,6 +570,22 @@
     <string name="tg_delete_limit_off">The saved list is made by this tag. Without it, the apps ticked in “Apps in the list” will be saved.</string>
     <string name="tg_delete_limit_left">The saved list is made by this tag and others. Without it, only apps with these tags will be saved: %s.</string>
     <string name="tg_not_saved">Could not save the tags — check the free space on the phone</string>
+    <string name="cat_games">Games</string>
+    <string name="cat_music">Music</string>
+    <string name="cat_video">Video</string>
+    <string name="cat_photos">Photos</string>
+    <string name="cat_social">Social</string>
+    <string name="cat_news">News</string>
+    <string name="cat_maps">Maps</string>
+    <string name="cat_productivity">Productivity</string>
+    <string name="cat_accessibility">Accessibility</string>
+    <string name="sg_item">Suggest tags… (%d)</string>
+    <string name="sg_title">Suggested tags</string>
+    <string name="sg_text">For apps without tags, by the kind of app. Tap a tag to choose its apps.</string>
+    <string name="sg_add">Add</string>
+    <string name="sg_apps_title">Apps for the tag “%s”</string>
+    <string name="sg_apps_count">%1$d of %2$d will get this tag</string>
+    <string name="h_suggest">Tags for the apps that have none yet, by the kind of app: games, music, maps and so on. Android knows the kind only if the developer of the app or the store has set it. Tap a tag to choose its apps; a tag without apps is not created. Nothing changes before “Add”.</string>
     <string name="st_restored_no_tags">Settings restored, but the tags could not be saved — free some space and try again</string>
     <string name="hi_limited">The other list has only apps with these tags: %s. The phone may have more apps than it shows.</string>
 </resources>

@@ -20,7 +20,7 @@ which apps are missing and opens each one in the right store.
 - **Install date**, version and last update in the app card
 - **Search** by name, package or your notes (tap anywhere on the top bar), **filter chips** by source, tag, favourites, rating and note and for the apps you left out, optional system apps
 - **Tags**: group apps your way — a tag has a name and a colour, an app can have any number of them; tap one or more tags in the row under the source chips
-  to show only their apps, or "Without tags" to find the apps that have none yet; long-press a tag to rename it, change its colour, choose or save its apps, or delete it. Tag names are saved with the list (JSON, CSV, Markdown) and come back when you open a JSON or CSV one; "Apps with tags" in the Save window makes the saved list of the apps with the tags you tick. Tags, with their colours and apps, are also part of the app settings backup
+  to show only their apps, or "Without tags" to find the apps that have none yet; long-press a tag to rename it, change its colour, choose or save its apps, or delete it. Tag names are saved with the list (JSON, CSV, Markdown) and come back when you open a JSON or CSV one; "Apps with tags" in the Save window makes the saved list of the apps with the tags you tick. Tags, with their colours and apps, are also part of the app settings backup. To start quickly, "Suggest tags" in the Tags window (menu ⋮) offers tags for the apps that have none yet, by the kind of app Android knows — games, music, maps and so on: you see the tags, choose their apps, and nothing is tagged before you tap "Add". It works offline; Android knows the kind only where the developer or the store has set it
 - **Save the list** as JSON (to restore later), Markdown (to read, e.g. in Obsidian) or CSV (for spreadsheets), or share it as text
 - **Choose what goes into the list**: "Apps in the list" (checkboxes, search and select all / none) or "Apps with tags" in the Save window; each remembers its ticks, the one you confirm last is used.
   Separately from that, you can mark an app as left out (from its card or the selection bar): it is not offered there and not saved, shared or backed up, whatever its tags, unless you select it in the list yourself. The "Left out" chip shows only these apps; long-press it to change which they are.
@@ -78,6 +78,7 @@ app/src/main/java/io/github/xtratter/appshelf/
 ├── ListFile.kt       ← sorting and JSON / CSV / Markdown files
 ├── ListEdit.kt, ListEditDialog.kt ← editing an opened saved list
 ├── Tags.kt, TagStore.kt, TagDialogs.kt ← tags: logic, storage, windows; Chips.kt — filter chips
+├── Suggest.kt, SuggestDialog.kt ← suggesting tags by the kind of app: rules, window
 ├── SaveChoice.kt     ← what goes into the saved list: ticked apps or tags, apps left out
 ├── Reviews.kt, ReviewStore.kt ← notes, ratings and favourites: logic, storage; NoteDialog.kt, Stars.kt, Heart.kt — the note window, the stars and the heart
 ├── Links.kt, LinkStore.kt ← links to sources: your own, the catalog; WebDAV links.json with links, notes, ratings and favourites
