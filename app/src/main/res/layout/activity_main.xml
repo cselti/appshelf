@@ -54,44 +54,28 @@
                 android:text="@string/search_apps"
                 android:textSize="17sp" />
 
-            <ImageButton android:id="@+id/btnMore" style="@style/BarButton"
-                android:contentDescription="@string/more" android:src="@drawable/ic_more" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/searchBox"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginTop="8dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingLeft="18dp"
-            android:paddingRight="6dp"
-            android:visibility="gone">
-
-            <ImageView
-                android:id="@+id/searchIcon"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:alpha="0.7"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_search" />
-
+            <!-- while searching, the field takes the place of the hint, and the cross that of the menu -->
             <EditText
                 android:id="@+id/searchField"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_marginLeft="12dp"
                 android:layout_weight="1"
                 android:background="@null"
-                android:hint="@string/search_hint"
+                android:hint="@string/search_apps"
                 android:imeOptions="actionSearch"
                 android:importantForAutofill="no"
                 android:inputType="text"
-                android:textSize="16sp" />
+                android:paddingLeft="4dp"
+                android:paddingRight="0dp"
+                android:textSize="17sp"
+                android:visibility="gone" />
+
+            <ImageButton android:id="@+id/btnMore" style="@style/BarButton"
+                android:contentDescription="@string/more" android:src="@drawable/ic_more" />
 
             <ImageButton android:id="@+id/btnSearchClose" style="@style/BarButton"
-                android:contentDescription="@string/close" android:src="@drawable/ic_close" />
+                android:contentDescription="@string/close" android:src="@drawable/ic_close"
+                android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

@@ -59,7 +59,6 @@ class MainActivity : Activity() {
     private lateinit var topScrim: View
     /** Мягкие края списка: сверху (под панелью) и снизу (у края экрана) — плавное размытие. */
     private lateinit var edges: EdgeBlur
-    private lateinit var searchBox: View
     private lateinit var searchField: EditText
     private lateinit var summary: LinearLayout
     internal lateinit var chipsBox: LinearLayout
@@ -69,7 +68,7 @@ class MainActivity : Activity() {
     internal lateinit var reviewsRow: HorizontalScrollView
 
     /** Открыт поиск: сводка и фильтры скрыты, найденное — сразу под строкой поиска. */
-    private val searching get() = searchBox.visibility == View.VISIBLE
+    private val searching get() = searchOpen
     private val adapter = Adapter()
     internal val io = Executors.newSingleThreadExecutor()
     internal val main = Handler(Looper.getMainLooper())
@@ -225,11 +224,9 @@ class MainActivity : Activity() {
         edges.alwaysTop = true; edges.alwaysBottom = true   // размытие под шапкой и у края — всегда, и до прокрутки
         if (Ui.EXPRESSIVE) buildFab()
         topScrim.visibility = View.GONE
-        searchBox = findViewById(R.id.searchBox)
         searchField = findViewById(R.id.searchField)
         val barFill = Ui.withAlpha(Ui.mix(Ui.base, Ui.surface, 0.6f), 0.9f)
         findViewById<View>(R.id.bar).background = GlassDrawable(this, 32f, barFill)
-        searchBox.background = GlassDrawable(this, 26f, barFill)
         topScrim.background = android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(Ui.withAlpha(Ui.base, 0.94f), Ui.withAlpha(Ui.base, 0.7f), Ui.withAlpha(Ui.base, 0f)))
@@ -255,7 +252,7 @@ class MainActivity : Activity() {
         buildSelectionBar()
         // при смене темы и пересоздании: поиск и панель очереди собираем заново из сохранённого состояния
         if (searchOpen) {
-            searchBox.visibility = View.VISIBLE
+            searchInBar(true)
             summary.visibility = View.GONE
             chipsScroll.visibility = View.GONE
             searchField.setText(query)
@@ -347,7 +344,6 @@ class MainActivity : Activity() {
         val tint = android.content.res.ColorStateList.valueOf(Ui.TEXT)
         for (id in intArrayOf(R.id.btnSearch, R.id.btnMore, R.id.btnSearchClose))
             findViewById<ImageButton>(id).imageTintList = tint
-        findViewById<android.widget.ImageView>(R.id.searchIcon).imageTintList = tint
         findViewById<TextView>(R.id.title).setTextColor(Ui.TEXT3)   // подсказка в строке поиска
         searchField.setTextColor(Ui.TEXT)
         searchField.setHintTextColor(Ui.TEXT3)
@@ -407,7 +403,7 @@ class MainActivity : Activity() {
     private fun updateFab() {
         val f = fab ?: return
         val show = restore == null && !selecting && !(::qBar.isInitialized && qBar.visibility == View.VISIBLE) &&
-            searchBox.visibility != View.VISIBLE
+            !searching
         val lp = f.layoutParams as android.widget.FrameLayout.LayoutParams
         if (lp.bottomMargin != insetBottom + dp(16f)) { lp.bottomMargin = insetBottom + dp(16f); f.layoutParams = lp }
         f.visibility = if (show) View.VISIBLE else View.GONE
@@ -437,13 +433,13 @@ class MainActivity : Activity() {
 
     private fun setupTopBar() {
         // вся панель, кроме кнопки ⋮, — поиск приложений: название, пустое место и лупа (тема — в меню ⋮)
-        val toggleSearch = View.OnClickListener { showSearch(searchBox.visibility != View.VISIBLE) }
+        val openSearch = View.OnClickListener { showSearch(true) }
         findViewById<View>(R.id.bar).apply {
-            setOnClickListener(toggleSearch)
+            setOnClickListener(openSearch)
             foreground = Ui.ripple(this@MainActivity, 32f)
         }
-        findViewById<TextView>(R.id.title).setOnClickListener(toggleSearch)
-        findViewById<View>(R.id.btnSearch).setOnClickListener { showSearch(searchBox.visibility != View.VISIBLE) }
+        findViewById<TextView>(R.id.title).setOnClickListener(openSearch)
+        findViewById<View>(R.id.btnSearch).setOnClickListener(openSearch)
         findViewById<View>(R.id.btnSearchClose).setOnClickListener { showSearch(false) }
         findViewById<View>(R.id.btnMore).setOnClickListener { showMenu(it) }
         // справка по удержанию
@@ -463,7 +459,15 @@ class MainActivity : Activity() {
 
     private var searchOpen = false
 
+    /** The top bar is the search field itself: show the input and the cross in it, or the hint and the menu. */
+    private fun searchInBar(on: Boolean) {
+        for (id in intArrayOf(R.id.searchField, R.id.btnSearchClose)) findViewById<View>(id).visibility = if (on) View.VISIBLE else View.GONE
+        for (id in intArrayOf(R.id.title, R.id.btnMore)) findViewById<View>(id).visibility = if (on) View.GONE else View.VISIBLE
+    }
+
+    /** Open the search or, if it is open already, only the keyboard for it; false — close it. */
     private fun showSearch(show: Boolean) {
+        val was = searchOpen
         searchOpen = show
         val imm = getSystemService(InputMethodManager::class.java)
         /** Сводка и фильтры на время поиска прячутся (сам заголовок списка при этом сжимается до нуля). */
@@ -474,13 +478,12 @@ class MainActivity : Activity() {
             list.setSelection(0)
         }
         if (show) {
-            searchBox.visibility = View.VISIBLE
-            layoutFor(true)
+            if (!was) { searchInBar(true); layoutFor(true) }
             searchField.requestFocus()
             imm.showSoftInput(searchField, 0)
         } else {
             imm.hideSoftInputFromWindow(searchField.windowToken, 0)
-            searchBox.visibility = View.GONE
+            searchInBar(false)
             searchField.setText("")
             layoutFor(false)
         }
@@ -904,7 +907,7 @@ class MainActivity : Activity() {
         // «назад»: сначала закрыть поиск, потом выйти из восстановления, потом — из приложения
         when {
             selecting -> clearSelection()
-            searchBox.visibility == View.VISIBLE -> showSearch(false)
+            searching -> showSearch(false)
             restore != null -> closeRestore()
             else -> @Suppress("DEPRECATION") super.onBackPressed()
         }
