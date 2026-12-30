@@ -80,7 +80,8 @@ internal class PlayApi(ctx: Context) {
     }
 
     private fun playHeaders(): Map<String, String> {
-        val headers = profile.headers(Locale.getDefault()).toMutableMap()
+        // in English: the reply may have the name of the category, and only the English names are known here
+        val headers = profile.headers(Locale.US).toMutableMap()
         headers["Authorization"] = "GoogleLogin auth=$token"
         headers["X-DFE-Device-Id"] = account.deviceId
         if (account.consistencyToken.isNotEmpty())

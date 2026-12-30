@@ -47,6 +47,91 @@ object PlayCategory {
     /** Categories of Play that say nothing about what an app is for: no tag is suggested for them. */
     val NONE = setOf("ANDROID_WEAR", "WATCH_FACE", "FAMILY")
 
+    /**
+     * The names of Play's categories as its English pages show them, for a reply that has the name and not the id. The
+     * requests are made in English for this.
+     */
+    private val NAMES = mapOf(
+        "art & design" to "ART_AND_DESIGN", "auto & vehicles" to "AUTO_AND_VEHICLES", "beauty" to "BEAUTY",
+        "books & reference" to "BOOKS_AND_REFERENCE", "business" to "BUSINESS", "comics" to "COMICS", "communication" to "COMMUNICATION",
+        "dating" to "DATING", "education" to "EDUCATION", "entertainment" to "ENTERTAINMENT", "events" to "EVENTS", "finance" to "FINANCE",
+        "food & drink" to "FOOD_AND_DRINK", "health & fitness" to "HEALTH_AND_FITNESS", "house & home" to "HOUSE_AND_HOME",
+        "libraries & demo" to "LIBRARIES_AND_DEMO", "lifestyle" to "LIFESTYLE", "maps & navigation" to "MAPS_AND_NAVIGATION",
+        "medical" to "MEDICAL", "music & audio" to "MUSIC_AND_AUDIO", "news & magazines" to "NEWS_AND_MAGAZINES", "parenting" to "PARENTING",
+        "personalization" to "PERSONALIZATION", "photography" to "PHOTOGRAPHY", "productivity" to "PRODUCTIVITY", "shopping" to "SHOPPING",
+        "social" to "SOCIAL", "sports" to "SPORTS", "tools" to "TOOLS", "travel & local" to "TRAVEL_AND_LOCAL",
+        "video players & editors" to "VIDEO_PLAYERS", "weather" to "WEATHER",
+        // the kinds of games
+        "action" to "GAME_ACTION", "adventure" to "GAME_ADVENTURE", "arcade" to "GAME_ARCADE", "board" to "GAME_BOARD", "card" to "GAME_CARD",
+        "casino" to "GAME_CASINO", "casual" to "GAME_CASUAL", "educational" to "GAME_EDUCATIONAL", "music" to "GAME_MUSIC",
+        "puzzle" to "GAME_PUZZLE", "racing" to "GAME_RACING", "role playing" to "GAME_ROLE_PLAYING", "simulation" to "GAME_SIMULATION",
+        "strategy" to "GAME_STRATEGY", "trivia" to "GAME_TRIVIA", "word" to "GAME_WORD",
+    )
+
+    /** An id of a category inside a longer text, for example in an address that ends with it. */
+    private val INSIDE by lazy { Regex("(?<![A-Za-z_])(GAME_[A-Z_]+|" + (OURS.keys + NONE).sortedByDescending { it.length }.joinToString("|") + ")(?![A-Za-z_])") }
+
+    /** Texts of a document that say other things than its category: the name of the app, its maker, its description. */
+    private val NOT_HERE = setOf("5", "6", "7", "22", "23", "27")
+
+    private const val DEEP = 10
+    private const val MANY = 40
+
+    /** Which category of Play a text names: by its id, by an id inside it, or by its English name. Null — none. */
+    internal fun named(text: String): String? {
+        val t = text.trim()
+        if (t.isEmpty() || t.length > 300) return null
+        if (ID.matches(t)) return t.takeIf { map(it) != null || it in NONE }
+        return INSIDE.find(t)?.value ?: NAMES[t.lowercase()]
+    }
+
+    /**
+     * Every place of a [document] where a text names a category of Play, as the path of field numbers to it and the
+     * category. For a reply that has the category somewhere else than [categoryOf] looks.
+     */
+    internal fun places(document: ProtoMessage): List<Pair<String, String>> {
+        val out = ArrayList<Pair<String, String>>()
+        fun walk(m: ProtoMessage, path: String, depth: Int) {
+            for ((number, data) in m.parts()) {
+                if (out.size >= MANY) return
+                val at = if (path.isEmpty()) "$number" else "$path.$number"
+                if (at in NOT_HERE) continue
+                // a message inside first: its bytes have the texts of its fields in them, and the place must be the field
+                val before = out.size
+                if (depth < DEEP && data.isNotEmpty()) runCatching { walk(ProtoMessage(data), at, depth + 1) }
+                if (out.size == before) named(data.toString(Charsets.UTF_8))?.let { out += at to it }
+            }
+        }
+        walk(document, "", 0)
+        return out
+    }
+
+    /**
+     * The place where most of the [documents] have a category, of at least two of them if there are that many; null —
+     * no such place. Of two places that are as good, the shorter path.
+     */
+    internal fun learn(documents: List<ProtoMessage>): String? {
+        val count = HashMap<String, Int>()
+        for (d in documents) for (path in places(d).map { it.first }.distinct()) count[path] = (count[path] ?: 0) + 1
+        val need = minOf(2, documents.size)
+        return count.filterValues { it >= need }.entries.sortedWith(compareBy({ -it.value }, { it.key.length }, { it.key })).firstOrNull()?.key
+    }
+
+    /** The category that a [document] has at the place [path] ([learn]); empty — none there. */
+    internal fun categoryAt(document: ProtoMessage, path: String): String {
+        var level = listOf(document)
+        val numbers = path.split('.').map { it.toInt() }
+        for ((i, number) in numbers.withIndex()) {
+            val parts = level.flatMap { m -> m.parts().filter { it.first == number }.map { it.second } }
+            if (i == numbers.lastIndex) return parts.firstNotNullOfOrNull { named(it.toString(Charsets.UTF_8)) }.orEmpty()
+            level = parts.mapNotNull { runCatching { ProtoMessage(it) }.getOrNull() }
+        }
+        return ""
+    }
+
+    /** The document of a reply about one app; null — the reply has none. */
+    internal fun document(payload: ProtoMessage): ProtoMessage? = payload.message(PAYLOAD_DETAILS)?.message(4)
+
     /** The categories of Play that are known here, without the kinds of games. */
     val KNOWN: Set<String> get() = OURS.keys + NONE
 
@@ -118,7 +203,7 @@ object PlayCategory {
     }
 
     /** The category in a reply to «details» of one app; null — the reply has no app. */
-    internal fun single(payload: ProtoMessage): String? = payload.message(PAYLOAD_DETAILS)?.message(4)?.let { categoryOf(it) }
+    internal fun single(payload: ProtoMessage): String? = document(payload)?.let { categoryOf(it) }
 
     /**
      * For the log, when Google changes the reply: which fields the first app has, as numbers, and where in it there are

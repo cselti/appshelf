@@ -113,6 +113,42 @@ class PlayTest {
             PlayCategory.shape(PlayCategory.payload(reply.bytes())))
     }
 
+    /** A document that has its category where nobody expects it: as an id, inside an address, or as an English name. */
+    private fun odd(pkg: String, text: String?) = ProtoWriter().text(1, pkg).text(5, "Tools").text(6, "Finance").text(7, "A game. PUZZLE and TOOLS")
+        .message(13, ProtoWriter().message(1, ProtoWriter().text(1, "Maker")))
+        .message(48, ProtoWriter().number(1, 7).message(3, ProtoWriter().apply { if (text != null) text(2, text) }).text(9, "https://example.org/about"))
+
+    private fun read(w: ProtoWriter) = ProtoMessage(w.bytes())
+
+    @Test fun findsTheCategoryWhereverTheReplyHasIt() {
+        assertEquals("TOOLS", PlayCategory.named("TOOLS"))
+        assertEquals("GAME_PUZZLE", PlayCategory.named(" GAME_PUZZLE "))
+        assertEquals("FINANCE", PlayCategory.named("https://play.google.com/store/apps/category/FINANCE?hl=en"))
+        assertEquals("GAME_ROLE_PLAYING", PlayCategory.named("browse?cat=GAME_ROLE_PLAYING&c=3"))
+        assertEquals("MAPS_AND_NAVIGATION", PlayCategory.named("Maps & Navigation"))
+        assertEquals("GAME_PUZZLE", PlayCategory.named("puzzle"))
+        for (other in listOf("", "HUF", "DETAILS_PAGE", "Tools for everybody", "com.tools.app", "TOOLSET", "MY_TOOLS", "x".repeat(400) + " TOOLS"))
+            assertNull(other, PlayCategory.named(other))
+        // the name of the app, its maker and its description are not looked at, although they name categories here
+        assertEquals(listOf("48.3.2" to "WEATHER"), PlayCategory.places(read(odd("a", "WEATHER"))))
+        assertEquals(emptyList<Pair<String, String>>(), PlayCategory.places(read(odd("a", null))))
+    }
+
+    @Test fun learnsThePlaceFromSeveralAppsAndReadsItThere() {
+        val docs = listOf(odd("a", "category/TOOLS"), odd("b", "Finance"), odd("c", null)).map { read(it) }
+        assertEquals("48.3.2", PlayCategory.learn(docs))
+        assertEquals(listOf("TOOLS", "FINANCE", ""), docs.map { PlayCategory.categoryAt(it, "48.3.2") })
+        assertEquals("", PlayCategory.categoryAt(docs[0], "48.4.2"))
+        assertEquals("", PlayCategory.categoryAt(docs[0], "13.1.1"))
+        // one app of three is not enough to trust a place, one of one is
+        assertNull(PlayCategory.learn(listOf(odd("a", "TOOLS"), odd("b", null), odd("c", null)).map { read(it) }))
+        assertEquals("48.3.2", PlayCategory.learn(listOf(read(odd("a", "TOOLS")))))
+        assertNull(PlayCategory.learn(emptyList()))
+        // of two places that are as good, the shorter one
+        val two = listOf("TOOLS", "SOCIAL").map { read(odd("a", it).text(50, it)) }
+        assertEquals("50", PlayCategory.learn(two))
+    }
+
     // ---------- categories ----------
 
     @Test fun everyKindOfGameIsAGame() {

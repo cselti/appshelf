@@ -17,6 +17,8 @@ object PlayCategories {
     private const val ENOUGH = 3
     /** Between requests for single apps, milliseconds. */
     private const val PAUSE = 150L
+    /** Apps asked about one by one before their answers are saved and the progress is shown. */
+    private const val GROUP = 10
 
     private var answers: Map<String, String>? = null
 
@@ -79,41 +81,50 @@ object PlayCategories {
     private fun run(ctx: Context, pkgs: List<String>, j: Job, tell: () -> Unit) {
         val api = PlayApi(ctx)
         api.connect()
-        // null — not known yet: does the reply for several apps have categories, or must each app be asked about?
-        var single: Boolean? = null
         val unknown = HashSet<String>()
-        for (chunk in pkgs.chunked(CHUNK)) {
-            if (j.stop) return
-            val payload = api.bulk(chunk)
-            var got = PlayCategory.bulk(payload)
-            if (single == null && got.size >= ENOUGH) {
-                single = got.values.all { it.isEmpty() }
-                // what a first reply looks like, without anything about the apps: to see it if Google changes the reply
-                android.util.Log.d("AppShelf", "play: ${chunk.size} asked, ${got.size} came, ${got.count { it.value.isNotEmpty() }} with a category; " +
-                    PlayCategory.shape(payload))
-                if (single) {
-                    val probe = got.keys.take(ENOUGH).map { api.details(it) }
-                    val named = probe.count { p -> p != null && !PlayCategory.single(p).isNullOrEmpty() }
-                    android.util.Log.d("AppShelf", "play: $ENOUGH asked one by one, $named with a category; " +
-                        (probe.firstNotNullOfOrNull { it }?.let { PlayCategory.shape(it) } ?: "no reply"))
-                    if (named == 0) throw PlayException("The Play reply has no categories", kind = PlayException.Kind.NO_CATEGORIES)
-                }
+        fun keep(answers: Map<String, String>) {
+            if (!add(ctx, answers)) throw IOException("The answers could not be saved")
+            unknown += answers.values.filter { it.isNotEmpty() && PlayCategory.map(it) == null && it !in PlayCategory.NONE }
+            j.found += answers.count { it.value.isNotEmpty() }
+            j.done += answers.size
+            tell()
+        }
+
+        // The reply about several apps at once: enough if it has categories, and it shows which apps Play has at all.
+        val first = pkgs.take(CHUNK)
+        val payload = api.bulk(first)
+        val got = PlayCategory.bulk(payload)
+        val bulk = got.size < ENOUGH || got.values.any { it.isNotEmpty() }
+        // what a first reply looks like, without anything about the apps: to see it if Google changes the reply
+        android.util.Log.d("AppShelf", "play: ${first.size} asked, ${got.size} came, ${got.count { it.value.isNotEmpty() }} with a category; " +
+            PlayCategory.shape(payload))
+        if (bulk) {
+            // an app that did not come back is not on Play: remembered too, so that it is not asked about again
+            keep(first.associateWith { got[it].orEmpty() })
+            for (chunk in pkgs.drop(CHUNK).chunked(CHUNK)) {
+                if (j.stop) return
+                val more = PlayCategory.bulk(api.bulk(chunk))
+                keep(chunk.associateWith { more[it].orEmpty() })
             }
-            if (single == true) {
-                val one = LinkedHashMap<String, String>()
-                for (pkg in got.keys) {
+        } else {
+            // It has none: each app is asked about on its own. Where that reply has the category is learned from the
+            // first of them, because Google moves it; nothing is kept if it cannot be found.
+            val probe = got.keys.take(ENOUGH).mapNotNull { api.details(it)?.let { p -> PlayCategory.document(p) } }
+            val known = probe.count { PlayCategory.categoryOf(it).isNotEmpty() }
+            val place = if (known > 0) null else PlayCategory.learn(probe)
+            android.util.Log.d("AppShelf", "play: ${probe.size} asked one by one, $known with a category where it used to be, " +
+                "learned place ${place ?: "none"}, places ${probe.map { d -> PlayCategory.places(d).map { it.first } }}")
+            if (known == 0 && place == null) throw PlayException("The Play reply has no categories", kind = PlayException.Kind.NO_CATEGORIES)
+            for (group in pkgs.chunked(GROUP)) {
+                val answers = LinkedHashMap<String, String>()
+                for (pkg in group) {
                     if (j.stop) return
-                    one[pkg] = api.category(pkg).orEmpty()
+                    val document = api.details(pkg)?.let { PlayCategory.document(it) }
+                    answers[pkg] = if (document == null) "" else PlayCategory.categoryOf(document).ifEmpty { place?.let { PlayCategory.categoryAt(document, it) }.orEmpty() }
                     Thread.sleep(PAUSE)
                 }
-                got = one
+                keep(answers)
             }
-            // an app that did not come back is not on Play: remembered too, so that it is not asked about again
-            if (!add(ctx, chunk.associateWith { got[it].orEmpty() })) throw IOException("The answers could not be saved")
-            unknown += got.values.filter { it.isNotEmpty() && PlayCategory.map(it) == null && it !in PlayCategory.NONE }
-            j.found += got.count { it.value.isNotEmpty() }
-            j.done += chunk.size
-            tell()
         }
         if (unknown.isNotEmpty()) android.util.Log.d("AppShelf", "play: categories that are not known here: ${unknown.sorted()}")
     }
