@@ -43,12 +43,16 @@ class PlayTest {
 
     // ---------- replies ----------
 
-    private fun document(pkg: String, category: String? = null, type: String? = null, details: Boolean = true): ProtoWriter {
+    /** A document as Play sends it now: the category is in the annotations. [old] — as it was once, in the details of the app. */
+    private fun document(pkg: String, category: String? = null, type: String? = null, details: Boolean = true, old: Boolean = false): ProtoWriter {
         val app = ProtoWriter().text(1, "Maker")
-        if (category != null) app.text(7, category)
-        if (type != null) app.text(18, type)
+        val info = ProtoWriter()
+        if (category != null) if (old) app.text(7, category) else info.text(2, category)
+        if (type != null) if (old) app.text(18, type) else info.text(1, type)
         val d = ProtoWriter().text(1, pkg).text(5, "Title of $pkg")
-        return if (details) d.message(13, ProtoWriter().message(1, app)) else d
+        if (!details) return d
+        d.message(13, ProtoWriter().message(1, app))
+        return if (old || (category == null && type == null)) d else d.message(15, ProtoWriter().text(18, "https://policy").message(53, info))
     }
 
     private fun bulkReply(vararg documents: ProtoWriter): ByteArray {
@@ -67,6 +71,11 @@ class PlayTest {
         assertEquals(emptyMap<String, String>(), PlayCategory.bulk(PlayCategory.payload(bulkReply())))
     }
 
+    @Test fun readsTheCategoryAlsoWhereOlderRepliesHadIt() {
+        val reply = bulkReply(document("com.tool", "TOOLS", "APPLICATION", old = true), document("com.old", type = "GAME", old = true))
+        assertEquals(mapOf("com.tool" to "TOOLS", "com.old" to "GAME"), PlayCategory.bulk(PlayCategory.payload(reply)))
+    }
+
     @Test fun readsTheCategoryOfOneApp() {
         fun reply(d: ProtoWriter?) = ProtoWriter().message(1, ProtoWriter().message(2, ProtoWriter().apply { if (d != null) message(4, d) })).bytes()
         assertEquals("FINANCE", PlayCategory.single(PlayCategory.payload(reply(document("com.bank", "FINANCE")))))
@@ -75,6 +84,9 @@ class PlayTest {
         // the first of several, and blanks do not count
         val two = ProtoWriter().text(1, "p").message(13, ProtoWriter().message(1, ProtoWriter().text(7, " ").text(7, "WEATHER").text(7, "TOOLS")))
         assertEquals("WEATHER", PlayCategory.single(PlayCategory.payload(reply(two))))
+        // the annotations come before the details of the app
+        val both = two.message(15, ProtoWriter().message(53, ProtoWriter().text(1, "APPLICATION").text(2, "FINANCE")))
+        assertEquals("FINANCE", PlayCategory.single(PlayCategory.payload(reply(both))))
     }
 
     @Test fun errorOfTheServerAndEmptyReply() {
@@ -87,10 +99,18 @@ class PlayTest {
         assertEquals(PlayException.Kind.EMPTY, assertThrows(PlayException::class.java) { PlayCategory.payload(ByteArray(0)) }.kind)
     }
 
-    @Test fun logLineHasNumbersOfFieldsOnly() {
+    @Test fun logLineHasNumbersOfFieldsAndIdsOfCategoriesOnly() {
         val shape = PlayCategory.shape(PlayCategory.payload(bulkReply(document("com.secret.app", "TOOLS", "APPLICATION"))))
-        assertEquals("document [1, 5, 13], app [1, 7, 18]", shape)
-        assertFalse("secret" in shape)
+        assertEquals("document [1, 5, 13, 15], app [1], annotations [18, 53], ids [15.53.2=TOOLS, 15.53.1=APPLICATION]", shape)
+        // neither the package, nor the title, the maker or an address
+        for (hidden in listOf("secret", "Title", "Maker", "policy")) assertFalse(hidden, hidden in shape)
+        val old = PlayCategory.shape(PlayCategory.payload(bulkReply(document("com.secret.app", "TOOLS", "APPLICATION", old = true))))
+        assertEquals("document [1, 5, 13], app [1, 7, 18], annotations none, ids [13.1.7=TOOLS, 13.1.18=APPLICATION]", old)
+        // a reply about one app, with the category in a place that is not read yet
+        val odd = ProtoWriter().text(1, "com.secret.app").message(13, ProtoWriter().message(1, ProtoWriter().text(1, "Maker")))
+        val reply = ProtoWriter().message(1, ProtoWriter().message(2, ProtoWriter().message(4, odd).message(9, ProtoWriter().text(3, "FINANCE"))))
+        assertEquals("payload [2], details [4, 9], document [1, 13], app [1], annotations none, ids [2.9.3=FINANCE]",
+            PlayCategory.shape(PlayCategory.payload(reply.bytes())))
     }
 
     // ---------- categories ----------

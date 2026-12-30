@@ -94,8 +94,13 @@ object PlayCategories {
                 // what a first reply looks like, without anything about the apps: to see it if Google changes the reply
                 android.util.Log.d("AppShelf", "play: ${chunk.size} asked, ${got.size} came, ${got.count { it.value.isNotEmpty() }} with a category; " +
                     PlayCategory.shape(payload))
-                if (single && got.keys.take(ENOUGH).all { api.category(it).isNullOrEmpty() })
-                    throw PlayException("The Play reply has no categories", kind = PlayException.Kind.NO_CATEGORIES)
+                if (single) {
+                    val probe = got.keys.take(ENOUGH).map { api.details(it) }
+                    val named = probe.count { p -> p != null && !PlayCategory.single(p).isNullOrEmpty() }
+                    android.util.Log.d("AppShelf", "play: $ENOUGH asked one by one, $named with a category; " +
+                        (probe.firstNotNullOfOrNull { it }?.let { PlayCategory.shape(it) } ?: "no reply"))
+                    if (named == 0) throw PlayException("The Play reply has no categories", kind = PlayException.Kind.NO_CATEGORIES)
+                }
             }
             if (single == true) {
                 val one = LinkedHashMap<String, String>()

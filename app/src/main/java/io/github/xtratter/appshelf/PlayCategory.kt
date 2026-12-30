@@ -67,12 +67,18 @@ object PlayCategory {
     private const val DISPLAY_ERROR = 2
     private const val PAYLOAD_DETAILS = 2
     private const val PAYLOAD_BULK_DETAILS = 19
-    // of a document, and of its details of an app
+    // of a document; the category is in its annotations, and in older replies in its details of an app
     private const val DOC_ID = 1
     private const val DOC_DETAILS = 13
+    private const val DOC_ANNOTATIONS = 15
+    private const val CATEGORY_INFO = 53
+    private const val INFO_TYPE = 1
+    private const val INFO_CATEGORY = 2
     private const val APP_DETAILS = 1
     private const val APP_CATEGORY = 7
     private const val APP_TYPE = 18
+    /** What an id of a category or a type looks like: TOOLS, GAME_PUZZLE, APPLICATION. */
+    private val ID = Regex("[A-Z][A-Z0-9_]{2,40}")
 
     /** Reads a ResponseWrapper and returns its payload. An error message from the server becomes an exception. */
     internal fun payload(reply: ByteArray): ProtoMessage {
@@ -88,11 +94,16 @@ object PlayCategory {
 
     private fun app(document: ProtoMessage) = document.message(DOC_DETAILS)?.message(APP_DETAILS)
 
+    private fun info(document: ProtoMessage) = document.message(DOC_ANNOTATIONS)?.message(CATEGORY_INFO)
+
     /** The category of a document; empty — it has none. Of an app with only «game or not», a game is still a game. */
     internal fun categoryOf(document: ProtoMessage): String {
-        val app = app(document) ?: return ""
-        return app.texts(APP_CATEGORY).firstOrNull { it.isNotBlank() }?.trim()
-            ?: if (app.text(APP_TYPE).equals("GAME", ignoreCase = true)) "GAME" else ""
+        val info = info(document)
+        val app = app(document)
+        val named = info?.text(INFO_CATEGORY)?.trim().orEmpty().ifEmpty { app?.texts(APP_CATEGORY)?.firstOrNull { it.isNotBlank() }?.trim().orEmpty() }
+        if (named.isNotEmpty()) return named
+        val game = info?.text(INFO_TYPE).equals("GAME", ignoreCase = true) || app?.text(APP_TYPE).equals("GAME", ignoreCase = true)
+        return if (game) "GAME" else ""
     }
 
     /** The apps of a reply to «bulkDetails» with their categories. An app that Play does not have is not in it. */
@@ -109,11 +120,34 @@ object PlayCategory {
     /** The category in a reply to «details» of one app; null — the reply has no app. */
     internal fun single(payload: ProtoMessage): String? = payload.message(PAYLOAD_DETAILS)?.message(4)?.let { categoryOf(it) }
 
-    /** For the log: which fields the details of the first app have. Numbers only, nothing of their content. */
+    /**
+     * For the log, when Google changes the reply: which fields the first app has, as numbers, and where in it there are
+     * texts that look like the id of a category. Nothing else of the content, so nothing about the user or the app.
+     */
     internal fun shape(payload: ProtoMessage): String {
-        val document = payload.message(PAYLOAD_BULK_DETAILS)?.messages(1)?.firstNotNullOfOrNull { it.message(1) }
-            ?: payload.message(PAYLOAD_DETAILS)?.message(4) ?: return "no document"
-        return "document ${document.numbers()}, app ${app(document)?.numbers() ?: "none"}"
+        val one = payload.message(PAYLOAD_DETAILS)
+        val document = payload.message(PAYLOAD_BULK_DETAILS)?.messages(1)?.firstNotNullOfOrNull { it.message(1) } ?: one?.message(4)
+        val ids = ArrayList<String>()
+        // of a reply about one app, all of it: the document may be somewhere else in it than expected
+        (if (one != null) payload else document)?.let { ids(it, "", 0, ids) }
+        val reply = if (one == null) "" else "payload ${payload.numbers()}, details ${one.numbers()}, "
+        if (document == null) return reply + "no document, ids $ids"
+        return reply + "document ${document.numbers()}, app ${app(document)?.numbers() ?: "none"}, " +
+            "annotations ${document.message(DOC_ANNOTATIONS)?.numbers() ?: "none"}, ids $ids"
+    }
+
+    private const val DEPTH = 8
+    private const val IDS = 60
+
+    private fun ids(m: ProtoMessage, path: String, depth: Int, out: MutableList<String>) {
+        for ((number, data) in m.parts()) {
+            if (out.size >= IDS) return
+            val at = if (path.isEmpty()) "$number" else "$path.$number"
+            val text = data.toString(Charsets.UTF_8)
+            if (ID.matches(text)) out += "$at=$text"
+            // any bytes may read as a message by chance: that only adds a line to a log
+            else if (depth < DEPTH && data.isNotEmpty()) runCatching { ids(ProtoMessage(data), at, depth + 1, out) }
+        }
     }
 
     // ---------- the answers on the phone ----------

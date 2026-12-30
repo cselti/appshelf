@@ -53,12 +53,15 @@ internal class PlayApi(ctx: Context) {
     fun bulk(packages: List<String>): ProtoMessage =
         PlayCategory.payload(call("bulkDetails", ProtoWriter().texts(1, packages.sorted()).flag(3, true).bytes()))
 
-    /** The category of one app, for when the reply for several has none; null — Play does not have the app. */
-    fun category(pkg: String): String? = try {
-        PlayCategory.single(PlayCategory.payload(call("details?doc=" + Uri.encode(pkg), null)))
+    /** The details of one app: the reply for several has less in it. Null — Play does not have the app. */
+    fun details(pkg: String): ProtoMessage? = try {
+        PlayCategory.payload(call("details?doc=" + Uri.encode(pkg), null))
     } catch (e: PlayException) {
         if (e.code == 404) null else throw e
     }
+
+    /** The category of one app; null — Play does not have the app. */
+    fun category(pkg: String): String? = details(pkg)?.let { PlayCategory.single(it) }
 
     /** Send a request with the account's token. Without a [body], it is a GET request. */
     private fun call(path: String, body: ByteArray?): ByteArray {

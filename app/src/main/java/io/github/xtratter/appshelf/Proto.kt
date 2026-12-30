@@ -3,7 +3,7 @@ package io.github.xtratter.appshelf
 import java.io.ByteArrayOutputStream
 
 // Taken from Zero Apps (https://github.com/AbsoluteXYZero/ZeroApps, GPL-3.0-or-later), which is based on AppShelf;
-// ProtoMessage.numbers was added here. No Android dependencies, covered by unit tests.
+// ProtoMessage.numbers and ProtoMessage.parts were added here. No Android dependencies, covered by unit tests.
 
 /** Writes the few protocol buffer messages that the Play requests need. */
 internal class ProtoWriter {
@@ -118,6 +118,9 @@ internal class ProtoMessage(data: ByteArray) {
 
     /** Which fields the message has, without their values: enough to see in a log what Google sends. */
     fun numbers(): List<Int> = fields.map { it.number }.distinct().sorted()
+
+    /** The fields that are text, bytes or a message inside, in their order, with their numbers. */
+    fun parts(): List<Pair<Int, ByteArray>> = fields.mapNotNull { f -> f.data?.let { f.number to it } }
 
     fun number(field: Int): Long = fields.lastOrNull { it.number == field }?.value ?: 0L
     fun flag(field: Int): Boolean = number(field) != 0L
