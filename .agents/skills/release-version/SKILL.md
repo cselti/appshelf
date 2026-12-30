@@ -27,26 +27,31 @@ Follows AppShelf's established two-commit release pattern (release commit + tag,
    - Add `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`
    - Add `fastlane/metadata/android/ru-RU/changelogs/<versionCode>.txt`
 
-4. **Build and verify**
+4. **Renew the table of F-Droid's categories**
+   - Run `python3 tools/fdroid_categories.py` (it downloads F-Droid's index, about 80 MB, into a temporary folder) and commit `data/categories.txt` if it changed.
+   - If the script stops on a category that it does not know, add it to its table first, and a new `Category` to `Suggest.kt` with names in both languages if none of ours fits.
+   - The app downloads this file from the main branch, so it reaches users only after `main` is pushed.
+
+5. **Build and verify**
    - Run `./gradlew testDebugUnitTest assembleRelease`.
    - Optionally inspect the release APK with `android analyze app/build/outputs/apk/release/app-release-unsigned.apk` (if `android` CLI is installed) to verify version, permissions, and size.
 
-5. **Create release commit and tag (only when requested)**
+6. **Create release commit and tag (only when requested)**
    - Commit the version bump, changelogs, and Fastlane notes:
      `Version <versionName>: <short summary>`
    - Tag the release commit locally:
      `git tag v<versionName>`
    - Capture the full commit SHA with `git rev-parse HEAD`.
 
-6. **Update F-Droid metadata in a follow-up commit** (only for a release of the original app: the file has its package name and repository, not those of the fork `io.github.cselti.appshelf`)
+7. **Update F-Droid metadata in a follow-up commit** (only for a release of the original app: the file has its package name and repository, not those of the fork `io.github.cselti.appshelf`)
    - Update `docs/fdroid/io.github.xtratter.appshelf.yml`:
      - `Builds[0].versionName`: `<versionName>`
      - `Builds[0].versionCode`: `<versionCode>`
-     - `Builds[0].commit`: full SHA of the release commit from step 5
+     - `Builds[0].commit`: full SHA of the release commit from step 6
      - `CurrentVersion`: `<versionName>`
      - `CurrentVersionCode`: `<versionCode>`
    - Commit message: `F-Droid metadata: <versionName>`.
 
-7. **Hand off to the user**
+8. **Hand off to the user**
    - Summarize the commits, tag, and test/build status.
    - Remind the user to push `main` and `v<versionName>` manually if they want to publish the release.

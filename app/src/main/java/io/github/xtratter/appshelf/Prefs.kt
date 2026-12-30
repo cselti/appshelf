@@ -48,7 +48,7 @@ class Prefs(ctx: Context) {
             "sync_next", "sync_last", "sync_ok", "sync_msg", "sync_pending", "links_dirty", "links_synced",
             "local_next", "local_last", "local_ok", "local_msg", "local_pending", "local_last_hash",
             "local_last_doc", "local_launch_at", "local_launch_doc",
-            "upd_notified", "catalog_fetched", "catalog_fetched_url", "catalog_etag", "apk_last", "apk_last_count", "settings_saved")
+            "upd_notified", "catalog_fetched", "catalog_fetched_url", "catalog_etag", "fdroid_etag", "apk_last", "apk_last_count", "settings_saved")
     }
 
     var theme: String
@@ -214,6 +214,8 @@ class Prefs(ctx: Context) {
     var catalogFetched by long("catalog_fetched", 0L)
     var catalogFetchedUrl by str("catalog_fetched_url", "")
     var catalogEtag by str("catalog_etag", "")
+    /** Of the table of F-Droid's categories on this phone ([FdroidCategories]): to ask the server only for a newer one. */
+    var fdroidEtag by str("fdroid_etag", "")
     /** Свои ссылки изменены, но ещё не отправлены на WebDAV; когда последний раз сливали с сервером. */
     var linksDirty by bool("links_dirty", false)
     var linksSynced by long("links_synced", 0L)

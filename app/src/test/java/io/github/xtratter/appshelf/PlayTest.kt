@@ -133,9 +133,10 @@ class PlayTest {
         assertEquals(Category.SOCIAL, PlayCategory.map("COMMUNICATION"))
         assertNull("a category that Play adds later", PlayCategory.map("ROBOTS"))
         assertNull(PlayCategory.map(""))
-        // every category of ours except the one only Android has can come from Play
+        // every category of ours can come from Play, except the one only Android has and those of the table of F-Droid
         val reached = play.mapNotNull { PlayCategory.map(it) }.toSet() + Category.GAMES
-        assertEquals(Category.entries.toSet() - Category.ACCESSIBILITY, reached)
+        val others = setOf(Category.ACCESSIBILITY, Category.SECURITY, Category.DEVELOPMENT, Category.INTERNET, Category.MEDIA)
+        assertEquals(Category.entries.toSet() - others, reached)
     }
 
     // ---------- answers ----------

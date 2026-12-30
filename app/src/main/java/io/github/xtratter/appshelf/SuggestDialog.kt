@@ -40,15 +40,20 @@ object SuggestDialog {
         Category.DESIGN -> R.string.cat_design
         Category.VEHICLES -> R.string.cat_vehicles
         Category.PERSONALIZATION -> R.string.cat_personalization
+        Category.SECURITY -> R.string.cat_security
+        Category.DEVELOPMENT -> R.string.cat_development
+        Category.INTERNET -> R.string.cat_internet
+        Category.MEDIA -> R.string.cat_media
     }
 
     /**
-     * What kind an app is, with all that is known on this phone. The link catalog first: there a person has set it. Then
-     * the answer of Google Play, and last what Android has itself.
+     * What kind an app is, with all that is known on this phone. The link catalog first: there a person has set it for
+     * this very app. Then the table of F-Droid, then the answer of Google Play, and last what Android has itself.
      */
     fun kind(ctx: Context): (AppInfo) -> Category? {
         val catalog = LinkStore.catalogCategories(ctx)
-        return Suggest.first({ catalog[it.pkg] }, PlayCategory.kind(PlayCategories.answers(ctx)))
+        val fdroid = FdroidCategories.table(ctx)
+        return Suggest.first({ catalog[it.pkg] }, { fdroid[it.pkg] }, PlayCategory.kind(PlayCategories.answers(ctx)))
     }
 
     /** What can be suggested now: for the visible apps of this phone, so nothing while a saved list is open. */
@@ -92,14 +97,16 @@ object SuggestDialog {
                 })
             }
             if (found.isEmpty()) rows.addView(kit.label(a.getString(R.string.sg_none), color = Ui.TEXT3, top = 6f))
-            // Google Play knows more kinds of apps, but only if the user asks it
-            PlayDialog.line(a)?.let { line ->
-                if (found.isNotEmpty()) rows.addView(kit.divider())
-                rows.addView(TagDialogs.row(kit, line, null) { dialog.dismiss(); PlayDialog.open(a) }.apply {
-                    (getChildAt(0) as TextView).maxLines = 3
-                    Help.attach(this, R.string.pl_title, R.string.h_play)
-                })
-            }
+            // others know more kinds of apps, but only if the user asks them
+            fun ask(line: String, title: Int, help: Int, open: () -> Unit) = rows.addView(TagDialogs.row(kit, line, null) { dialog.dismiss(); open() }.apply {
+                (getChildAt(0) as TextView).maxLines = 3
+                Help.attach(this, title, help)
+            })
+            val play = PlayDialog.line(a)
+            val fdroid = FdroidDialog.line(a)
+            if (found.isNotEmpty() && (play != null || fdroid != null)) rows.addView(kit.divider())
+            if (play != null) ask(play, R.string.pl_title, R.string.h_play) { PlayDialog.open(a) }
+            if (fdroid != null) ask(fdroid, R.string.fd_title, R.string.h_fdroid) { FdroidDialog.open(a) }
             Haptics.attachAll(rows)
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = now.any { it.apps.isNotEmpty() }
         }

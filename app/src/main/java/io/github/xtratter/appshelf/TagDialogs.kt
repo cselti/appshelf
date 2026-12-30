@@ -57,7 +57,7 @@ object TagDialogs {
         // only while there is something to suggest: a row that leads nowhere would be worse than none
         val suggested = SuggestDialog.found(a).sumOf { it.apps.size }
         val item = if (suggested > 0) a.getString(R.string.sg_item, suggested) else a.getString(R.string.sg_item_ask)
-        if (suggested > 0 || PlayDialog.line(a) != null) box.addView(row(kit, item, null) { dialog.dismiss(); SuggestDialog.show(a) { manage(a) } }
+        if (suggested > 0 || PlayDialog.line(a) != null || FdroidDialog.line(a) != null) box.addView(row(kit, item, null) { dialog.dismiss(); SuggestDialog.show(a) { manage(a) } }
             .apply {
                 // two lines for a large font: the number at the end must not be cut off
                 (getChildAt(0) as TextView).maxLines = 2

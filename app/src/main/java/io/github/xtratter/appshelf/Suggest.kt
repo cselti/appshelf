@@ -4,7 +4,7 @@ import kotlin.random.Random
 
 /**
  * What kind of app it is, for suggesting tags. The list is our own: whatever knows categories of apps is mapped to it:
- * Android itself ([of]) and Google Play ([PlayCategory]). The [id] is what files store, so it never changes; the names on
+ * Android itself ([of]), Google Play ([PlayCategory]), the link catalog and the table of F-Droid ([FdroidTable]). The [id] is what files store, so it never changes; the names on
  * the screen are strings. New values go to the end. No Android dependencies, covered by unit tests.
  */
 enum class Category(val id: String) {
@@ -13,7 +13,9 @@ enum class Category(val id: String) {
     // these Android does not have
     TOOLS("tools"), FINANCE("finance"), SHOPPING("shopping"), HEALTH("health"), EDUCATION("education"), BOOKS("books"),
     TRAVEL("travel"), FOOD("food"), WEATHER("weather"), SPORTS("sports"), LIFESTYLE("lifestyle"), DESIGN("design"),
-    VEHICLES("vehicles"), PERSONALIZATION("personalization");
+    VEHICLES("vehicles"), PERSONALIZATION("personalization"),
+    // these come only from the table of F-Droid
+    SECURITY("security"), DEVELOPMENT("development"), INTERNET("internet"), MEDIA("media");
 
     companion object {
         /** In the order of the numbers of ApplicationInfo.category: CATEGORY_GAME is 0, CATEGORY_ACCESSIBILITY is 8. */
