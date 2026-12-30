@@ -150,7 +150,7 @@ internal class FabMenu(private val a: MainActivity, root: FrameLayout) {
         scrim.takeCopy()
         menu.scrollTo(0, 0)
         describe()
-        moveTo(1f, 260)
+        moveTo(1f, 200)
     }
 
     /** False — it was not open. */
