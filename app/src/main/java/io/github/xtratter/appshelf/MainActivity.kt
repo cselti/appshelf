@@ -94,6 +94,8 @@ class MainActivity : Activity() {
     internal var filter: Source? = null
     /** Filter by tags: apps with at least one of these; works together with [filter]. */
     internal var tagFilter: Set<String> = emptySet()
+    /** Also, or only, apps without tags; adds up with [tagFilter]. */
+    internal var untagged = false
     /** Filter by rating: apps with one of these; and only apps with a note. */
     internal var rateFilter: Set<Int> = emptySet()
     internal var onlyNotes = false
@@ -151,6 +153,7 @@ class MainActivity : Activity() {
         outState.putBoolean("searchOpen", searchOpen)
         outState.putString("filter", filter?.name)
         outState.putStringArrayList("tagFilter", ArrayList(tagFilter))
+        outState.putBoolean("untagged", untagged)
         outState.putIntegerArrayList("rateFilter", ArrayList(rateFilter))
         outState.putBoolean("onlyNotes", onlyNotes)
         outState.putBoolean("onlyLeftOut", onlyLeftOut)
@@ -184,6 +187,7 @@ class MainActivity : Activity() {
         searchOpen = b.getBoolean("searchOpen")
         filter = b.getString("filter")?.let { n -> Source.entries.firstOrNull { it.name == n } }
         tagFilter = b.getStringArrayList("tagFilter").orEmpty().toSet()
+        untagged = b.getBoolean("untagged")
         rateFilter = b.getIntegerArrayList("rateFilter").orEmpty().toSet()
         onlyNotes = b.getBoolean("onlyNotes")
         onlyLeftOut = b.getBoolean("onlyLeftOut")
@@ -865,10 +869,10 @@ class MainActivity : Activity() {
         renderSummary()
     }
 
-    internal fun clearFilters() { filter = null; tagFilter = emptySet(); rateFilter = emptySet(); onlyNotes = false; onlyLeftOut = false; noLink = false; onlyUpdates = false }
+    internal fun clearFilters() { filter = null; tagFilter = emptySet(); untagged = false; rateFilter = emptySet(); onlyNotes = false; onlyLeftOut = false; noLink = false; onlyUpdates = false }
 
     /** Is any filter on? */
-    internal val filtered get() = filter != null || tagFilter.isNotEmpty() || rateFilter.isNotEmpty() || onlyNotes || onlyLeftOut || noLink || onlyUpdates
+    internal val filtered get() = filter != null || tagFilter.isNotEmpty() || untagged || rateFilter.isNotEmpty() || onlyNotes || onlyLeftOut || noLink || onlyUpdates
 
     private fun closeRestore() = leaving {
         stopQueue()
@@ -939,7 +943,7 @@ class MainActivity : Activity() {
         // при поиске фильтры не видны — ищем среди всех
         if (!searching) {
             filter?.let { f -> shown = shown.filter { it.source == f } }
-            tags.withAny(tagFilter)?.let { t -> shown = shown.filter { it.pkg in t } }
+            shown = shown.filter { tags.matches(it.pkg, tagFilter, untagged) }
             shown = shown.filter { reviews.matches(it.pkg, rateFilter, onlyNotes) }
             if (!restoring && onlyLeftOut) shown = shown.filter { it.pkg in excl }
             if (!restoring && noLink) shown = shown.filter { memo.needsLink(it) }

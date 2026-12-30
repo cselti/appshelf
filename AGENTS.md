@@ -82,7 +82,7 @@ Describe what the app does now, not how it changed. `CHANGELOG.md`, `CHANGELOG.r
   - `ListFile.kt` (JSON/CSV/Markdown, sorting, sections), `FileActions.kt`, `SettingsIO.kt`
   - `ListEdit.kt` (editing an opened saved list, `ListOrigin`: where it came from)
 - **Tags**:
-  - `Tags.kt` (`Tag`, `TagEntry`, `TagBook`: pure logic, merge by date), `TagStore.kt` (`files/tags.json`, separate from `links.json`), `TagDialogs.kt`; the filter rows (sources, with «Left out» after «All»; tags; note and ratings) are in `Chips.kt`, and `MainActivity.filtered` must know every filter. Colors never go into saved lists; names, colors and assignments are in the exported settings (`SettingsIO.kt`)
+  - `Tags.kt` (`Tag`, `TagEntry`, `TagBook`: pure logic, merge by date), `TagStore.kt` (`files/tags.json`, separate from `links.json`), `TagDialogs.kt`; the filter rows (sources, with «Left out» after «All»; tags, with «Without tags» at the end; note and ratings) are in `Chips.kt`, and `MainActivity.filtered` must know every filter. Colors never go into saved lists; names, colors and assignments are in the exported settings (`SettingsIO.kt`)
 - **Notes & ratings**:
   - `Reviews.kt` (`NoteEntry`, `RateEntry`, `ReviewBook`: pure logic, fields in files), `ReviewStore.kt` (`files/reviews.json`, separate from `links.json`), `NoteDialog.kt`, `Stars.kt`. A note and a rating do not depend on each other, and each has its own date
   - On the WebDAV server they stay in `links.json` with the links: older versions read and write notes there, with one date (`updated`) for links and note. A second file would make them lose notes. `Links.writeMine` says what must stay in it

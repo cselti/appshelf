@@ -25,6 +25,10 @@ data class TagBook(val tags: List<Tag> = emptyList(), val apps: Map<String, TagE
 
     fun has(pkg: String, name: String): Boolean = apps[pkg]?.tags.orEmpty().any { Tags.same(it, name) }
 
+    /** For the filters: has the app [pkg] one of the tags [names] or, if [untagged], no tags? They add up; with neither, any app matches. */
+    fun matches(pkg: String, names: Set<String>, untagged: Boolean): Boolean =
+        (names.isEmpty() && !untagged) || (untagged && of(pkg).isEmpty()) || names.any { has(pkg, it) }
+
     /** Those of [names] that are tags here, in the order of [tags]: a name may come from the settings of another phone. */
     fun known(names: Collection<String>): List<Tag> = names.mapNotNullTo(HashSet()) { find(it) }.let { have -> if (have.isEmpty()) emptyList() else tags.filter { it in have } }
 

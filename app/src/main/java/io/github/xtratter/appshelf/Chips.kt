@@ -105,7 +105,7 @@ internal fun MainActivity.tagCounts(apps: List<AppInfo>): Map<Tag, Int> {
 
 /**
  * The row of tags under the source chips: a tap adds the tag to the filter or takes it out, a long press opens its menu.
- * Hidden while there are no tags. For an opened list it has only the tags of its apps.
+ * After them, a chip for the apps without tags. Hidden while there are no tags. For an opened list it has only the tags of its apps.
  */
 internal fun MainActivity.renderTags(row: HorizontalScrollView, apps: List<AppInfo>) {
     val box = row.getChildAt(0) as LinearLayout
@@ -115,6 +115,9 @@ internal fun MainActivity.renderTags(row: HorizontalScrollView, apps: List<AppIn
     val counts = tagCounts(apps)
     val tags = TagStore.book(this).tags.filter { restore == null || it in counts }
     tagFilter = tagFilter.filterTo(LinkedHashSet()) { f -> tags.any { Tags.same(it.name, f) } }
+    // the last such app has got a tag, or there are no tags any more: without the chip the filter could not be taken off
+    val without = if (tags.isEmpty()) 0 else TagStore.book(this).let { b -> apps.count { b.of(it.pkg).isEmpty() } }
+    if (without == 0) untagged = false
     row.visibility = if (tags.isEmpty()) View.GONE else View.VISIBLE
     if (tags.isEmpty()) return
     for (t in tags) {
@@ -123,6 +126,9 @@ internal fun MainActivity.renderTags(row: HorizontalScrollView, apps: List<AppIn
             tagFilter = if (sel) Tags.replaced(tagFilter, t.name, null) else tagFilter + t.name
             render()
         }.setOnLongClickListener { TagDialogs.menu(this, t.name); true }
+    }
+    if (without > 0) addChip(box, getString(R.string.tg_without) + " · " + without, untagged, null, R.string.h_chip_untagged) {
+        untagged = !untagged; render()
     }
     if (restore == null) addChip(box, getString(R.string.tg_add), false, null, R.string.h_tags) { TagDialogs.edit(this, null) }
 }

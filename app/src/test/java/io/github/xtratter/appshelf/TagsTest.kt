@@ -163,6 +163,17 @@ class TagsTest {
         assertEquals(setOf("Work"), Tags.replaced(setOf("Work"), "Games", "Play"))
     }
 
+    @Test fun filterByTagsAndWithoutTags() {
+        // «mail» has lost its only tag, and the tag of «old» is not here any more
+        val b = TagBook(listOf(Tag("Games", 1), Tag("Work", 2)),
+            mapOf("chess" to TagEntry(1, listOf("Games")), "docs" to TagEntry(1, listOf("Work")), "mail" to TagEntry(2, emptyList()), "old" to TagEntry(1, listOf("Gone"))))
+        fun shown(names: Set<String>, untagged: Boolean) = listOf("chess", "docs", "mail", "old", "plain").filter { b.matches(it, names, untagged) }
+        assertEquals("no filter", listOf("chess", "docs", "mail", "old", "plain"), shown(emptySet(), false))
+        assertEquals(listOf("chess"), shown(setOf("games"), false))
+        assertEquals(listOf("mail", "old", "plain"), shown(emptySet(), true))
+        assertEquals("they add up", listOf("docs", "mail", "old", "plain"), shown(setOf("Work"), true))
+    }
+
     // ---------- tags in saved lists ----------
 
     @Test fun listByTagsOrByTickedApps() {

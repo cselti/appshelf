@@ -518,6 +518,8 @@
     <!-- tags -->
     <string name="tg_title">Tags</string>
     <string name="tg_add">+ Tag</string>
+    <string name="tg_without">Without tags</string>
+    <string name="h_chip_untagged">Show only apps that have no tags yet; tap tags too to add their apps. Tap again to clear the filter.</string>
     <string name="tg_new">+ New tag</string>
     <string name="tg_none">No tags yet. Create one to group apps your way, filter the list by it and save only its apps.</string>
     <string name="tg_card_empty">Add tags — to filter the list and save only some of the apps</string>
