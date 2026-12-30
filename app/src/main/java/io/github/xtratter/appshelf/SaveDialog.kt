@@ -223,6 +223,7 @@ object SaveDialog {
 
     /** «Restore». */
     fun restore(a: MainActivity) {
+        if (a.installed == null) return   // all apps of an opened list would look missing
         val f = Frame(a, R.string.sv_restore)
         val cards = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         f.box.addView(cards, f.kit.gap(12f))

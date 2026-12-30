@@ -16,6 +16,16 @@ import java.util.Locale
  * проверка, отправка сейчас и открытие списка с сервера.
  */
 object SyncDialog {
+    /** Something for [title] could not be read from the server: say why and lead to the address and the password. */
+    internal fun failed(a: MainActivity, title: Int, e: Exception) {
+        Haptics.play(Haptics.Kind.ERROR)
+        AlertDialog.Builder(a).setTitle(title)
+            .setMessage(Sync.error(a, e))
+            .setPositiveButton(R.string.dav_title) { _, _ -> show(a) }
+            .setNegativeButton(R.string.close, null)
+            .show().also { Ui.glassDialog(it) }
+    }
+
     fun show(a: MainActivity) {
         val p = Prefs(a)
         val whenFmt = SimpleDateFormat("EEE, d MMM, HH:mm", Locale.getDefault())

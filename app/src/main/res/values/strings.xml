@@ -52,7 +52,7 @@
     <string name="h_search">Tap anywhere on the bar to search by name, package and your notes. The summary and filters hide while searching.</string>
     <string name="h_more">Menu: tags, link catalog, list view, theme, vibration, system apps, about.</string>
     <string name="fab_title">Actions</string>
-    <string name="h_fab">What you can do with the list: save it, restore apps from a saved one, see what changed, select several apps.</string>
+    <string name="h_fab">What you can do with the list: save it, restore apps from a saved one, select several apps, see what changed.</string>
     <string name="h_chip_all">Show all apps, no filter.</string>
     <string name="h_chip">Show only apps from this source. Tap again to clear the filter.</string>
     <string name="h_chip_favorite">Show only your favourite apps. Tap again to clear the filter.</string>

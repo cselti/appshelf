@@ -49,7 +49,7 @@ object ServerLists {
             val r = try { load(p) } catch (e: Exception) { e }
             a.ui {
                 when {
-                    r is Exception -> android.widget.Toast.makeText(a, Sync.error(a, r), android.widget.Toast.LENGTH_LONG).show()
+                    r is Exception -> SyncDialog.failed(a, R.string.sv_r_list_server, r)
                     (r as List<*>).isEmpty() -> android.widget.Toast.makeText(a, R.string.dav_no_files, android.widget.Toast.LENGTH_LONG).show()
                     else -> @Suppress("UNCHECKED_CAST") pickGroup(a, p, r as List<Group>,
                         SimpleDateFormat("EEE, d MMM, HH:mm", Locale.getDefault())) {}

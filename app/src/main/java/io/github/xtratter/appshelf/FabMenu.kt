@@ -17,7 +17,9 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.os.Build
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -32,25 +34,40 @@ import android.widget.TextView
 internal class FabMenu(private val a: MainActivity, root: FrameLayout) {
     private companion object {
         const val SMALLER = 4
+        /** Heights of an item, usual and in a window too low for all of them, and the space between two, dp. */
+        const val ITEM = 56f
+        const val LOW_ITEM = 48f
+        const val SPACE = 4f
     }
 
-    /** What the open menu covers: it looks blurred then, and TalkBack does not read it. */
+    /** What the open menu covers: it looks blurred then, and neither TalkBack nor a keyboard gets there. */
     private val behind = (0 until root.childCount).map { root.getChildAt(it) }
 
-    // TalkBack closes the menu with ✕ or «back», it does not need the empty places that do the same
+    // TalkBack and a keyboard close the menu with ✕ or «back», they do not need the empty places that do the same
     private val scrim = Scrim().apply {
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         setOnClickListener { close() }
+        isFocusable = false
     }
     private val items = LinearLayout(a).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.END
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         setOnClickListener { close() }
+        isFocusable = false   // else the arrow keys may stop here and not at an item
     }
     /** Scrolls in a low window; without the delay of a usual ScrollView, which would swallow the click of a quick tap. */
     private val menu = object : ScrollView(a) {
         override fun shouldDelayChildPressedState() = false
+
+        override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+            // in a low window, as on a small phone in landscape, lower items: else the last one is cut off
+            val n = items.childCount
+            val low = View.MeasureSpec.getSize(heightSpec) < n * a.dp(ITEM) + (n - 1) * a.dp(SPACE)
+            val min = a.dp(if (low) LOW_ITEM else ITEM)
+            for (i in 0 until n) (items.getChildAt(i) as TextView).let { if (it.minHeight != min) it.minHeight = min }
+            super.onMeasure(widthSpec, heightSpec)
+        }
     }.apply {
         id = View.generateViewId()
         isVerticalScrollBarEnabled = false
@@ -100,8 +117,8 @@ internal class FabMenu(private val a: MainActivity, root: FrameLayout) {
     init {
         item(R.drawable.ic_save, R.string.sv_save, R.string.h_save) { SaveDialog.show(a) }
         item(R.drawable.ic_restore, R.string.sv_restore, R.string.h_restore) { SaveDialog.restore(a) }
-        item(R.drawable.ic_history, R.string.hi_title, R.string.h_history) { HistoryDialog.show(a) }
         item(R.drawable.ic_select, R.string.sel_start, R.string.h_sel_start) { a.startSelection() }
+        item(R.drawable.ic_history, R.string.hi_title, R.string.h_history) { HistoryDialog.show(a) }
         val corner = Gravity.BOTTOM or Gravity.END
         root.addView(scrim, FrameLayout.LayoutParams(-1, -1))
         root.addView(menu, FrameLayout.LayoutParams(-2, -2, corner))
@@ -118,7 +135,7 @@ internal class FabMenu(private val a: MainActivity, root: FrameLayout) {
         typeface = Ui.medium
         gravity = Gravity.CENTER_VERTICAL
         setTextColor(Ui.onPrimaryContainer)
-        minHeight = a.dp(56f)
+        minHeight = a.dp(ITEM)
         setPadding(a.dp(24f), a.dp(8f), a.dp(24f), a.dp(8f))
         setCompoundDrawablesRelativeWithIntrinsicBounds(
             a.getDrawable(image)?.mutate()?.apply { setTint(Ui.onPrimaryContainer) }, null, null, null)
@@ -128,7 +145,7 @@ internal class FabMenu(private val a: MainActivity, root: FrameLayout) {
         setOnClickListener { if (close()) action() }   // not twice for a double tap
         Haptics.onClick(this)
         Help.attach(this, title, help)
-    }, LinearLayout.LayoutParams(-2, -2).apply { if (items.childCount > 0) topMargin = a.dp(4f) })
+    }, LinearLayout.LayoutParams(-2, -2).apply { if (items.childCount > 0) topMargin = a.dp(SPACE) })
 
     /** Keep clear of the system bars and the camera cutout, which take this much (px) of the screen. */
     fun place(top: Int, right: Int, bottom: Int) {
@@ -158,6 +175,7 @@ internal class FabMenu(private val a: MainActivity, root: FrameLayout) {
         if (!isOpen) return false
         isOpen = false
         describe()
+        if (menu.hasFocus()) button.requestFocus()   // from the keyboard; an item is about to disappear
         moveTo(0f, 180)
         return true
     }
@@ -166,6 +184,10 @@ internal class FabMenu(private val a: MainActivity, root: FrameLayout) {
         button.contentDescription = a.getString(if (isOpen) R.string.close else R.string.fab_title)
         for (v in behind) v.importantForAccessibility =
             if (isOpen) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        for (v in behind) (v as? ViewGroup)?.descendantFocusability =
+            if (isOpen) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_BEFORE_DESCENDANTS
+        // the list would keep the focus that it has; only when all are blocked, or the next one would take it
+        if (isOpen) for (v in behind) v.clearFocus()
     }
 
     private fun moveTo(p: Float, ms: Long) {
@@ -179,8 +201,8 @@ internal class FabMenu(private val a: MainActivity, root: FrameLayout) {
     }
 
     /**
-     * Darkens the screen under the menu and, on Android 12+, blurs it. The blur is a copy of the screen, made once when the
-     * menu opens and then only faded in: a blur whose strength changes is computed again for every frame, and that is slow.
+     * Darkens the screen under the menu and, on Android 12+, blurs it. The blur is a copy of the screen, made when the menu
+     * opens and then only faded in: a blur whose strength changes is computed again for every frame, and that is slow.
      */
     private inner class Scrim : View(a) {
         private val copy = if (Build.VERSION.SDK_INT >= 31) RenderNode("menu-blur") else null
@@ -191,10 +213,12 @@ internal class FabMenu(private val a: MainActivity, root: FrameLayout) {
                 invalidate()
             }
 
+        // four times smaller: under a blur it looks the same, and there is much less to compute
+        private fun smaller(size: Int) = (size + SMALLER - 1) / SMALLER
+
         fun takeCopy() {
             if (Build.VERSION.SDK_INT < 31 || copy == null || !isHardwareAccelerated || width == 0) return
-            // four times smaller: under a blur it looks the same, and there is much less to compute
-            val w = (width + SMALLER - 1) / SMALLER; val h = (height + SMALLER - 1) / SMALLER
+            val w = smaller(width); val h = smaller(height)
             val r = Ui.dp(a, 10f) / SMALLER
             copy.setPosition(0, 0, w, h)
             copy.setRenderEffect(RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP))
@@ -210,7 +234,13 @@ internal class FabMenu(private val a: MainActivity, root: FrameLayout) {
             copy.endRecording()
         }
 
+        /** The wheel of a mouse must not scroll the list under the menu. */
+        override fun onGenericMotionEvent(e: MotionEvent) = true
+
         override fun onDraw(c: Canvas) {
+            // the system throws the copy away when the app is left, and the window may have got another size
+            if (Build.VERSION.SDK_INT >= 31 && copy != null &&
+                (!copy.hasDisplayList() || copy.width != smaller(width) || copy.height != smaller(height))) takeCopy()
             if (Build.VERSION.SDK_INT >= 31 && copy != null && copy.hasDisplayList() && c.isHardwareAccelerated) {
                 copy.alpha = progress
                 c.save()

@@ -67,7 +67,7 @@ object SettingsDialog {
         Thread {
             val r = runCatching { SettingsIO.phones(a) }
             a.ui {
-                val phones = r.getOrElse { e -> Toast.makeText(a, Sync.error(a, e as? Exception ?: Exception(e)), Toast.LENGTH_LONG).show(); return@ui }
+                val phones = r.getOrElse { e -> SyncDialog.failed(a, R.string.st_restore, e as? Exception ?: Exception(e)); return@ui }
                 if (phones.isEmpty()) { Toast.makeText(a, R.string.st_none_on_server, Toast.LENGTH_LONG).show(); return@ui }
                 AlertDialog.Builder(a).setTitle(R.string.st_pick_phone)
                     .setItems(phones.toTypedArray()) { _, i ->

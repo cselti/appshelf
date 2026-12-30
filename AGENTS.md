@@ -102,7 +102,7 @@ Describe what the app does now, not how it changed. `CHANGELOG.md`, `CHANGELOG.r
   - `RestorePlan.kt`, `Store.kt`, `History.kt`, `PhoneCompare.kt`
 - **UI & dialogs**:
   - `MainActivity.kt` (~1,240 LOC — keep it from growing), `AppItemView.kt` (a list row in three heights, `RowStyle`), `Icons.kt`
-  - `FabMenu.kt`: the button ≡ and its menu, a part of the main screen and not a window. In ≡ is what the user does with the list, in the menu ⋮ (`MenuDialogs.kt`) are the settings; a new item goes where it belongs by this rule. The Save and Restore windows are both in `SaveDialog.kt`
+  - `FabMenu.kt`: the button ≡ and its menu, a part of the main screen and not a window. In ≡ is what the user does with the list, in the menu ⋮ (`MenuDialogs.kt`) are the settings; a new item goes where it belongs by this rule. While it is open, touches, the keyboard, the mouse wheel and TalkBack must not reach the views behind it. The Save and Restore windows are both in `SaveDialog.kt`
   - `Ui.kt` (on the main card use its `hero…` colours: `TEXT2`, `TEXT3` and `WARN` are hard to read there), `Theme.kt`, `Kit.kt`, `UiThread.kt`, `DialogKit.kt`
   - Dialogs: `ApkBackupDialog.kt`, `CatalogDialog.kt`, `DetailsDialog.kt`, `HistoryDialog.kt`, `LinkEditDialog.kt`, `ListEditDialog.kt`, `LocalBackupDialog.kt`, `MenuDialogs.kt`, `NoteDialog.kt`, `PassphraseDialog.kt`, `RestorePlanDialog.kt`, `SaveDialog.kt`, `SelectDialog.kt`, `SettingsDialog.kt`, `SyncDialog.kt`, `TagDialogs.kt`
   - The app card (`DetailsDialog.kt`) must fit on one screen with tags, a rating, the heart, a note and two links: put an explanation into the long-press help, not into the card. `CardActions.kt` (pure logic) decides which buttons it has, in which form and order

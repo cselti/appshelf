@@ -148,7 +148,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         Ui.forgetDialogs()
         restoreState(savedInstanceState)
-        showUpdatesFilter(intent)   // открыли из уведомления об обновлениях
+        // opened from the notification about updates; with a saved state it is an old intent that the system sends again
+        if (savedInstanceState == null) showUpdatesFilter(intent)
         buildUi()
     }
 
@@ -290,12 +291,13 @@ class MainActivity : Activity() {
     private fun showUpdatesFilter(i: Intent?) {
         if (i?.getBooleanExtra(UpdateNotifier.EXTRA_UPDATES, false) != true) return
         i.removeExtra(UpdateNotifier.EXTRA_UPDATES)
-        // the screen is only being recreated: there is nowhere to ask about unsaved edits yet, so keep the list open
-        if (restoreDirty && !::list.isInitialized) return
         leaving {
+            stopQueue()
             restore = null; restoreOrigin = null; missingOnly = false; clearFilters(); onlyUpdates = true
             forgetSelection()
-            if (::list.isInitialized) render()
+            if (!::list.isInitialized) return@leaving   // the screen is not built yet
+            fab.close()
+            showSearch(false)   // also draws the list; a search ignores the filters
         }
     }
 
@@ -697,6 +699,7 @@ class MainActivity : Activity() {
 
     /** «Select apps» in the menu ≡: as after a long press on a row, but nothing is ticked yet. */
     internal fun startSelection() {
+        if (installed == null) return   // still loading: there is nothing to select
         selectMode = true
         render()
     }
@@ -891,11 +894,11 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // «назад»: сначала закрыть поиск, потом выйти из восстановления, потом — из приложения
+        // the search first: it may have been opened to find apps for the selection, and the ticks must stay
         when {
             fab.close() -> {}   // the menu ≡ was open
-            selecting -> clearSelection()
             searching -> showSearch(false)
+            selecting -> clearSelection()
             restore != null -> closeRestore()
             else -> @Suppress("DEPRECATION") super.onBackPressed()
         }

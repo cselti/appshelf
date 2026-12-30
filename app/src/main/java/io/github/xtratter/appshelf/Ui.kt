@@ -132,8 +132,10 @@ object Ui {
             v.text = if (smallest <= v.width - v.paddingLeft - v.paddingRight) full else short
         }
         v.contentDescription = full
-        if (v.width > 0) return show()
+        // a button beside it may have just come or gone: until the next layout the width is the old one
+        if (v.width > 0 && !v.parent.isLayoutRequested) return show()
         v.text = full
+        v.requestLayout()   // so that the listener is called even if the width stays the same
         v.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
             override fun onLayoutChange(view: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
                 if (r <= l) return
