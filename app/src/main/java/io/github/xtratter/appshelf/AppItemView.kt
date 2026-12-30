@@ -96,8 +96,8 @@ class AppItemView(ctx: Context) : View(ctx) {
     private val textLeft get() = padH + dp(14f) + iconSize + dp(14f)
     private fun textRight(w: Int) = w - padH - dp(16f)
     private val noteSize get() = pillP.textSize * 1.2f
-    /** A detailed row without a note: its three lines, and below them as much space as above the name. */
-    private val detailedHeight get() = dp(4f) + dp(74f) * grow + dp(12f) + dp(4f)
+    /** A row of three lines, normal or detailed without a note: below them there is as much space as above the name. */
+    private val threeLines get() = dp(4f) + dp(72f) * grow + dp(11f) + dp(4f)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -110,8 +110,8 @@ class AppItemView(ctx: Context) : View(ctx) {
         }
         val h = when (rw?.style) {
             RowStyle.COMPACT -> dp(52f) * grow
-            RowStyle.DETAILED -> detailedHeight + (noteText?.let { it.height + dp(6f) } ?: 0f)
-            else -> dp(84f) * grow
+            RowStyle.DETAILED -> threeLines + (noteText?.let { it.height + dp(6f) } ?: 0f)
+            else -> threeLines
         }
         setMeasuredDimension(w, h.toInt())
     }
@@ -143,7 +143,7 @@ class AppItemView(ctx: Context) : View(ctx) {
         // значок или буква на цветном кружке (для приложений, которых на телефоне нет)
         val compact = rw.style == RowStyle.COMPACT
         val size = if (compact) dp(34f).toInt() else iconSize
-        val mid = if (noteText == null) card.centerY() else detailedHeight / 2   // next to the usual three lines, not to the note
+        val mid = if (noteText == null) card.centerY() else threeLines / 2   // next to the usual three lines, not to the note
         val left = card.left + dp(14f)
         val top = mid - size / 2f
         val icon = if (rw.installed == false) null else Icons.get(context, a.pkg, iconSize) { invalidate() }
@@ -183,7 +183,7 @@ class AppItemView(ctx: Context) : View(ctx) {
             false -> { status = rw.link?.let { "$it ›" } ?: context.getString(R.string.st_missing); dateP.color = Ui.primary }
         }
         if (compact) return drawLine(c, rw, left + size + dp(12f), right, status)
-        val y1 = card.top + dp(26f) * grow
+        val y1 = card.top + dp(24f) * grow
         c.drawText(status, right, y1, dateP)
         val statusW = if (status.isEmpty()) 0f else dateP.measureText(status) + dp(10f)
 
