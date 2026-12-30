@@ -2,6 +2,7 @@ package io.github.xtratter.appshelf
 
 import android.app.AlertDialog
 import android.content.Context
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.text.TextPaint
@@ -53,6 +54,14 @@ object Ui {
     val hintFill get() = M3.hintFill
     val hintText get() = M3.hintText
     fun ink(alpha: Int) = M3.ink(alpha)
+
+    // The main card. Its colours keep small texts readable (a contrast of at least 4.5:1): TEXT2, TEXT3 and WARN are for the
+    // plain surfaces, and in the dark themes primaryContainer is too light for any text but white.
+    val heroCard get() = if (light) primaryContainer
+        else mix(base, primary, 0.24f).let { if (translucent) withAlpha(it, Color.alpha(primaryContainer) / 255f) else it }
+    val onHero get() = onPrimaryContainer
+    val onHero2 get() = withAlpha(onPrimaryContainer, 0.8f)
+    val heroWarn get() = if (light) mix(WARN, 0xFF000000.toInt(), 0.35f) else WARN
 
     val medium: Typeface get() = M3.medium
     val bold: Typeface get() = M3.bold

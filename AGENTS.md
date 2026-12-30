@@ -101,7 +101,7 @@ Describe what the app does now, not how it changed. `CHANGELOG.md`, `CHANGELOG.r
   - `RestorePlan.kt`, `Store.kt`, `History.kt`, `PhoneCompare.kt`
 - **UI & dialogs**:
   - `MainActivity.kt` (~1,240 LOC — keep it from growing), `AppItemView.kt` (a list row in three heights, `RowStyle`), `Icons.kt`
-  - `Ui.kt`, `Theme.kt`, `Kit.kt`, `UiThread.kt`, `DialogKit.kt`
+  - `Ui.kt` (on the main card use its `hero…` colours: `TEXT2`, `TEXT3` and `WARN` are hard to read there), `Theme.kt`, `Kit.kt`, `UiThread.kt`, `DialogKit.kt`
   - Dialogs: `ApkBackupDialog.kt`, `CatalogDialog.kt`, `DetailsDialog.kt`, `HistoryDialog.kt`, `LinkEditDialog.kt`, `ListEditDialog.kt`, `LocalBackupDialog.kt`, `MenuDialogs.kt`, `NoteDialog.kt`, `PassphraseDialog.kt`, `RestorePlanDialog.kt`, `SaveDialog.kt`, `SelectDialog.kt`, `SettingsDialog.kt`, `SyncDialog.kt`, `TagDialogs.kt`
 - **Vendored UI kit** (`app/src/main/java/io/github/xtratter/uikit/`):
   - 8 files copied from `Xtratter/android-ui-kit` v1.1 (`M3.kt`, `M3Dialog.kt`, `M3Drawables.kt`, `M3Widgets.kt`, `EdgeBlur.kt`, `Expressive.kt`, `Haptics.kt`, `Help.kt`). See `app/src/main/java/io/github/xtratter/uikit/AGENTS.md`.

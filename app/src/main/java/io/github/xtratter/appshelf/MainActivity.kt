@@ -499,7 +499,7 @@ class MainActivity : Activity() {
         summary = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             // Expressive: сводка — «герой» в тональном контейнере акцента, с крупными скруглениями
-            background = if (Ui.EXPRESSIVE) Expressive.pill(this@MainActivity, Ui.primaryContainer, 32f) else GlassDrawable(this@MainActivity, 28f)
+            background = if (Ui.EXPRESSIVE) Expressive.pill(this@MainActivity, Ui.heroCard, 32f) else GlassDrawable(this@MainActivity, 28f)
             setPadding(dp(20f), dp(18f), dp(20f), dp(18f))
         }
         box.addView(summary, LinearLayout.LayoutParams(-1, -2).apply {
@@ -671,7 +671,7 @@ class MainActivity : Activity() {
         qBar.addView(qTitle)
         qBar.addView(qSub)
         val row = LinearLayout(this).apply { isBaselineAligned = false }
-        fun act(label: String, filled: Boolean, block: () -> Unit) = button(label, filled, block).also {
+        fun act(label: String, filled: Boolean, block: () -> Unit) = button(label, filled, onClick = block).also {
             row.addView(it, LinearLayout.LayoutParams(0, dp(42f), 1f).apply { if (row.childCount > 0) leftMargin = dp(8f) })
         }
         qRetry = act(getString(R.string.q_retry), true) { openCurrent() }
@@ -746,7 +746,7 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(dp(40f), dp(40f)))
         selBar.addView(head)
         val row = LinearLayout(this).apply { isBaselineAligned = false }
-        fun act(label: String, filled: Boolean, block: () -> Unit) = button(label, filled, block).also {
+        fun act(label: String, filled: Boolean, block: () -> Unit) = button(label, filled, onClick = block).also {
             it.setPadding(dp(6f), 0, dp(6f), 0)   // four in a row: longer labels do not fit with the usual padding
             row.addView(it, LinearLayout.LayoutParams(0, dp(42f), 1f).apply { if (row.childCount > 0) leftMargin = dp(8f) })
         }
@@ -1036,7 +1036,7 @@ class MainActivity : Activity() {
         textSize = size; setTextColor(color); typeface = face; setLineSpacing(0f, 1.1f)
     }
 
-    internal fun button(label: String, filled: Boolean, onClick: () -> Unit) = TextView(this).apply {
+    internal fun button(label: String, filled: Boolean, color: Int = Ui.primary, onClick: () -> Unit) = TextView(this).apply {
         text = label
         textSize = if (Ui.EXPRESSIVE) 15f else 14f
         typeface = Ui.medium
@@ -1045,7 +1045,7 @@ class MainActivity : Activity() {
         // одна строка: если не влезает — шрифт уменьшается, а не переносится и обрезается
         maxLines = 1
         setAutoSizeTextTypeUniformWithConfiguration(11, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-        setTextColor(if (filled) Ui.ON_ACCENT else Ui.primary)
+        setTextColor(if (filled) Ui.ON_ACCENT else color)
         background = if (filled) Ui.pill(this@MainActivity, Ui.primary)
         else Ui.pill(this@MainActivity, Ui.withAlpha(Ui.primary, 0.12f), Ui.withAlpha(Ui.primary, 0.35f))
         foreground = Ui.ripple(this@MainActivity, 100f)
@@ -1058,7 +1058,7 @@ class MainActivity : Activity() {
         val snap = restore
         val apps = current()
         if (apps == null) {
-            summary.addView(text(15f, Ui.TEXT2).apply { setText(R.string.loading) })
+            summary.addView(text(15f, Ui.onHero2).apply { setText(R.string.loading) })
             return
         }
         val n = apps.size
@@ -1066,7 +1066,7 @@ class MainActivity : Activity() {
         if (snap == null) {
             big.addView(if (Ui.EXPRESSIVE) text(40f, Ui.onPrimaryContainer, Ui.heavy).apply { text = n.toString(); includeFontPadding = false }
                 else text(44f, Ui.primary, Ui.bold).apply { text = n.toString() })
-            big.addView(text(18f, Ui.TEXT2, Ui.medium).apply {
+            big.addView(text(18f, Ui.onHero2, Ui.medium).apply {
                 text = resources.getQuantityString(R.plurals.apps, n)
                 setPadding(dp(8f), 0, 0, 0)
             })
@@ -1075,7 +1075,7 @@ class MainActivity : Activity() {
             val saved = prefs.lastSaved
             val syncInfo = syncLine()
             val localInfo = localBackupLine()
-            summary.addView(text(13.5f, if (saved > 0) Ui.TEXT3 else Ui.hintText).apply {
+            summary.addView(text(13.5f, if (saved > 0) Ui.onHero2 else Ui.hintText).apply {
                 text = if (saved > 0) getString(R.string.saved_at, timeFmt.format(Date(saved)), prefs.lastSavedName)
                 else getString(R.string.never_saved)
                 if (saved <= 0) {
@@ -1089,13 +1089,13 @@ class MainActivity : Activity() {
                 confirmUpdates(upd)
             }, LinearLayout.LayoutParams(-1, dp(Ui.buttonDp)).apply { bottomMargin = dp(14f) })
             syncInfo?.let { (line, bad) ->
-                summary.addView(text(13.5f, if (bad) Ui.WARN else Ui.TEXT3).apply {
+                summary.addView(text(13.5f, if (bad) Ui.heroWarn else Ui.onHero2).apply {
                     text = line
                     setOnClickListener { SyncDialog.show(this@MainActivity) }
                 }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(if (localInfo != null) 6f else 14f) })
             }
             localInfo?.let { (line, bad) ->
-                summary.addView(text(13.5f, if (bad) Ui.WARN else Ui.TEXT3).apply {
+                summary.addView(text(13.5f, if (bad) Ui.heroWarn else Ui.onHero2).apply {
                     text = line
                     setOnClickListener { LocalBackupDialog.show(this@MainActivity) }
                 }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14f) })
@@ -1107,13 +1107,13 @@ class MainActivity : Activity() {
         } else {
             val missing = apps.count { it.pkg !in installedPkgs }
             summary.addView(text(13f, Ui.primary, Ui.medium).apply { setText(R.string.restore_title) })
-            big.addView(text(40f, if (missing > 0) Ui.WARN else Ui.OK, Ui.bold).apply { text = missing.toString() })
-            big.addView(text(17f, Ui.TEXT2, Ui.medium).apply {
+            big.addView(text(40f, if (missing > 0) Ui.heroWarn else Ui.OK, Ui.bold).apply { text = missing.toString() })
+            big.addView(text(17f, Ui.onHero2, Ui.medium).apply {
                 text = getString(R.string.restore_missing, n)
                 setPadding(dp(8f), 0, 0, dp(7f))
             })
             summary.addView(big)
-            summary.addView(text(13.5f, Ui.TEXT3).apply {
+            summary.addView(text(13.5f, Ui.onHero2).apply {
                 text = listOfNotNull(
                     snap.created.takeIf { it > 0 }?.let { getString(R.string.restore_from, dayFmt.format(Date(it))) },
                     snap.device.takeIf { it.isNotEmpty() },
@@ -1121,7 +1121,7 @@ class MainActivity : Activity() {
                 setPadding(0, dp(2f), 0, dp(14f))
             })
             val hidden = snap.apps.size - n
-            if (hidden > 0) summary.addView(DialogKit(this).action(getString(R.string.restore_hidden, hidden), Ui.TEXT, R.string.show,
+            if (hidden > 0) summary.addView(DialogKit(this).action(getString(R.string.restore_hidden, hidden), Ui.onHero, R.string.show,
                 R.string.show_system, R.string.h_restore_hidden) { restoreSystem = true; missingOnly = missingCount() != 0; render() },
                 LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6f) })
             // без выравнивания по тексту: у кнопки с уменьшенным шрифтом базовая линия ниже, и её бы сдвинуло и обрезало
@@ -1135,10 +1135,10 @@ class MainActivity : Activity() {
             summary.addView(button(getString(R.string.q_start, missing), true) { startQueue() },
                 LinearLayout.LayoutParams(-1, dp(Ui.buttonDp)).apply { bottomMargin = dp(10f) })
             val buttons = LinearLayout(this).apply { isBaselineAligned = false }
-            buttons.addView(button(getString(if (missingOnly) R.string.show_all else R.string.show_missing), false) {
+            buttons.addView(button(getString(if (missingOnly) R.string.show_all else R.string.show_missing), false, Ui.onHero) {
                 missingOnly = !missingOnly; render()
             }, LinearLayout.LayoutParams(0, dp(Ui.buttonDp), 1f))
-            buttons.addView(button(getString(R.string.close_list), false) { closeRestore() },
+            buttons.addView(button(getString(R.string.close_list), false, Ui.onHero) { closeRestore() },
                 LinearLayout.LayoutParams(0, dp(Ui.buttonDp), 1f).apply { leftMargin = dp(10f) })
             summary.addView(buttons)
             addEditRow()

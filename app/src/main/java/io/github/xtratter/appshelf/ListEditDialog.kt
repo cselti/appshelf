@@ -19,11 +19,11 @@ object ListEditDialog {
     fun row(a: MainActivity): View = LinearLayout(a).apply {
         orientation = LinearLayout.VERTICAL
         if (a.restoreDirty) addView(TextView(a).apply {
-            setText(R.string.ed_unsaved); textSize = 13.5f; setTextColor(Ui.WARN); setPadding(0, a.dp(2f), 0, a.dp(8f))
+            setText(R.string.ed_unsaved); textSize = 13.5f; setTextColor(Ui.heroWarn); setPadding(0, a.dp(2f), 0, a.dp(8f))
         })
         addView(LinearLayout(a).apply {
             isBaselineAligned = false
-            val edit = a.button(a.getString(R.string.ed_edit), false) { edit(a) }
+            val edit = a.button(a.getString(R.string.ed_edit), false, Ui.onHero) { edit(a) }
             Help.attach(edit, R.string.ed_edit, R.string.h_edit)
             addView(edit, LinearLayout.LayoutParams(0, a.dp(Ui.buttonDp), 1f))
             if (a.restoreDirty) addView(a.button(a.getString(R.string.ed_save), true) { save(a) },

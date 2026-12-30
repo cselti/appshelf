@@ -56,7 +56,7 @@ internal class DialogKit(val a: MainActivity, private val busy: () -> Boolean = 
             setPadding(0, 0, 0, px(if (beside) 8f else 16f))   // under its text, the button must be closer to it than to the next one
             addView(label(text, 14f, color).apply { setPadding(0, 0, 0, 0) },
                 if (beside) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(-1, -2))
-            addView(a.button(a.getString(button), false, onClick).apply {
+            addView(a.button(a.getString(button), false, Ui.onHero, onClick).apply {
                 // the button is as wide as its text, so the text must not adapt to the width of the button
                 setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE)
                 textSize = 14f

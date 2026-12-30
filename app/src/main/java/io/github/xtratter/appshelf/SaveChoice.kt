@@ -138,7 +138,7 @@ object SaveChoice {
     fun row(a: MainActivity): View? {
         val names = tags(a)
         val n = now(a)
-        val color = if (n.saved == 0) Ui.WARN else Ui.TEXT
+        val color = if (n.saved == 0) Ui.heroWarn else Ui.onHero
         return when {
             names.isNotEmpty() -> DialogKit(a).action(a.getString(R.string.tg_saved_line, names.joinToString(", "), n.saved), color,
                 R.string.change, R.string.tg_m_save, R.string.h_tag_save) { pickTags(a) }
