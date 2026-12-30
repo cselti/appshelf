@@ -25,6 +25,17 @@ object Apps {
         known[pkg]?.takeIf { it.lastUpdate == lastUpdate && it.versionCode == versionCode }
 
     /**
+     * The [app] from the cache with the [category] of today: a store can set or change it without an update of the app,
+     * so [reusable] does not notice. Reading it costs nothing, the list of packages already has it.
+     */
+    fun withCategory(app: AppInfo, category: Category?): AppInfo = if (app.category == category) app else app.copy(category = category)
+
+    /** What Android says now about the kind of the app. */
+    @Suppress("DEPRECATION")   // FLAG_IS_GAME: older apps say only this
+    private fun categoryOf(ai: ApplicationInfo?): Category? =
+        if (ai == null) null else Category.of(ai.category, ai.flags and ApplicationInfo.FLAG_IS_GAME != 0)
+
+    /**
      * The installer and the initiator to keep for an app, from what Android reports (empty — nothing). The initiator stays
      * only if it says more than the installer: a store starts its installations itself, and the package installer of Android
      * does not tell where the file came from. For adb there is no installer, only the initiator com.android.shell since
@@ -51,7 +62,7 @@ object Apps {
         val todo = ArrayList<Int>()
         for ((i, p) in list.withIndex()) {
             val same = reusable(known, p.packageName, p.lastUpdateTime, versionCodeOf(p))
-            if (same != null) out[i] = same else todo += i
+            if (same != null) out[i] = withCategory(same, categoryOf(p.applicationInfo)) else todo += i
         }
         // название и источник — отдельный запрос к системе на каждое приложение; много — опрашиваем в несколько потоков
         if (todo.size <= INLINE) for (i in todo) out[i] = info(pm, list[i])
@@ -65,8 +76,10 @@ object Apps {
                 pool.shutdown()
             }
         }
-        android.util.Log.d("AppShelf", "load: ${list.size} apps, ${todo.size} read, ${android.os.SystemClock.elapsedRealtime() - t0} ms")
-        return out.filterNotNull()
+        val apps = out.filterNotNull()
+        android.util.Log.d("AppShelf", "load: ${list.size} apps, ${todo.size} read, ${apps.count { it.category != null }} with a category, " +
+            "${android.os.SystemClock.elapsedRealtime() - t0} ms")
+        return apps
     }
 
     private fun versionCodeOf(p: PackageInfo): Long =
@@ -84,19 +97,22 @@ object Apps {
     /** Список с прошлого запуска — чтобы показать его сразу, пока свежий собирается в фоне. */
     fun cached(ctx: Context): List<AppInfo>? = runCatching {
         val a = org.json.JSONArray(cacheFile(ctx).readText())
-        (0 until a.length()).map { i ->
-            val o = a.getJSONArray(i)
-            AppInfo(o.getString(0), o.getString(1), o.getString(2), o.getLong(3), o.getString(4), o.getString(5),
-                o.getLong(6), o.getLong(7), o.getBoolean(8))
-        }
+        (0 until a.length()).map { i -> fromRow(a.getJSONArray(i)) }
     }.getOrNull()
 
     fun saveCache(ctx: Context, apps: List<AppInfo>) {
         val a = org.json.JSONArray()
-        for (x in apps) a.put(org.json.JSONArray().put(x.label).put(x.pkg).put(x.versionName).put(x.versionCode)
-            .put(x.installer).put(x.initiator).put(x.firstInstall).put(x.lastUpdate).put(x.system))
+        for (x in apps) a.put(row(x))
         runCatching { cacheFile(ctx).writeText(a.toString()); stampFile(ctx).writeText(stamp()) }
     }
+
+    /** One app in the cache file: the place of a value says what it is, so new ones go to the end. */
+    internal fun row(x: AppInfo): org.json.JSONArray = org.json.JSONArray().put(x.label).put(x.pkg).put(x.versionName).put(x.versionCode)
+        .put(x.installer).put(x.initiator).put(x.firstInstall).put(x.lastUpdate).put(x.system).put(x.category?.id.orEmpty())
+
+    /** The app of a [row]. A file from before the category was added has nine values: no category then, until the next load. */
+    internal fun fromRow(o: org.json.JSONArray) = AppInfo(o.getString(0), o.getString(1), o.getString(2), o.getLong(3), o.getString(4),
+        o.getString(5), o.getLong(6), o.getLong(7), o.getBoolean(8), Category.byId(o.optString(9)))
 
     fun isInstalled(ctx: Context, pkg: String): Boolean = try {
         if (Build.VERSION.SDK_INT >= 33) ctx.packageManager.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
@@ -134,6 +150,7 @@ object Apps {
             firstInstall = p.firstInstallTime,
             lastUpdate = p.lastUpdateTime,
             system = system,
+            category = categoryOf(ai),
         )
     }
 

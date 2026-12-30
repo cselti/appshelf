@@ -57,6 +57,14 @@ class ListFileTest {
     }
 
     @Test
+    fun categoryOfAnAppIsNotWritten() {
+        val known = apps.map { it.copy(category = Category.GAMES) }
+        for (f in Format.entries)
+            assertEquals(f.name, ListFile.write(Snapshot(1, "phone", apps), f), ListFile.write(Snapshot(1, "phone", known), f))
+        assertEquals(apps, ListFile.read(ListFile.write(Snapshot(1, "phone", known), Format.JSON)).apps)
+    }
+
+    @Test
     fun csvRoundTripKeepsQuotesCommasAndNewlines() {
         val text = ListFile.write(Snapshot(0, "", apps), Format.CSV)
         val back = ListFile.read(text).apps

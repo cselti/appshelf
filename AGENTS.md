@@ -77,6 +77,7 @@ Describe what the app does now, not how it changed. `CHANGELOG.md`, `CHANGELOG.r
 
 - **Domain & scanning** (`app/src/main/java/io/github/xtratter/appshelf/`):
   - `Model.kt` (`AppInfo`, `Source`, `UpdateItem`; `Entry`: what the user has set for an app, with its date, and the one merge rule for links, tags, notes, ratings and favorites), `Apps.kt` (parallel `PackageManager` load + unchanged-app cache: raise `Apps.RULES` when what is read for an app changes, or unchanged apps keep the old values), `AppListModel.kt` (sort/search/memo cache)
+  - `Suggest.kt` (`Category`: our own list of kinds of apps, for suggesting tags. Its ids may be stored in files, so they never change. Whatever knows categories is mapped to this list; now that is only Android's `ApplicationInfo.category`). `AppInfo.category` is read again on every load, also for apps from the cache (`Apps.withCategory`), because a store can change it without an update of the app. It is never written to saved lists
   - `Prefs.kt`, `Secret.kt` (Keystore AES-GCM), `Passphrase.kt` (PBKDF2 + AES-GCM)
 - **Serialization & export**:
   - `ListFile.kt` (JSON/CSV/Markdown, sorting, sections), `FileActions.kt`, `SettingsIO.kt`
@@ -109,7 +110,7 @@ Describe what the app does now, not how it changed. `CHANGELOG.md`, `CHANGELOG.r
 - **Vendored UI kit** (`app/src/main/java/io/github/xtratter/uikit/`):
   - 8 files copied from `Xtratter/android-ui-kit` v1.1 (`M3.kt`, `M3Dialog.kt`, `M3Drawables.kt`, `M3Widgets.kt`, `EdgeBlur.kt`, `Expressive.kt`, `Haptics.kt`, `Help.kt`). See `app/src/main/java/io/github/xtratter/uikit/AGENTS.md`.
 - **Unit tests** (`app/src/test/java/io/github/xtratter/appshelf/`):
-  - 15 pure-JVM JUnit 4 files: `ApkBackupTest.kt`, `CardActionsTest.kt`, `LinksTest.kt`, `LinksEdgeTest.kt`, `ListEditTest.kt`, `ListFileTest.kt`, `ListModelTest.kt`, `LocalBackupTest.kt`, `PassphraseTest.kt`, `RestorePlanTest.kt`, `ReviewsTest.kt`, `ScheduleTest.kt`, `TagsTest.kt`, `UpdateNotifierTest.kt`, `UpdatesEdgeTest.kt`.
+  - 16 pure-JVM JUnit 4 files: `ApkBackupTest.kt`, `CardActionsTest.kt`, `LinksTest.kt`, `LinksEdgeTest.kt`, `ListEditTest.kt`, `ListFileTest.kt`, `ListModelTest.kt`, `LocalBackupTest.kt`, `PassphraseTest.kt`, `RestorePlanTest.kt`, `ReviewsTest.kt`, `ScheduleTest.kt`, `SuggestTest.kt`, `TagsTest.kt`, `UpdateNotifierTest.kt`, `UpdatesEdgeTest.kt`.
 - **Metadata & release**:
   - `docs/fdroid/io.github.xtratter.appshelf.yml` (of the original app, with its package name and repository), `fastlane/metadata/android/{en-US,ru-RU}/`, `CHANGELOG.md`, `CHANGELOG.ru.md`.
 

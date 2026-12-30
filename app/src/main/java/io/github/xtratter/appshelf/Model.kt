@@ -1,10 +1,12 @@
 package io.github.xtratter.appshelf
 
 /**
- * Одно приложение в списке.
- * [installer] — пакет, который установил приложение (Google Play, F-Droid…), [initiator] — приложение,
- * из которого запустили установку APK (браузер, Telegram, файловый менеджер); оба могут быть пустыми.
- * Даты — миллисекунды с 1970 года (0 — неизвестно).
+ * One app in the list.
+ * [installer] is the package that installed the app (Google Play, F-Droid…), [initiator] the app that the installation of
+ * an APK was started from (a browser, Telegram, a file manager); both may be empty.
+ * Dates are milliseconds since 1970 (0 — not known).
+ * [category] is what kind of app Android says it is, for suggesting tags. Only an installed app has one: it is read on
+ * every load and never written to saved lists.
  */
 data class AppInfo(
     val label: String,
@@ -16,6 +18,7 @@ data class AppInfo(
     val firstInstall: Long = 0,
     val lastUpdate: Long = 0,
     val system: Boolean = false,
+    val category: Category? = null,
 ) {
     val source: Source get() = Source.of(installer, initiator, system)
 }

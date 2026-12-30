@@ -50,6 +50,23 @@ class AppsReuseTest {
         org.junit.Assert.assertNull(Apps.reusable(known, "org.new", 5, 100))        // нового в кэше нет
         org.junit.Assert.assertNull(Apps.reusable(emptyMap(), "org.telegram", 5, 100))
     }
+
+    @Test fun unchangedAppGetsTheCategoryOfToday() {
+        val game = Apps.withCategory(tg, Category.GAMES)
+        assertEquals(tg.copy(category = Category.GAMES), game)
+        org.junit.Assert.assertSame(game, Apps.withCategory(game, Category.GAMES))   // nothing new: the same entry
+        assertEquals(tg, Apps.withCategory(game, null))                             // the store took it back
+    }
+
+    @Test fun cacheKeepsTheCategoryAndReadsAFileWithoutIt() {
+        val game = tg.copy(category = Category.GAMES)
+        assertEquals(game, Apps.fromRow(Apps.row(game)))
+        assertEquals(tg, Apps.fromRow(Apps.row(tg)))
+        // nine values, as a version before the category wrote them
+        val old = org.json.JSONArray(Apps.row(game).toString()).apply { remove(9) }
+        assertEquals(9, old.length())
+        assertEquals(tg, Apps.fromRow(old))
+    }
 }
 
 class AppsOriginTest {
