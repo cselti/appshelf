@@ -152,6 +152,50 @@ class TagsTest {
         assertEquals(1, fresh.of("chess").single().color)
     }
 
+    @Test fun categoryIsWrittenOnlyIfATagHasOne() {
+        assertFalse("files of tags without categories stay as they were", "category" in Tags.write(book))
+        val with = book.copy(tags = book.tags.map { if (it.name == "Games") it.copy(category = Category.GAMES) else it })
+        assertEquals(with, Tags.parse(Tags.write(with)))
+        assertEquals(with.tags, Tags.parseTags(Tags.tagsJson(with.tags)))
+        assertEquals(1, Regex("\"category\"").findAll(Tags.write(with)).count())
+        // a category of a later version: the tag stays, without it
+        val later = Tags.write(with).replace("\"games\"", "\"finance\"")
+        assertEquals(book, Tags.parse(later))
+    }
+
+    @Test fun renameAndNewColourKeepTheCategory() {
+        val with = Tags.own(book, "games", Category.GAMES)
+        assertEquals("the apps' entries are not newer", book.apps, with.apps)
+        val renamed = Tags.put(with, "Games", "Play", 9, 20)
+        assertEquals(Tag("Play", 9, Category.GAMES), renamed.find("play"))
+        assertEquals(Tag("Play", 9, Category.GAMES), renamed.forCategory(Category.GAMES))
+        assertNull(Tags.put(with, null, "Kids", 7, 20).find("Kids")!!.category)
+        assertNull("deleted with the tag", Tags.delete(with, "Games", 20).forCategory(Category.GAMES))
+        // a saved list has no categories and takes none away
+        assertEquals(with.tags, Tags.load(with, mapOf("chess" to TagEntry(50, listOf("Work")))).tags)
+    }
+
+    @Test fun onlyOneTagHasACategory() {
+        val games = Tags.own(book, "Games", Category.GAMES)
+        assertSame(games, Tags.own(games, "Games", Category.GAMES))
+        assertSame(games, Tags.own(games, "unknown", Category.GAMES))
+        val moved = Tags.own(games, "Later", Category.GAMES)
+        assertEquals(listOf(null, Category.GAMES, null), moved.tags.map { it.category })
+        // a file that was changed by hand
+        val twice = Tags.parseTags(Tags.tagsJson(listOf(Tag("A", 1, Category.MUSIC), Tag("B", 2, Category.MUSIC), Tag("C", 3, Category.NEWS))))
+        assertEquals(listOf(Category.MUSIC, null, Category.NEWS), twice.map { it.category })
+    }
+
+    @Test fun settingsBringTheCategoriesOfTheirTags() {
+        val here = Tags.own(Tags.own(book, "Later", Category.SOCIAL), "Work", Category.NEWS)
+        // the file has no categories: those here stay
+        assertEquals(here.tags, Tags.define(here, book.tags).tags)
+        // the file knows Games, and has the category of «Later» on another tag
+        val b = Tags.define(here, listOf(Tag("games", 1, Category.GAMES), Tag("Chat", 8, Category.SOCIAL)))
+        assertEquals(listOf(Tag("Chat", 8, Category.SOCIAL), Tag("Games", 1, Category.GAMES), Tag("Later", 2), Tag("Work", 3, Category.NEWS)), b.tags)
+        assertEquals(book.apps, b.apps)
+    }
+
     @Test fun settingsKeepNamesAndColors() {
         assertEquals(book.tags, Tags.parseTags(Tags.tagsJson(book.tags)))
         assertEquals("a file from an older version", emptyList<Tag>(), Tags.parseTags(null))

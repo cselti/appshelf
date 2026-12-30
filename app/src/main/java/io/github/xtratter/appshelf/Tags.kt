@@ -5,8 +5,12 @@ import org.json.JSONObject
 import java.text.Collator
 import kotlin.random.Random
 
-/** The user's own label for apps. The [name] identifies it (ignoring case); the [color] goes only into the app settings file, saved lists have only names. */
-data class Tag(val name: String, val color: Int)
+/**
+ * The user's own label for apps. The [name] identifies it (ignoring case). The [color] and the [category] go only into
+ * tags.json and the app settings file, saved lists have only names. The [category] says that apps of this kind are
+ * suggested for the tag: it stays when the tag gets another name, and at most one tag has it.
+ */
+data class Tag(val name: String, val color: Int, val category: Category? = null)
 
 /**
  * Tags of one app and when they were changed. When merging, the newer entry wins; an empty list means that the tags were
@@ -19,6 +23,9 @@ data class TagBook(val tags: List<Tag> = emptyList(), val apps: Map<String, TagE
     private val byName = tags.associateBy { Tags.key(it.name) }
 
     fun find(name: String): Tag? = byName[Tags.key(name)]
+
+    /** The tag that apps of the [category] are suggested for, whatever its name is now. */
+    fun forCategory(category: Category): Tag? = tags.firstOrNull { it.category == category }
 
     /** Tags of the app [pkg] in the order of [tags], like in the filter row. */
     fun of(pkg: String): List<Tag> = known(apps[pkg]?.tags.orEmpty())
@@ -89,11 +96,38 @@ object Tags {
 
     private fun TagEntry?.next(tags: List<String>, now: Long) = TagEntry(Entry.next(this, now), sortedNames(tags))
 
-    /** Add the tags of a settings file: new ones are created, those that are here already get the colour from the file. */
+    /**
+     * Add the tags of a settings file: new ones are created, those that are here already get the colour from the file, and
+     * the category if the file has one for them. A category that the file gives to one tag is taken off another one here.
+     */
     fun define(b: TagBook, saved: List<Tag>): TagBook {
         val colors = saved.associate { key(it.name) to it.color }
-        val new = saved.filter { b.find(it.name) == null }.distinctBy { key(it.name) }.map { it.copy(color = colors.getValue(key(it.name))) }
-        return b.copy(tags = sorted(b.tags.map { it.copy(color = colors[key(it.name)] ?: it.color) } + new))
+        val categories = saved.mapNotNull { t -> t.category?.let { key(t.name) to it } }.toMap()
+        fun Tag.fromFile() = copy(color = colors[key(name)] ?: color, category = categories[key(name)] ?: category)
+        val new = saved.filter { b.find(it.name) == null }.distinctBy { key(it.name) }
+        return b.copy(tags = sorted(single((b.tags + new).map { it.fromFile() }, categories.keys)))
+    }
+
+    /** At most one tag for a category: of several, a tag named in [first] keeps it, otherwise the first one. */
+    private fun single(tags: List<Tag>, first: Set<String> = emptySet()): List<Tag> {
+        val owner = HashMap<Category, Tag>()
+        for (t in tags.sortedByDescending { key(it.name) in first }) t.category?.let { owner.putIfAbsent(it, t) }
+        return tags.map { if (it.category != null && owner[it.category] !== it) it.copy(category = null) else it }
+    }
+
+    /**
+     * Apps of the [category] are from now on suggested for the tag [name]; a tag that had the category loses it. The
+     * entries of the apps do not get newer: like the colour, the category is not in saved lists.
+     */
+    fun own(b: TagBook, name: String, category: Category): TagBook {
+        val tag = b.find(name)?.takeIf { it.category != category } ?: return b
+        return b.copy(tags = b.tags.map {
+            when {
+                it === tag -> it.copy(category = category)
+                it.category == category -> it.copy(category = null)
+                else -> it
+            }
+        })
     }
 
     /** The set of tag [names] after the tag [old] was renamed to [new] or, if it is null, deleted. */
@@ -106,12 +140,15 @@ object Tags {
         return n.isNotEmpty() && b.find(n).let { it == null || (old != null && same(it.name, old)) }
     }
 
-    /** Create a tag ([old] is null) or give the tag [old] another name and colour. A name that cannot be used changes nothing. */
+    /**
+     * Create a tag ([old] is null) or give the tag [old] another name and colour; its category stays, so the renamed tag
+     * is still the one that apps are suggested for. A name that cannot be used changes nothing.
+     */
     fun put(b: TagBook, old: String?, name: String, color: Int, now: Long): TagBook {
         if (!canName(b, old, name)) return b
-        val tag = Tag(clean(name), color)
-        if (old == null) return b.copy(tags = sorted(b.tags + tag))
+        if (old == null) return b.copy(tags = sorted(b.tags + Tag(clean(name), color)))
         val was = b.find(old) ?: return b
+        val tag = Tag(clean(name), color, was.category)
         // the colour is not saved in lists, so only a new name makes the apps' entries newer
         val apps = if (was.name == tag.name) b.apps else b.apps.mapValues { (_, e) ->
             if (e.tags.none { same(it, old) }) e else e.next(e.tags.map { if (same(it, old)) tag.name else it }, now)
@@ -166,11 +203,15 @@ object Tags {
     fun names(arr: JSONArray?): List<String> =
         if (arr == null) emptyList() else clean((0 until arr.length()).map { arr.optString(it) })
 
-    fun tagsJson(tags: List<Tag>) = JSONArray().apply { for (t in tags) put(JSONObject().put("name", t.name).put("color", t.color)) }
+    /** For tags.json and the settings file. A tag without a category is written as before there were categories. */
+    fun tagsJson(tags: List<Tag>) = JSONArray().apply {
+        for (t in tags) put(JSONObject().put("name", t.name).put("color", t.color).apply { t.category?.let { put("category", it.id) } })
+    }
 
-    fun parseTags(arr: JSONArray?): List<Tag> = if (arr == null) emptyList() else (0 until arr.length()).map { i ->
-        arr.getJSONObject(i).let { Tag(clean(it.getString("name")), it.getInt("color")) }
-    }.filter { it.name.isNotEmpty() }
+    /** A category that this version does not know is left out: the tag itself stays. */
+    fun parseTags(arr: JSONArray?): List<Tag> = if (arr == null) emptyList() else single((0 until arr.length()).map { i ->
+        arr.getJSONObject(i).let { Tag(clean(it.getString("name")), it.getInt("color"), Category.byId(it.optString("category"))) }
+    }.filter { it.name.isNotEmpty() })
 
     /** Which apps have the tags, with dates; also entries without tags: they say that the tags were removed. */
     fun appsJson(apps: Map<String, TagEntry>) = JSONObject().apply {
