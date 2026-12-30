@@ -115,16 +115,21 @@ object PlayCategories {
             android.util.Log.d("AppShelf", "play: ${probe.size} asked one by one, $known with a category where it used to be, " +
                 "learned place ${place ?: "none"}, places ${probe.map { d -> PlayCategory.places(d).map { it.first } }}")
             if (known == 0 && place == null) throw PlayException("The Play reply has no categories", kind = PlayException.Kind.NO_CATEGORIES)
+            var gone = 0
+            var bare = 0
             for (group in pkgs.chunked(GROUP)) {
                 val answers = LinkedHashMap<String, String>()
                 for (pkg in group) {
                     if (j.stop) return
                     val document = api.details(pkg)?.let { PlayCategory.document(it) }
-                    answers[pkg] = if (document == null) "" else PlayCategory.categoryOf(document).ifEmpty { place?.let { PlayCategory.categoryAt(document, it) }.orEmpty() }
+                    val category = if (document == null) "" else PlayCategory.categoryOf(document).ifEmpty { place?.let { PlayCategory.categoryAt(document, it) }.orEmpty() }
+                    if (document == null) gone++ else if (category.isEmpty()) bare++
+                    answers[pkg] = category
                     Thread.sleep(PAUSE)
                 }
                 keep(answers)
             }
+            android.util.Log.d("AppShelf", "play: ${j.done} asked one by one, ${j.found} with a category, $gone not on Play, $bare on Play without a category")
         }
         if (unknown.isNotEmpty()) android.util.Log.d("AppShelf", "play: categories that are not known here: ${unknown.sorted()}")
     }

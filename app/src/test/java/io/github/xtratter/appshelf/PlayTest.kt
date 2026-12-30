@@ -134,12 +134,27 @@ class PlayTest {
         assertEquals(emptyList<Pair<String, String>>(), PlayCategory.places(read(odd("a", null))))
     }
 
+    @Test fun readsTheCategoryWhereAPlayStoreOf2026HasIt() {
+        fun doc(name: String?, id: String?) = ProtoWriter().text(1, "p").text(5, "Tools").message(13, ProtoWriter().message(1, ProtoWriter().text(1, "Maker")
+            .message(66, ProtoWriter().message(9, ProtoWriter().message(1, ProtoWriter().apply { if (name != null) text(1, name); if (id != null) text(3, id) })))))
+        fun reply(d: ProtoWriter) = ProtoWriter().message(1, ProtoWriter().message(2, ProtoWriter().message(4, d))).bytes()
+        assertEquals("SHOPPING", PlayCategory.single(PlayCategory.payload(reply(doc("Shopping", null)))))
+        assertEquals("TRAVEL_AND_LOCAL", PlayCategory.single(PlayCategory.payload(reply(doc(null, "TRAVEL_AND_LOCAL")))))
+        assertEquals("a name that is not known yet is kept", "Smart Home", PlayCategory.single(PlayCategory.payload(reply(doc("Smart Home", null)))))
+        assertEquals("", PlayCategory.single(PlayCategory.payload(reply(doc(null, null)))))
+    }
+
     @Test fun learnsThePlaceFromSeveralAppsAndReadsItThere() {
         val docs = listOf(odd("a", "category/TOOLS"), odd("b", "Finance"), odd("c", null)).map { read(it) }
         assertEquals("48.3.2", PlayCategory.learn(docs))
         assertEquals(listOf("TOOLS", "FINANCE", ""), docs.map { PlayCategory.categoryAt(it, "48.3.2") })
         assertEquals("", PlayCategory.categoryAt(docs[0], "48.4.2"))
-        assertEquals("", PlayCategory.categoryAt(docs[0], "13.1.1"))
+        assertEquals("a text that is not a name", "", PlayCategory.categoryAt(docs[0], "48.9"))
+        // a name that is not known here yet is kept as it is, and a later version can know it
+        assertEquals("Smart Home", PlayCategory.categoryAt(read(odd("d", "Smart Home")), "48.3.2"))
+        assertNull(PlayCategory.map("Smart Home"))
+        assertEquals(Category.SHOPPING, PlayCategory.map("Shopping"))
+        assertEquals(Category.GAMES, PlayCategory.map("Role Playing"))
         // one app of three is not enough to trust a place, one of one is
         assertNull(PlayCategory.learn(listOf(odd("a", "TOOLS"), odd("b", null), odd("c", null)).map { read(it) }))
         assertEquals("48.3.2", PlayCategory.learn(listOf(read(odd("a", "TOOLS")))))
@@ -180,6 +195,10 @@ class PlayTest {
     @Test fun answersRoundTrip() {
         val answers = mapOf("com.tool" to "TOOLS", "com.gone" to "", "a.game" to "GAME_PUZZLE")
         assertEquals(answers, PlayCategory.parse(PlayCategory.write(answers)))
+        // a file of the first version: its «nothing» is not trusted, those apps are asked about again
+        val first = PlayCategory.write(answers).replace("\"version\": 2", "\"version\": 1")
+        assertTrue("\"version\": 1" in first)
+        assertEquals(answers.filterValues { it.isNotEmpty() }, PlayCategory.parse(first))
         assertEquals(emptyMap<String, String>(), PlayCategory.parse(""))
         assertEquals(emptyMap<String, String>(), PlayCategory.parse(PlayCategory.write(emptyMap())))
         assertThrows(IllegalArgumentException::class.java) { PlayCategory.parse("""{"apps": {}}""") }

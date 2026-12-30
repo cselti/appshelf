@@ -117,13 +117,23 @@ object PlayCategory {
         return count.filterValues { it >= need }.entries.sortedWith(compareBy({ -it.value }, { it.key.length }, { it.key })).firstOrNull()?.key
     }
 
-    /** The category that a [document] has at the place [path] ([learn]); empty — none there. */
+    /** A text that may be the name of a category that is not known here yet: short, of words only. */
+    private val NAME = Regex("[\\p{L}][\\p{L} &,'-]{1,39}")
+
+    /**
+     * The category that a [document] has at the place [path] ([learn]); empty — nothing there. A text there that names
+     * no category known here is returned as it is, if it looks like a name: it is kept with the answers, so that a later
+     * version that knows it needs no new request.
+     */
     internal fun categoryAt(document: ProtoMessage, path: String): String {
         var level = listOf(document)
         val numbers = path.split('.').map { it.toInt() }
         for ((i, number) in numbers.withIndex()) {
             val parts = level.flatMap { m -> m.parts().filter { it.first == number }.map { it.second } }
-            if (i == numbers.lastIndex) return parts.firstNotNullOfOrNull { named(it.toString(Charsets.UTF_8)) }.orEmpty()
+            if (i == numbers.lastIndex) {
+                val texts = parts.map { it.toString(Charsets.UTF_8).trim() }
+                return texts.firstNotNullOfOrNull { named(it) } ?: texts.firstOrNull { NAME.matches(it) }.orEmpty()
+            }
             level = parts.mapNotNull { runCatching { ProtoMessage(it) }.getOrNull() }
         }
         return ""
@@ -141,7 +151,7 @@ object PlayCategory {
      */
     fun map(id: String): Category? = when {
         id == "GAME" || id.startsWith("GAME_") -> Category.GAMES
-        else -> OURS[id]
+        else -> OURS[id] ?: NAMES[id.lowercase()]?.let { known -> if (known.startsWith("GAME_")) Category.GAMES else OURS[known] }
     }
 
     // ---------- replies ----------
@@ -181,12 +191,19 @@ object PlayCategory {
 
     private fun info(document: ProtoMessage) = document.message(DOC_ANNOTATIONS)?.message(CATEGORY_INFO)
 
+    /**
+     * Where the reply about one app has its category for a Play Store of 2026, found by [learn] on a phone: in the details
+     * of the app. Tried after the places of older replies.
+     */
+    private val PLACES = listOf("13.1.66.9.1.1", "13.1.66.9.1.3")
+
     /** The category of a document; empty — it has none. Of an app with only «game or not», a game is still a game. */
     internal fun categoryOf(document: ProtoMessage): String {
         val info = info(document)
         val app = app(document)
         val named = info?.text(INFO_CATEGORY)?.trim().orEmpty().ifEmpty { app?.texts(APP_CATEGORY)?.firstOrNull { it.isNotBlank() }?.trim().orEmpty() }
         if (named.isNotEmpty()) return named
+        PLACES.firstNotNullOfOrNull { categoryAt(document, it).ifEmpty { null } }?.let { return it }
         val game = info?.text(INFO_TYPE).equals("GAME", ignoreCase = true) || app?.text(APP_TYPE).equals("GAME", ignoreCase = true)
         return if (game) "GAME" else ""
     }
@@ -241,15 +258,20 @@ object PlayCategory {
     fun write(answers: Map<String, String>): String {
         val apps = JSONObject()
         for (pkg in answers.keys.sorted()) apps.put(pkg, answers.getValue(pkg))
-        return JSONObject().put("format", FORMAT).put("version", 1).put("apps", apps).toString(2) + "\n"
+        return JSONObject().put("format", FORMAT).put("version", VERSION).put("apps", apps).toString(2) + "\n"
     }
+
+    /** 2: a text that names no known category is kept, and «nothing» means that Play has nothing. */
+    private const val VERSION = 2
 
     fun parse(text: String): Map<String, String> {
         if (text.isBlank()) return emptyMap()
         val o = JSONObject(text)
         require(o.optString("format") == FORMAT) { "not AppShelf Play answers" }
         val apps = o.optJSONObject("apps") ?: return emptyMap()
-        return apps.keys().asSequence().associateWith { apps.optString(it) }
+        val all = apps.keys().asSequence().associateWith { apps.optString(it) }
+        // version 1 read fewer forms of a reply: its «nothing» may be a category that it did not see, so those apps are asked about again
+        return if (o.optInt("version") < VERSION) all.filterValues { it.isNotEmpty() } else all
     }
 
     /**
