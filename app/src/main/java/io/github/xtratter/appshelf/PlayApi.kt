@@ -27,6 +27,9 @@ internal class PlayApi(ctx: Context) {
     private val profile = DeviceProfile(ctx.applicationContext)
     @Volatile private var token = ""
 
+    /** For the log: as which Play Store the requests are made. */
+    val client: String get() = profile.client
+
     /** Get a token and, the first time only, register the phone with Google Play. */
     fun connect() {
         token = account.token()

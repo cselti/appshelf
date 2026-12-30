@@ -13,18 +13,39 @@ import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.egl.EGLContext
 
 // Taken from Zero Apps (https://github.com/AbsoluteXYZero/ZeroApps, GPL-3.0-or-later), which is based on AppShelf.
+// Changed here: the versions of the Play Store and of Google Play services are those installed on the phone, if they are
+// there. To the version of 2020 that Zero Apps names, Play sends replies without the category of an app.
 
 /** Describes this phone to Google Play, in the form that the Play Store app uses. */
 internal class DeviceProfile(private val ctx: Context) {
     private companion object {
-        const val PLAY_VERSION_CODE = 82201710L
-        const val PLAY_VERSION_NAME = "22.0.17-21 [0] [PR] 332555730"
-        const val GOOGLE_SERVICES_VERSION = 203019037
+        // for a phone without the Play Store or without Google Play services
+        const val OLD_PLAY_VERSION_CODE = 82201710L
+        const val OLD_PLAY_VERSION_NAME = "22.0.17-21 [0] [PR] 332555730"
+        const val OLD_GOOGLE_SERVICES_VERSION = 203019037L
         const val SIM_OPERATOR = "38"
         const val CELL_OPERATOR = "310"
     }
 
     private val locale: Locale get() = Locale.getDefault()
+
+    /** The version of an installed package as name and code; null — it is not installed. */
+    private fun installed(pkg: String): Pair<String, Long>? = try {
+        val info = if (Build.VERSION.SDK_INT >= 33) ctx.packageManager.getPackageInfo(pkg, android.content.pm.PackageManager.PackageInfoFlags.of(0))
+        else @Suppress("DEPRECATION") ctx.packageManager.getPackageInfo(pkg, 0)
+        val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+        info.versionName?.takeIf { it.isNotBlank() }?.let { it to code }
+    } catch (e: android.content.pm.PackageManager.NameNotFoundException) {
+        null
+    }
+
+    private val play by lazy { installed("com.android.vending") ?: (OLD_PLAY_VERSION_NAME to OLD_PLAY_VERSION_CODE) }
+    private val PLAY_VERSION_NAME get() = play.first
+    private val PLAY_VERSION_CODE get() = play.second
+    private val GOOGLE_SERVICES_VERSION by lazy { installed("com.google.android.gms")?.second ?: OLD_GOOGLE_SERVICES_VERSION }
+
+    /** For the log: as which Play Store the requests are made. */
+    val client: String get() = "$PLAY_VERSION_NAME ($PLAY_VERSION_CODE)"
 
     val checkInUserAgent get() = "GoogleAuth/1.4 (${Build.DEVICE} ${Build.ID})"
 

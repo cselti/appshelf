@@ -96,7 +96,7 @@ object PlayCategories {
         val got = PlayCategory.bulk(payload)
         val bulk = got.size < ENOUGH || got.values.any { it.isNotEmpty() }
         // what a first reply looks like, without anything about the apps: to see it if Google changes the reply
-        android.util.Log.d("AppShelf", "play: ${first.size} asked, ${got.size} came, ${got.count { it.value.isNotEmpty() }} with a category; " +
+        android.util.Log.d("AppShelf", "play: as Play Store ${api.client}; ${first.size} asked, ${got.size} came, ${got.count { it.value.isNotEmpty() }} with a category; " +
             PlayCategory.shape(payload))
         if (bulk) {
             // an app that did not come back is not on Play: remembered too, so that it is not asked about again
