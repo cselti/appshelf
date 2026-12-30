@@ -110,7 +110,18 @@ private fun MainActivity.applySettings(text: String, passphrase: String?) {
     if (limitChanged) SaveChoice.tell(this)
 }
 
+/** The file is meant to be published: if it also tells what kind some apps are, taken from the user's tags, say so first. */
 internal fun MainActivity.exportLinks() {
+    val kinds = LinkStore.exportedKinds(this).size
+    if (kinds == 0) return pickLinksFile()
+    AlertDialog.Builder(this).setTitle(R.string.links_export)
+        .setMessage(getString(R.string.links_export_text, LinkStore.exported(this).size, kinds))
+        .setPositiveButton(R.string.dav_save) { _, _ -> pickLinksFile() }
+        .setNegativeButton(android.R.string.cancel, null)
+        .show().also { Ui.glassDialog(it) }
+}
+
+private fun MainActivity.pickLinksFile() {
     pick(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
         addCategory(Intent.CATEGORY_OPENABLE)
         type = Format.JSON.mime

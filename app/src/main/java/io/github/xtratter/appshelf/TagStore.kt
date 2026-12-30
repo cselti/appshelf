@@ -78,6 +78,9 @@ object TagStore {
         book(ctx).let { b -> b to if (p.saveByTags) b.known(p.saveTags).map { it.name } else emptyList() }
 }
 
+/** Something could not be written on this phone, most likely because the storage is full. Not a trouble of the network. */
+class NotSaved(message: String) : IOException(message)
+
 /**
  * Replace the file [f] with [text]; false — it could not be written (the storage is full). A [damaged] file, which could
  * not be read, is not lost: it is moved aside first.

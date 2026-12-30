@@ -134,6 +134,8 @@ object LinkStore {
         val url = p.catalogUrl.trim()
         if (url.isEmpty()) {
             synchronized(this) { catalog = emptyMap(); catalogKinds = emptyMap(); catalogFile(ctx).delete() }
+            // nothing is there any more: when the catalog is turned on again, it must be downloaded at once
+            if (p.catalogFetched != 0L) { p.catalogFetched = 0L; p.catalogFetchedUrl = ""; p.catalogEtag = "" }
             return false
         }
         if (url == p.catalogFetchedUrl && System.currentTimeMillis() - p.catalogFetched < maxAge) return false
@@ -170,11 +172,13 @@ object LinkStore {
      * whose tag has one: that is how the catalog learns the kinds of apps. Only of apps that are in the file for their
      * links: it must not tell more about the user's apps than the links do.
      */
-    fun catalogExport(ctx: Context): String {
-        val links = mine(ctx).mapValues { it.value.links }.filterValues { it.isNotEmpty() }
-        val book = TagStore.book(ctx)
-        return Links.writeCatalog(links, links.keys.mapNotNull { pkg -> book.category(pkg)?.let { pkg to it } }.toMap())
-    }
+    fun catalogExport(ctx: Context): String = Links.writeCatalog(exported(ctx), exportedKinds(ctx))
+
+    /** What [catalogExport] has: the user's own links by package, and the kind of those apps that a tag tells. */
+    fun exported(ctx: Context): Map<String, List<Link>> = mine(ctx).mapValues { it.value.links }.filterValues { it.isNotEmpty() }
+
+    fun exportedKinds(ctx: Context): Map<String, Category> =
+        TagStore.book(ctx).let { book -> exported(ctx).keys.mapNotNull { pkg -> book.category(pkg)?.let { pkg to it } }.toMap() }
 
     // ---------- открыть ----------
 

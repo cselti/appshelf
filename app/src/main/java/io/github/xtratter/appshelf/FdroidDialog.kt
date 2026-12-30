@@ -93,6 +93,7 @@ object FdroidDialog {
     private fun reason(a: MainActivity, e: Throwable): String = when (e) {
         is WebDav.HttpError -> e.message.orEmpty()
         is IllegalArgumentException -> a.getString(R.string.fd_err_table)
+        is NotSaved -> a.getString(R.string.err_not_saved)
         is IOException -> a.getString(R.string.pl_err_network)
         else -> a.getString(R.string.fd_err_table)
     }

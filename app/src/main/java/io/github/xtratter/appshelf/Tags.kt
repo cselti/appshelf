@@ -7,7 +7,8 @@ import kotlin.random.Random
 
 /**
  * The user's own label for apps. The [name] identifies it (ignoring case). The [color] and the [category] go only into
- * tags.json and the app settings file, saved lists have only names. The [category] says that apps of this kind are
+ * tags.json and the app settings file, saved lists have only names; the user's links exported for the catalog have the
+ * [category] too ([LinkStore.catalogExport]). The [category] says that apps of this kind are
  * suggested for the tag: it stays when the tag gets another name, and at most one tag has it.
  */
 data class Tag(val name: String, val color: Int, val category: Category? = null)

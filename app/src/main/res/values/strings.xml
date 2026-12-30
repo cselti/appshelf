@@ -460,6 +460,7 @@
     <string name="install_link">Install: %s</string>
     <string name="no_link_chip">APK without a link</string>
     <string name="links_export">Links for the catalog</string>
+    <string name="links_export_text">The file is meant for sharing.\n\nApps with your links in it: %1$d. For %2$d of them it also says what kind of app it is, such as “games”, taken from your suggested tags. The names of your tags are not in it.</string>
     <plurals name="links_export_sub">
         <item quantity="one">sources.json with your links for %d app</item>
         <item quantity="other">sources.json with your links for %d apps</item>
@@ -613,7 +614,7 @@
     <string name="h_fdroid">A table of the categories of the apps that F-Droid has, made from F-Droid\'s public index. It is downloaded only when you ask, and nothing about your apps is sent. With it, tags are also suggested for apps that Android and Google Play know nothing about.</string>
     <string name="sg_item">Suggest tags… (%d)</string>
     <string name="sg_title">Suggested tags</string>
-    <string name="sg_text">For apps without tags, by the kind of app. Tap a tag to choose its apps.</string>
+    <string name="sg_text">For apps without tags, by the kind of app. Tap a tag to choose its apps; “+” means a new tag.</string>
     <string name="sg_add">Add</string>
     <string name="sg_one">Suggested by the kind of app</string>
     <string name="h_sg_one">Android says what kind of app this is, and this tag is for apps of that kind. Tick it to put it on the app; a tag that is not there yet is created when you tap “Done”. Nothing is tagged without you.</string>
@@ -636,6 +637,7 @@
     <string name="pl_no_accounts">This phone has no Google account to ask with.</string>
     <string name="pl_failed">Google Play could not be asked: %s.</string>
     <string name="pl_kept">The answers about %d apps are kept.</string>
+    <string name="err_not_saved">it could not be saved on this phone — check the free space</string>
     <string name="pl_err_network">no connection</string>
     <string name="pl_err_refused">the request was refused</string>
     <string name="pl_err_token">Google gave no access for this account</string>
@@ -646,7 +648,7 @@
     <string name="h_play">Asks Google Play for the kind of the apps that were installed from it and have no tags yet. It needs a Google account of this phone and happens only when you tap “Ask”; before that you see what is sent. The answers stay on the phone, so each app is asked about once.</string>
     <string name="sg_apps_title">Apps for the tag “%s”</string>
     <string name="sg_apps_count">%1$d of %2$d will get this tag</string>
-    <string name="h_suggest">Tags for the apps that have none yet, by the kind of app: games, music, maps and so on. Android knows the kind only if the developer of the app or the store has set it. Tap a tag to choose its apps; a tag without apps is not created. Nothing changes before “Add”.</string>
+    <string name="h_suggest">Tags for the apps that have none yet, by the kind of app: games, music, maps and so on. Android knows the kind only if the developer of the app or the store has set it. Tap a tag to choose its apps. A “+” before the name means that the tag will be created; without it, the apps go into a tag you already have. A tag without apps is not created. Nothing changes before “Add”.</string>
     <string name="st_restored_no_tags">Settings restored, but the tags could not be saved — free some space and try again</string>
     <string name="hi_limited">The other list has only apps with these tags: %s. The phone may have more apps than it shows.</string>
 </resources>

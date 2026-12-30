@@ -166,6 +166,7 @@ object PlayDialog {
         } + if (e.code != 0) " (HTTP ${e.code})" else ""
         is ProtoException -> a.getString(R.string.pl_err_reply)
         is TokenMissing -> a.getString(R.string.pl_err_token)
+        is NotSaved -> a.getString(R.string.err_not_saved)
         is IOException -> a.getString(R.string.pl_err_network)
         else -> a.getString(R.string.pl_err_token)
     }

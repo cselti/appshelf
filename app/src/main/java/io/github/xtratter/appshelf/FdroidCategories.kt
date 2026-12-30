@@ -2,7 +2,6 @@ package io.github.xtratter.appshelf
 
 import android.content.Context
 import java.io.File
-import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -60,9 +59,9 @@ object FdroidCategories {
                     val bytes = c.inputStream.use { it.readNBytesCompat(MAX_BYTES) }
                     val text = bytes.toString(Charsets.UTF_8)
                     val parsed = FdroidTable.parse(text)   // not a table: an exception, the old one stays
-                    if (parsed.isEmpty()) throw IOException("the table is empty")
+                    if (parsed.isEmpty()) throw IllegalArgumentException("the table is empty")
                     synchronized(this) {
-                        if (!writeSafely(file(ctx), text)) throw IOException("the table could not be saved")
+                        if (!writeSafely(file(ctx), text)) throw NotSaved("the table could not be saved")
                         table = parsed
                         day = FdroidTable.day(text)
                     }
@@ -84,7 +83,7 @@ object FdroidCategories {
             val n = read(buf)
             if (n < 0) break
             out.write(buf, 0, n)
-            if (out.size() > max) throw IOException("the file is too large to be a table")
+            if (out.size() > max) throw IllegalArgumentException("the file is too large to be a table")
         }
         return out.toByteArray()
     }

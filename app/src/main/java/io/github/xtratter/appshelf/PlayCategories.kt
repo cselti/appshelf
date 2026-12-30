@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import java.io.File
-import java.io.IOException
 
 /**
  * What Google Play has answered about the categories of apps (files/play-categories.json), and the work of asking it.
@@ -105,7 +104,7 @@ object PlayCategories {
             PlayRun(
                 details = api::details,
                 keep = { more ->
-                    if (!add(ctx, more)) throw IOException("The answers could not be saved")
+                    if (!add(ctx, more)) throw NotSaved("The answers could not be saved")
                     unknown += more.values.filter { it.isNotEmpty() && PlayCategory.map(it) == null && it !in PlayCategory.NONE }
                     j.found += more.count { it.value.isNotEmpty() }
                     j.done += more.size

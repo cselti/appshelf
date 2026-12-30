@@ -92,7 +92,8 @@ object SuggestDialog {
             val now = chosen()
             for ((s, left) in found.zip(now)) {
                 val n = left.apps.size
-                rows.addView(TagDialogs.row(kit, s.tag.name, s.tag.color) {
+                // «+» as in «+ New tag»: without it, the apps go into a tag that the user has already
+                rows.addView(TagDialogs.row(kit, if (s.new) "+ " + s.tag.name else s.tag.name, s.tag.color) {
                     // on top of this window, so that what was taken out of the other tags is not lost
                     SelectDialog.show(a, s.apps, skipped[s.category].orEmpty(), a.getString(R.string.sg_apps_title, s.tag.name), R.string.sg_apps_count) {
                         skipped[s.category] = it

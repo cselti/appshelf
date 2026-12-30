@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+: всё, кроме вида (тема, прозрачность) — после переустановки он по умолчанию; play.xml: the Google account chosen for asking Google Play and the registration of this phone there, which belong to this phone only -->
+<!-- Android 12 and above: everything but: ui.xml, the look (theme, transparency), which is the default again after a new installation;
+     play.xml, the Google account chosen for asking Google Play and the registration of this phone there, and
+     play-categories.json, what Google Play answered about the apps: these stay on this phone, as the app says -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="ui.xml" />
         <exclude domain="sharedpref" path="play.xml" />
+        <exclude domain="file" path="play-categories.json" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="ui.xml" />
         <exclude domain="sharedpref" path="play.xml" />
+        <exclude domain="file" path="play-categories.json" />
     </device-transfer>
 </data-extraction-rules>
