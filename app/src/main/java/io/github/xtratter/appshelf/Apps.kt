@@ -12,11 +12,29 @@ object Apps {
     private const val INLINE = 8
 
     /**
+     * Number of the rules by which [info] reads an app. Raise it when they or the fields change: unchanged apps come from
+     * the cache and would keep what the old rules found.
+     */
+    private const val RULES = 1
+
+    /**
      * Запись из [known], если приложение с тех пор не менялось (тот же [lastUpdate] и [versionCode]) — тогда название
      * и источник не спрашиваем у системы заново; null — читать заново.
      */
     fun reusable(known: Map<String, AppInfo>, pkg: String, lastUpdate: Long, versionCode: Long): AppInfo? =
         known[pkg]?.takeIf { it.lastUpdate == lastUpdate && it.versionCode == versionCode }
+
+    /**
+     * The installer and the initiator to keep for an app, from what Android reports (empty — nothing). The initiator stays
+     * only if it says more than the installer: a store starts its installations itself, and the package installer of Android
+     * does not tell where the file came from. For adb there is no installer, only the initiator com.android.shell since
+     * Android 14 (before — nothing at all): it takes the place of the installer, because the app came from an APK file.
+     */
+    fun origin(installer: String, initiator: String): Pair<String, String> = when {
+        initiator in Source.PACKAGE_INSTALLERS -> installer.ifEmpty { initiator } to ""
+        initiator == installer -> installer to ""
+        else -> installer to initiator
+    }
 
     /**
      * Все приложения; системные без обновлений из магазина отмечены [AppInfo.system].
@@ -54,8 +72,8 @@ object Apps {
     private fun versionCodeOf(p: PackageInfo): Long =
         if (Build.VERSION.SDK_INT >= 28) p.longVersionCode else @Suppress("DEPRECATION") p.versionCode.toLong()
 
-    /** Что должно совпасть, чтобы сохранённые названия и источники ещё годились: язык и сборка прошивки. */
-    private fun stamp() = java.util.Locale.getDefault().toLanguageTag() + "|" + Build.FINGERPRINT
+    /** What must be the same for the saved names and sources to be still right: the language, the firmware and the [RULES]. */
+    private fun stamp() = java.util.Locale.getDefault().toLanguageTag() + "|" + Build.FINGERPRINT + "|" + RULES
 
     private fun stampFile(ctx: Context) = java.io.File(ctx.cacheDir, "apps.stamp")
 
@@ -105,15 +123,14 @@ object Apps {
         } catch (e: Exception) {
             // пакет удалили во время сканирования — источник просто неизвестен
         }
-        // «инициатор» совпадает с установщиком, когда ставили прямо из магазина — не дублируем
-        if (initiator == installer || initiator in Source.PACKAGE_INSTALLERS) initiator = ""
+        val (installedBy, startedBy) = origin(installer, initiator)
         return AppInfo(
             label = ai.loadLabel(pm).toString().trim().ifEmpty { p.packageName },
             pkg = p.packageName,
             versionName = p.versionName.orEmpty(),
             versionCode = versionCodeOf(p),
-            installer = installer,
-            initiator = initiator,
+            installer = installedBy,
+            initiator = startedBy,
             firstInstall = p.firstInstallTime,
             lastUpdate = p.lastUpdateTime,
             system = system,

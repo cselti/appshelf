@@ -76,7 +76,7 @@ Describe what the app does now, not how it changed. `CHANGELOG.md`, `CHANGELOG.r
 ## Architecture & File Map
 
 - **Domain & scanning** (`app/src/main/java/io/github/xtratter/appshelf/`):
-  - `Model.kt` (`AppInfo`, `Source`, `UpdateItem`; `Entry`: what the user has set for an app, with its date, and the one merge rule for links, tags, notes and ratings), `Apps.kt` (parallel `PackageManager` load + unchanged-app cache), `AppListModel.kt` (sort/search/memo cache)
+  - `Model.kt` (`AppInfo`, `Source`, `UpdateItem`; `Entry`: what the user has set for an app, with its date, and the one merge rule for links, tags, notes and ratings), `Apps.kt` (parallel `PackageManager` load + unchanged-app cache: raise `Apps.RULES` when what is read for an app changes, or unchanged apps keep the old values), `AppListModel.kt` (sort/search/memo cache)
   - `Prefs.kt`, `Secret.kt` (Keystore AES-GCM), `Passphrase.kt` (PBKDF2 + AES-GCM)
 - **Serialization & export**:
   - `ListFile.kt` (JSON/CSV/Markdown, sorting, sections), `FileActions.kt`, `SettingsIO.kt`

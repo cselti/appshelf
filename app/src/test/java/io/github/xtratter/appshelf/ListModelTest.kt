@@ -52,6 +52,37 @@ class AppsReuseTest {
     }
 }
 
+class AppsOriginTest {
+    private val play = "com.android.vending"
+    private val android = "com.google.android.packageinstaller"
+    private val adb = "com.android.shell"
+
+    /** The source of an app for which Android reports [installer] and [initiator]. */
+    private fun source(installer: String, initiator: String, system: Boolean = false): Source =
+        Apps.origin(installer, initiator).let { (by, from) -> Source.of(by, from, system) }
+
+    @Test fun adbInstallIsAnApkFile() {
+        assertEquals(adb to "", Apps.origin("", adb))   // Android names no installer for it
+        assertEquals(Source.APK, source("", adb))
+        // adb install -i: the installer that was named
+        assertEquals(play to "", Apps.origin(play, adb))
+        assertEquals(Source.PLAY, source(play, adb))
+    }
+
+    @Test fun keepsTheInitiatorOnlyIfItSaysMore() {
+        assertEquals(play to "", Apps.origin(play, play))
+        assertEquals(android to "", Apps.origin(android, android))
+        assertEquals(android to "org.telegram.messenger", Apps.origin(android, "org.telegram.messenger"))
+        assertEquals("" to "com.android.chrome", Apps.origin("", "com.android.chrome"))
+    }
+
+    @Test fun withoutAnyReportTheSourceStaysUnknown() {
+        assertEquals("" to "", Apps.origin("", ""))
+        assertEquals(Source.UNKNOWN, source("", ""))
+        assertEquals(Source.PREINSTALLED, source("", "", system = true))
+    }
+}
+
 class HistoryDifferTest {
     private fun app(label: String, pkg: String, name: String, code: Long = 0) = AppInfo(label, pkg, versionName = name, versionCode = code)
 
