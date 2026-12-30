@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ApkBackupTest {
-    private val self = "io.github.xtratter.appshelf"
+    private val self = "io.github.cselti.appshelf"
     private val apps = listOf(
         AppInfo("Unknown", "unknown"),
         AppInfo("Play", "play", installer = "com.android.vending"),

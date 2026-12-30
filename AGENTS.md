@@ -1,6 +1,6 @@
 # AGENTS.md — AppShelf
 
-Repository instructions for AI coding agents working on **AppShelf** (`io.github.xtratter.appshelf`).
+Repository instructions for AI coding agents working on **AppShelf** (`io.github.cselti.appshelf`), a fork of `Xtratter/appshelf`.
 
 ## Safety & GitHub Rules (Hard Rules)
 
@@ -27,7 +27,7 @@ These rules always apply. The `PreToolUse` command-guard hook (`.agents/hooks/co
 
 ## Project Snapshot & Hard Constraints
 
-- **App**: AppShelf (`io.github.xtratter.appshelf`), GPL-3.0-or-later, pure Android `Views` (no XML layouts beyond `app/src/main/res/layout/activity_main.xml`).
+- **App**: AppShelf, `applicationId` `io.github.cselti.appshelf`: use it with `adb` and `run-as`. The code keeps the package (`namespace`) `io.github.xtratter.appshelf` of the original app, so that its changes can be merged; do not rename it. An activity is started as `io.github.cselti.appshelf/io.github.xtratter.appshelf.MainActivity`. GPL-3.0-or-later, pure Android `Views` (no XML layouts beyond `app/src/main/res/layout/activity_main.xml`).
 - **Toolchain**: Kotlin `2.0.21`, AGP `8.7.3`, Gradle `8.10.2`, `minSdk 26`, `compileSdk`/`targetSdk 35`, Java/Kotlin bytecode target `17`.
 - **Zero third-party runtime dependencies**: `app/build.gradle.kts` has only `testImplementation("junit:junit:4.13.2")` and `testImplementation("org.json:json:20240303")`. Do **not** add AndroidX, Material Components, Compose, Coroutines, OkHttp, Gson, Retrofit, Room, or WorkManager unless explicitly requested.
 - **No reflection**: `app/proguard-rules.pro` uses default R8 optimization with no keep rules (the only reflective call is the guarded `SystemProperties` lookup in `Apps.kt`). Keep new code R8-safe without adding keep rules.
@@ -59,7 +59,7 @@ android emulator stop <serial>
 
 - **Leave the user's emulator or phone alone**: a device that is already running (see `adb devices`) has the user's own data. Do not install, clear or change anything there unless the user asks; use another AVD, always pass the serial, and stop only what you started.
 - The same AVD cannot run twice, unless every instance was started with `emulator -read-only`. If the only AVD is in use, make a separate one.
-- Go through the user's steps from start to end, including Cancel, going back, and what is really stored (`adb shell run-as io.github.xtratter.appshelf cat files/tags.json`, `files/reviews.json`, `shared_prefs/prefs.xml`) or written to the saved file.
+- Go through the user's steps from start to end, including Cancel, going back, and what is really stored (`adb shell run-as io.github.cselti.appshelf cat files/tags.json`, `files/reviews.json`, `shared_prefs/prefs.xml`) or written to the saved file.
 - For new or changed screens also check: Russian, light and dark theme, rotation, a narrow screen (`adb shell wm size` / `wm density`) and a large font (`settings put system font_scale 2.0`).
 
 ### Updating the documentation
@@ -111,7 +111,7 @@ Describe what the app does now, not how it changed. `CHANGELOG.md`, `CHANGELOG.r
 - **Unit tests** (`app/src/test/java/io/github/xtratter/appshelf/`):
   - 15 pure-JVM JUnit 4 files: `ApkBackupTest.kt`, `CardActionsTest.kt`, `LinksTest.kt`, `LinksEdgeTest.kt`, `ListEditTest.kt`, `ListFileTest.kt`, `ListModelTest.kt`, `LocalBackupTest.kt`, `PassphraseTest.kt`, `RestorePlanTest.kt`, `ReviewsTest.kt`, `ScheduleTest.kt`, `TagsTest.kt`, `UpdateNotifierTest.kt`, `UpdatesEdgeTest.kt`.
 - **Metadata & release**:
-  - `docs/fdroid/io.github.xtratter.appshelf.yml`, `fastlane/metadata/android/{en-US,ru-RU}/`, `CHANGELOG.md`, `CHANGELOG.ru.md`.
+  - `docs/fdroid/io.github.xtratter.appshelf.yml` (of the original app, with its package name and repository), `fastlane/metadata/android/{en-US,ru-RU}/`, `CHANGELOG.md`, `CHANGELOG.ru.md`.
 
 ## Code Conventions & Invariants
 
@@ -121,7 +121,7 @@ Describe what the app does now, not how it changed. `CHANGELOG.md`, `CHANGELOG.r
 - **Keep `MainActivity.kt` lean**: Place new dialogs and workflows in dedicated files built with `DialogKit.kt`, `Ui.glassDialog(...)`, `Haptics`, and `Help` (long-press help).
 - **Threading & recreate safety**: Run I/O on `MainActivity.io` or background services/executors. Marshal UI updates through `ui { ... }` or `liveHost(...)` in `UiThread.kt` so callbacks never touch destroyed activities. Preserve new screen state across recreation in `onSaveInstanceState` (use `cacheDir` for large payloads).
 - **Preferences & Android backup**: Keep appearance settings (`theme`, `translucent`, `row_style`) in the `"ui"` `SharedPreferences` file (excluded in `res/xml/backup_rules.xml` and `res/xml/data_extraction_rules.xml`). Add any device-local, secret, or runtime-state key in `Prefs.kt` to `Prefs.NOT_EXPORTED`.
-- **Fork & git hygiene**: `origin` is `cselti/appshelf` (fork of `Xtratter/appshelf`). Keep per-user `.idea/` files ignored per `.gitignore`. When preparing work intended for upstream `Xtratter/appshelf`, branch cleanly without fork-only IDE/agent files.
+- **Fork & git hygiene**: `origin` is `cselti/appshelf` (fork of `Xtratter/appshelf`). Keep per-user `.idea/` files ignored per `.gitignore`. When preparing work intended for upstream `Xtratter/appshelf`, branch cleanly without fork-only IDE/agent files and with the original `applicationId`.
 
 ## Workspace Skills
 

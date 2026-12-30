@@ -4,11 +4,13 @@ plugins {
 }
 
 android {
+    // the package of the code: as in the original app, so that its changes can be merged
     namespace = "io.github.xtratter.appshelf"
     compileSdk = 35
     buildToolsVersion = "35.0.0"
     defaultConfig {
-        applicationId = "io.github.xtratter.appshelf"
+        // what Android knows the app by: with a name of its own it can be installed next to the original one
+        applicationId = "io.github.cselti.appshelf"
         minSdk = 26
         targetSdk = 35
         versionCode = 90

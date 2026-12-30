@@ -38,7 +38,7 @@ Follows AppShelf's established two-commit release pattern (release commit + tag,
      `git tag v<versionName>`
    - Capture the full commit SHA with `git rev-parse HEAD`.
 
-6. **Update F-Droid metadata in a follow-up commit**
+6. **Update F-Droid metadata in a follow-up commit** (only for a release of the original app: the file has its package name and repository, not those of the fork `io.github.cselti.appshelf`)
    - Update `docs/fdroid/io.github.xtratter.appshelf.yml`:
      - `Builds[0].versionName`: `<versionName>`
      - `Builds[0].versionCode`: `<versionCode>`

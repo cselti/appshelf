@@ -23,6 +23,7 @@ class ListFileTest {
         assertEquals(Source.FDROID, AppInfo("x", "x", installer = "com.aurora.adroid").source)
         assertEquals(Source.AURORA, apps[3].source)
         assertEquals(Source.PREINSTALLED, apps[4].source)
+        for (self in listOf("io.github.cselti.appshelf", "io.github.xtratter.appshelf")) assertEquals(self, Source.APPSHELF, AppInfo("x", "x", installer = self).source)
         assertEquals(Source.OTHER, AppInfo("x", "x", installer = "com.some.store").source)
         assertEquals(Source.UNKNOWN, AppInfo("x", "x").source)
         assertEquals(Source.APK, AppInfo("x", "x", initiator = "com.android.chrome").source)

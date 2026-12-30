@@ -33,7 +33,7 @@ class RestorePlanTest {
         assertEquals(Way.STORE, RestorePlan.wayOf(app("a", "ru.vk.store"), false, none))
         assertEquals(Way.STORE, RestorePlan.wayOf(app("a", "com.some.market"), false, none))        // чужой установщик
         assertEquals(Way.SEARCH, RestorePlan.wayOf(app("a", "com.android.packageinstaller"), false, none))   // APK-файл
-        assertEquals(Way.SEARCH, RestorePlan.wayOf(app("a", "io.github.xtratter.appshelf"), false, none))
+        assertEquals(Way.SEARCH, RestorePlan.wayOf(app("a", "io.github.cselti.appshelf"), false, none))
         assertEquals(Way.SEARCH, RestorePlan.wayOf(app("a"), false, none))
     }
 
