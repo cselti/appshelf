@@ -115,10 +115,11 @@ internal class FabMenu(private val a: MainActivity, root: FrameLayout) {
     val visible get() = button.visibility == View.VISIBLE
 
     init {
-        item(R.drawable.ic_save, R.string.sv_save, R.string.h_save) { SaveDialog.show(a) }
-        item(R.drawable.ic_restore, R.string.sv_restore, R.string.h_restore) { SaveDialog.restore(a) }
-        item(R.drawable.ic_select, R.string.sel_start, R.string.h_sel_start) { a.startSelection() }
+        // the most important one is last: next to the button, where the thumb is
         item(R.drawable.ic_history, R.string.hi_title, R.string.h_history) { HistoryDialog.show(a) }
+        item(R.drawable.ic_select, R.string.sel_start, R.string.h_sel_start) { a.startSelection() }
+        item(R.drawable.ic_restore, R.string.sv_restore, R.string.h_restore) { SaveDialog.restore(a) }
+        item(R.drawable.ic_save, R.string.sv_save, R.string.h_save) { SaveDialog.show(a) }
         val corner = Gravity.BOTTOM or Gravity.END
         root.addView(scrim, FrameLayout.LayoutParams(-1, -1))
         root.addView(menu, FrameLayout.LayoutParams(-2, -2, corner))
@@ -140,7 +141,8 @@ internal class FabMenu(private val a: MainActivity, root: FrameLayout) {
         setCompoundDrawablesRelativeWithIntrinsicBounds(
             a.getDrawable(image)?.mutate()?.apply { setTint(Ui.onPrimaryContainer) }, null, null, null)
         compoundDrawablePadding = a.dp(8f)
-        background = Expressive.pill(a, Ui.primaryContainer, 100f)
+        // wrapped like the button: only the colour changes while it is pressed, not the shape
+        background = InsetDrawable(Expressive.pill(a, Ui.primaryContainer, 100f), 0)
         foreground = Ui.ripple(a, 100f)
         setOnClickListener { if (close()) action() }   // not twice for a double tap
         Haptics.onClick(this)
@@ -165,7 +167,7 @@ internal class FabMenu(private val a: MainActivity, root: FrameLayout) {
     private fun open() {
         isOpen = true
         scrim.takeCopy()
-        menu.scrollTo(0, 0)
+        menu.scrollTo(0, items.height)   // in a low window, start at the button
         describe()
         moveTo(1f, 200)
     }

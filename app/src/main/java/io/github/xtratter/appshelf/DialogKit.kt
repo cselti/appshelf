@@ -3,7 +3,10 @@ package io.github.xtratter.appshelf
 import io.github.xtratter.uikit.Help
 import android.app.AlertDialog
 import android.content.res.ColorStateList
+import android.text.Editable
+import android.text.InputType
 import android.text.TextUtils
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewTreeObserver
@@ -35,6 +38,20 @@ internal class DialogKit(val a: MainActivity, private val busy: () -> Boolean = 
             textSize = 15f; maxLines = 1; inputType = type
             background = GlassDrawable(a, 16f, Ui.ink(0x10))
             setPadding(px(14f), px(10f), px(14f), px(10f))
+        }
+        /** A field to search in a window; [change] gets the new text, trimmed. */
+        fun search(hint: Int, value: String = "", change: (String) -> Unit) = EditText(a).apply {
+            setHint(hint); setText(value)
+            setHintTextColor(Ui.TEXT3); setTextColor(Ui.TEXT)
+            textSize = 15f; maxLines = 1
+            inputType = InputType.TYPE_CLASS_TEXT
+            background = GlassDrawable(a, 22f, Ui.ink(0x10))
+            setPadding(px(16f), px(10f), px(16f), px(10f))
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, af: Int) {}
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) = change(s?.toString().orEmpty().trim())
+            })
         }
         fun pill(text: String, filled: Boolean = false, onClick: () -> Unit) = TextView(a).apply {
             this.text = text

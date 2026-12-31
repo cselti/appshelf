@@ -49,7 +49,7 @@ object Sync {
         val p = Prefs(ctx)
         val r = try {
             if (p.davUrl.isBlank()) throw IllegalStateException(ctx.getString(R.string.dav_no_server))
-            val snap = Apps.snapshot(ctx, Apps.load(ctx), p)
+            val snap = Apps.snapshot(ctx, Apps.load(ctx).also { HistoryStore.look(ctx, it) }, p)
             // an empty list would replace a good one
             if (snap.apps.isEmpty()) throw IllegalStateException(ctx.getString(R.string.sc_none))
             val device = deviceFolder(ctx, p)
@@ -212,12 +212,13 @@ class SyncReceiver : BroadcastReceiver() {
             else -> {
                 Sync.ensure(ctx)
                 LocalBackup.ensure(ctx)
+                HistoryStore.ensure(ctx)
             }
         }
     }
 }
 
-/** Background JobService for deferred WebDAV syncs, APK backups, and offline local backups. */
+/** Background JobService for deferred WebDAV syncs, APK backups, offline local backups, and the daily look for the history. */
 class SyncJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         Thread {
@@ -237,6 +238,10 @@ class SyncJob : JobService() {
                 }
                 LocalBackup.WATCH_ID -> {
                     LocalBackup.watch(applicationContext)
+                    jobFinished(params, false)
+                }
+                HistoryStore.JOB_ID -> {
+                    HistoryStore.look(applicationContext)
                     jobFinished(params, false)
                 }
                 LocalBackup.JOB_ID -> {

@@ -30,7 +30,7 @@ which apps are missing and opens each one in the right store.
   or every N days at a set time, optionally only over Wi-Fi; a folder per phone, keeps the last versions (10 by default),
   a missed send is made up as soon as possible;
   on a new phone open the list straight from the server
-- **What changed** (button ≡): a timeline of installs and uninstalls for a week, a month, 3 months or all time (older uninstalls can be added from list versions on the server), and a comparison with another phone from the server
+- **History** (button ≡): every install, update (with the old and the new version) and uninstall by day, also of what happened while AppShelf was closed. Search by name, package or version, choose the kind and the period; tap an entry for the app card, where an uninstalled app can be installed again, with its tags, note and rating still there. If Android did not report an uninstall, the entry says when AppShelf noticed it. Hold an entry to delete the history of that app, or delete all of it. System apps are left out. "History" beside the dates in the app card shows only that app. Older entries, also updates, can be added from the lists of this phone on the server, and this phone can be compared with another one from the server
 - **Updates from GitHub**: for apps with a GitHub link AppShelf checks the latest release (every 6 hours) — "1.11 → 1.12" in the list, an "Updates" chip and "Update to …" in the app card, which downloads the APK for this phone's processor and installs it; "Update all (N)" in the summary updates them in a row — apps installed by AppShelf itself update without a confirmation window (Android 12+)
 - **APK backups**: copies of apps you cannot get anywhere else (installed from APK files, or all apps) on the WebDAV server or in a folder; split apps are packed into one .apks; only changed versions are uploaded, optionally with every scheduled send; on a new phone "Install from the backup" (also in "Install all one by one")
 - **Select several apps** (long-press a row, or button ≡ → Select apps): save only them (a list file or APK copies), mark them as favourites, tag them, uninstall them one after another, leave out of / put back into the list, share
@@ -42,7 +42,7 @@ which apps are missing and opens each one in the right store.
   and shared by all phones via WebDAV; plus a shared [link catalog](https://github.com/Xtratter/appshelf-sources) on GitHub, which can also say what kind an app is (`"category"` beside its `"links"`; "Links for the catalog" in the Save window writes it for the apps whose suggested tag tells it);
   a GitHub link installs the APK from the latest release right in AppShelf, as does a direct .apk link; GitHub / GitLab / Codeberg links can also go to Obtainium. In restore mode an APK backup comes first (unless it is older than the version in the list and there is a direct link or a store), then the link, then the store
 - **Long-press help**: hold a finger on a button or item to see what it does
-- **One button for the main actions**: ≡ at the bottom right opens a menu with Save, Restore, Select apps and What changed. The Save window shows what is protected and when, saves the list, APK backups or the app settings, and has collapsible Automation (WebDAV, local backup, APK backups) and What to save; the Restore window opens a saved list or the app settings from a file or from the server
+- **One button for the main actions**: ≡ at the bottom right opens a menu with Save, Restore, Select apps and History. The Save window shows what is protected and when, saves the list, APK backups or the app settings, and has collapsible Automation (WebDAV, local backup, APK backups) and What to save; the Restore window opens a saved list or the app settings from a file or from the server
 - **Local backup**: save the list as JSON to a folder on the phone (keeping up to 50 timestamped versions, or overwriting one file) or a single file (a cloud drive, a memory card…) — on a schedule (daily, on chosen days of the week, or every N days), when AppShelf opens, or both; works completely offline, and missed runs are caught up later
 - **Restore mode**: open a saved list — see how many apps are missing, show only those, filter them by source, tag, favourites, rating or note, and tap to install each from its store — or **install all one by one**: AppShelf opens each missing app in turn and moves on as soon as it is installed
 - **Edit a saved list**: open it and tap Edit list to add apps from this phone or remove some, then save it to the same file (on the phone or on the WebDAV server) or as a new one
@@ -63,13 +63,16 @@ Ready-made APKs are on the [Releases](https://github.com/Xtratter/appshelf/relea
 - `REQUEST_INSTALL_PACKAGES` — to install an APK from a direct link (Android still asks you to confirm each install).
 - `REQUEST_DELETE_PACKAGES` — to uninstall an app from its card (Android asks you to confirm).
 - `VIBRATE` — for haptic feedback (can be turned off).
-- `RECEIVE_BOOT_COMPLETED` — to restore the sync and local backup schedules after a reboot.
+- `RECEIVE_BOOT_COMPLETED` — to restore the sync and local backup schedules and the daily look for changes after a reboot.
 
 ## How it works
 
 Everything comes from Android's `PackageManager`: `firstInstallTime` / `lastUpdateTime` for the dates, the APK files of an app
 for its size (without its data; no permission needed) and
 `getInstallSourceInfo()` (Android 11+) for the installer and the app that started an APK installation.
+Android tells a closed app only that another app was uninstalled. So the history gets the exact time of an uninstall, and installs and
+updates are found by comparing the phone with the last look, with the dates that Android keeps: when AppShelf opens, at every
+uninstall, with every scheduled backup and once a day. The history stays on the phone.
 Files are written through the system file picker (Storage Access Framework), so no storage permission is needed.
 
 ```
@@ -92,6 +95,7 @@ app/src/main/java/io/github/xtratter/appshelf/
 ├── Sync.kt           ← WebDAV alarm → send; waits for network if needed; SyncDialog.kt — settings
 ├── LocalBackup.kt    ← offline scheduled & on-launch local backup (folder with versions or single file); LocalBackupDialog.kt — settings
 ├── Store.kt          ← opening an app in its store
+├── History.kt, HistoryStore.kt ← the history: what counts as an event, the database; HistoryDialog.kt — its window
 ├── MainActivity.kt   ← list, summary, filters, saving and restore mode
 ├── FabMenu.kt        ← the button ≡ and its menu; SaveDialog.kt — the Save and Restore windows
 ├── AppItemView.kt    ← a list row (drawn by hand for smooth scrolling); RowLayout.kt — where its tags and facts stand
@@ -104,7 +108,7 @@ app/src/main/java/io/github/xtratter/appshelf/
 ```sh
 ./gradlew assembleRelease      # → release build (R8), sign it with apksigner
 ./gradlew installDebug         # install a debug build on a connected emulator or phone
-./gradlew testDebugUnitTest    # tests: sources, sorting, file formats, tags, notes, ratings and favourites, schedule
+./gradlew testDebugUnitTest    # tests: sources, sorting, file formats, tags, notes, ratings and favourites, history, schedule
 ```
 
 You need JDK 17 and the Android SDK (platform 35, build-tools 35.0.0). No libraries.
@@ -114,5 +118,6 @@ You need JDK 17 and the Android SDK (platform 35, build-tools 35.0.0). No librar
 [GPL-3.0-or-later](LICENSE).
 
 The code that asks Google Play (`PlayApi.kt`, `PlayAccount.kt`, `PlayDevice.kt`, `Proto.kt`) is taken from [Zero Apps](https://github.com/AbsoluteXYZero/ZeroApps) (GPL-3.0-or-later), which is itself based on AppShelf. The orders of the app list (`AppSort.kt`) come from there too.
+The database of the history (`HistoryStore.kt`) follows its event log, which comes from [Installalogs](https://github.com/seoulcodingcafe/Installalogs) (GPL-3.0-or-later).
 
 `data/categories.txt` is made by `tools/fdroid_categories.py` from the index of [F-Droid](https://f-droid.org). Which app is in which category there is data of F-Droid (fdroiddata), under the GNU Affero General Public License, version 3, and the file is under that licence too. It is not part of the APK: AppShelf downloads it when the user asks.

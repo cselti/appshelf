@@ -24,6 +24,9 @@ data class AppInfo(
 ) {
     val source: Source get() = Source.of(installer, initiator, system)
 
+    /** Was it updated since it was installed? A new installation may have two dates that differ a little. */
+    val updated: Boolean get() = lastUpdate > firstInstall + 60_000
+
     /** The app as it comes back from a saved list: without what is never written to one. */
     fun asSaved(): AppInfo = if (category == null && size == 0L) this else copy(category = null, size = 0)
 }
@@ -56,6 +59,9 @@ enum class Source(val title: Int, val color: Int, val stores: List<String> = emp
             "com.miui.packageinstaller", "com.samsung.android.packageinstaller",
             "com.android.shell",   // adb install
         )
+
+        /** In place of an installer of which only that is known: a store that AppShelf does not know ([OTHER]). */
+        const val SOME_STORE = "?"
 
         fun of(installer: String, initiator: String, system: Boolean): Source {
             entries.firstOrNull { installer in it.stores }?.let { return it }

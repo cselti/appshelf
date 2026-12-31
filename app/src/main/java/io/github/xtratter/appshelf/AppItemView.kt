@@ -63,7 +63,9 @@ class Row(
     /** The order of the list. In all but the one by name, the [value] takes the place of the version where the first line has something else. */
     val order: AppOrder = AppOrder.NAME,
     val style: RowStyle = RowStyle.NORMAL,
-    details: () -> Details,
+    /** Only for the card of an app from the history that is gone: when it was uninstalled. */
+    val uninstalled: String = "",
+    details: () -> Details = { Details(emptyList(), "", 0, false) },
 ) {
     /** Only for [RowStyle.DETAILED]. Made when the row comes on the screen: dates and links of a long list would slow down every redraw of it. */
     val details by lazy(LazyThreadSafetyMode.NONE) { if (style == RowStyle.DETAILED) details() else null }

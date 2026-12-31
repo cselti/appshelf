@@ -135,6 +135,11 @@ object Ui {
     /** Оформить окно: тональный фон, размытие экрана позади (Android 12+), щелчки, мягкие края. */
     fun glassDialog(d: AlertDialog) = M3Dialog.style(d)
 
+    /** For a window [d] whose texts stand on the window itself: where Android cannot blur what is behind it, that must not show through them. */
+    fun opaqueWithoutBlur(d: AlertDialog) {
+        if (!M3Dialog.blurAvailable(d)) d.window?.setBackgroundDrawable(pill(d.context, surfaceContainerHigh or 0xFF000000.toInt(), radiusDp = 28f))
+    }
+
     /**
      * Show [full] in the one-line auto-sized [v], or only [short] if [full] does not fit even in the smallest size (large
      * font, narrow screen): otherwise its end, with the number, would be cut off.

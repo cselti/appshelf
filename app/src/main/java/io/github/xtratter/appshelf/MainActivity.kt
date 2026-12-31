@@ -155,6 +155,7 @@ class MainActivity : Activity() {
         // opened from the notification about updates; with a saved state it is an old intent that the system sends again
         if (savedInstanceState == null) showUpdatesFilter(intent)
         buildUi()
+        savedInstanceState?.let { HistoryDialog.restore(this, it) }
     }
 
     // ---------- состояние при пересоздании экрана (поворот, язык, системная тема, нехватка памяти) ----------
@@ -183,6 +184,7 @@ class MainActivity : Activity() {
         outState.putBoolean("restoreSystem", restoreSystem)
         outState.putBoolean("settingsWithPass", settingsWithPass)
         localBackupDraft?.let { outState.putBundle("lbDraft", it.toBundle()) }
+        HistoryDialog.save(this, outState)
         // открытый сохранённый список слишком велик для Bundle — кладём в файл кэша
         val snap = restore
         if (snap != null) {
@@ -328,6 +330,7 @@ class MainActivity : Activity() {
         ApkBackupDialog.detach(this)
         PlayDialog.detach(this)
         FdroidDialog.detach(this)
+        HistoryDialog.detach(this)
         io.shutdown()   // фоновый поток этого экрана не должен жить после него
         super.onDestroy()
     }
@@ -343,6 +346,7 @@ class MainActivity : Activity() {
         // Re-arm scheduled alarms and catch up any missed WebDAV or local backups
         Sync.ensure(this)
         LocalBackup.ensure(this)
+        HistoryStore.ensure(this)
     }
 
     // ---------- окно и панель ----------
@@ -545,7 +549,7 @@ class MainActivity : Activity() {
         io.execute {
             val apps = Apps.load(this, reuse = true)
             Apps.saveCache(this, apps)
-            History.record(this, apps)   // журнал «Что изменилось»: новые и пропавшие приложения
+            HistoryStore.look(this, apps)
             main.post {
                 if (isDestroyed) return@post
                 val missingBefore = missingCount()
@@ -576,13 +580,13 @@ class MainActivity : Activity() {
     /** Установленные сейчас приложения (пусто — ещё читаются). */
     fun installedApps(): List<AppInfo> = installed.orEmpty()
 
-    /** Перечитать, какие копии есть (в фоне), и перерисовать список. */
-    fun refreshBackups() {
+    /** Read again which copies there are (in the background) and draw the list again; [done] gets false if that failed: then those known before stay. */
+    fun refreshBackups(done: (Boolean) -> Unit = {}) {
         backupsRead = true
         val app = applicationContext
         Thread {
-            val b = runCatching { ApkBackup.index(app) }.getOrDefault(emptyMap())
-            main.post { if (!isDestroyed) { backups = b; render() } }
+            val b = runCatching { ApkBackup.index(app) }
+            main.post { if (!isDestroyed) { backups = b.getOrDefault(backups); render(); done(b.isSuccess) } }
         }.start()
     }
 
@@ -1024,7 +1028,7 @@ class MainActivity : Activity() {
     /** Источник словами: «Google Play», «APK · через Telegram», название чужого установщика. */
     fun sourceText(a: AppInfo): String = when (a.source) {
         Source.APK -> if (a.initiator.isNotEmpty()) getString(R.string.src_apk_via, label(a.initiator)) else getString(R.string.src_apk)
-        Source.OTHER -> label(a.installer)
+        Source.OTHER -> if (a.installer == Source.SOME_STORE) getString(R.string.src_other) else label(a.installer)
         else -> getString(a.source.title)
     }
 

@@ -9,7 +9,7 @@ AppShelf keeps a list of the apps installed on your phone — name, package, ver
 <li>Suggested tags for the apps without any, by the kind of app (games, music, maps…): you choose the tags and their apps; for finer kinds you can ask Google Play or download a table of F-Droid's categories</li>
 <li>Favourites: mark the apps you care about most with one tap and show only them</li>
 <li>Your own rating (1 to 5 stars), note and download links (GitHub, Telegram, direct APK) for any app, plus a shared link catalog</li>
-<li>"What changed": installs and removals by day, comparison with another phone</li>
+<li>History: every install, update and uninstall by day, with both versions and a search; install removed apps again; comparison with another phone</li>
 </ul>
 
 <b>Save</b>

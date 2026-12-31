@@ -342,7 +342,7 @@ object LocalBackup {
         var launchAt = 0L
         var launchDoc = ""
         val r = try {
-            val snap = Apps.snapshot(ctx, apps ?: Apps.load(ctx), p)
+            val snap = Apps.snapshot(ctx, apps ?: Apps.load(ctx).also { HistoryStore.look(ctx, it) }, p)
             // an empty list would replace a good one
             if (snap.apps.isEmpty()) throw IllegalStateException(ctx.getString(R.string.sc_none))
             hash = contentFingerprint(snap)

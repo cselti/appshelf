@@ -1,7 +1,6 @@
 package io.github.xtratter.appshelf
 
 import io.github.xtratter.uikit.Help
-import io.github.xtratter.uikit.M3Dialog
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -22,17 +21,20 @@ import android.widget.Toast
  * that all of this fits on the screen at once.
  */
 object DetailsDialog {
-    fun show(a: MainActivity, r: Row, source: String) = AppCard(a, r, source).show()
+    fun show(a: MainActivity, r: Row, source: String): AlertDialog = AppCard(a, r, source).show()
 }
 
 private class AppCard(private val a: MainActivity, private val r: Row, private val source: String) {
     private val app = r.app
-    /** Is the app on this phone? Only an app of an opened list may be missing. */
+    /** Is the app on this phone? Only an app of an opened list or from the history may be missing. */
     private val installed = r.installed ?: true
     /** The user's own links, then those from the catalog. */
     private val links = LinkStore.forApp(a, app.pkg)
     /** A newer version on GitHub. */
     private val update = if (installed) Updates.available(a, app) else null
+    /** The history of the app stands beside its dates, if there is room, or is one of the buttons. */
+    private val history = HistoryStore.has(app.pkg)
+    private var historyShown = false
     private val updateTo = update?.let { rel -> Updates.numbers(rel.tag).joinToString(".").ifEmpty { rel.tag } }
 
     private val kit = DialogKit(a)
@@ -47,7 +49,7 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
         .setNegativeButton(R.string.close, null)
         .create()
 
-    fun show() {
+    fun show(): AlertDialog {
         val note = ReviewStore.book(a).note(app.pkg)
         head()
         details()
@@ -59,9 +61,8 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
         buttons()
         dialog.show()
         Ui.glassDialog(dialog)
-        // the texts stand on the window itself: where Android cannot blur the list behind it, it must not show through them
-        if (!M3Dialog.blurAvailable(dialog))
-            dialog.window?.setBackgroundDrawable(Ui.pill(a, Ui.surfaceContainerHigh or 0xFF000000.toInt(), radiusDp = 28f))
+        Ui.opaqueWithoutBlur(dialog)
+        return dialog
     }
 
     /** Open the card again after something of the app was changed in another window. */
@@ -104,9 +105,9 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
         val longest = Ui.textPaint(a, 13.5f).run { NAMES.maxOf { measureText(a.getString(it)) } }
         val names = maxOf(px(110f), longest.toInt() + px(10f))
         fun name(label: Int) = TextView(a).apply { setText(label); textSize = 13.5f; setTextColor(Ui.TEXT2) }
-        fun line(label: Int, value: String) {
+        fun line(label: Int, value: String, to: LinearLayout = box) {
             if (value.isBlank()) return
-            box.addView(LinearLayout(a).apply {
+            to.addView(LinearLayout(a).apply {
                 setPadding(0, px(4f), 0, px(4f))
                 addView(name(label), LinearLayout.LayoutParams(names, -2))
                 addView(TextView(a).apply { text = value; textSize = 13.5f; setTextColor(Ui.TEXT); setTextIsSelectable(true) },
@@ -119,10 +120,13 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
         line(R.string.d_source, source)
         if (app.installer.isNotEmpty() && app.source != Source.OTHER) line(R.string.d_installer, app.installer)
         line(R.string.d_version, if (updateTo == null) sized else "$sized → $updateTo".trim())
-        line(R.string.d_installed, a.dateText(app.firstInstall))
-        if (app.lastUpdate > app.firstInstall + 60_000) line(R.string.d_updated, a.dateText(app.lastUpdate))
+        val dates = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        line(R.string.d_installed, a.dateText(app.firstInstall), dates)
+        if (app.updated) line(R.string.d_updated, a.dateText(app.lastUpdate), dates)
+        line(R.string.d_uninstalled, r.uninstalled, dates)
+        dates(dates)
         if (app.system) line(R.string.d_type, a.getString(R.string.d_system))
-        if (r.installed != null) line(R.string.d_status, a.getString(if (installed) R.string.st_installed else R.string.st_missing))
+        if (r.installed != null && r.uninstalled.isEmpty()) line(R.string.d_status, a.getString(if (installed) R.string.st_installed else R.string.st_missing))
 
         val tags = TagStore.book(a).of(app.pkg)
         box.addView(kit.wide(LinearLayout(a).apply {
@@ -143,6 +147,31 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
             Help.attach(this, R.string.tg_title, R.string.h_card_tags)
         }) { dialog.dismiss(); TagDialogs.pick(a, setOf(app.pkg), app.label) { reopen() } })
     }
+
+    /** The lines with the dates and, beside them, «History ›»: it needs no line of its own. */
+    private fun dates(lines: LinearLayout) {
+        if (lines.childCount == 0) return
+        historyShown = history && kit.roomy
+        if (!historyShown) { box.addView(lines); return }
+        box.addView(LinearLayout(a).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = px(40f)   // one line is too low to tap
+            addView(lines, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(TextView(a).apply {
+                text = a.getString(R.string.hi_title) + " ›"
+                textSize = 13.5f; setTextColor(Ui.primary)
+                gravity = Gravity.CENTER
+                minHeight = px(40f)
+                setPadding(px(12f), 0, px(8f), 0)
+                background = Ui.ripple(a, 12f)
+                contentDescription = a.getString(R.string.hi_title)
+                Help.attach(this, R.string.hi_title, R.string.h_card_history)
+                setOnClickListener { dialog.dismiss(); openHistory() }
+            }, LinearLayout.LayoutParams(-2, -1).apply { marginEnd = -px(8f) })   // the ripple is wider than the text, see DialogKit.wide
+        })
+    }
+
+    private fun openHistory() = HistoryDialog.show(a, app.pkg, app.label)
 
     // ---------- the note and the links ----------
 
@@ -220,8 +249,10 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
 
     private fun buttons() {
         val b = if (installed) CardActions.installed(ownList = r.installed == null, launchable = a.packageManager.getLaunchIntentForPackage(app.pkg) != null,
-                leftOut = a.isExcluded(app.pkg), update = update != null, system = app.system, self = app.pkg == a.packageName)
-            else CardActions.missing(link = links.isNotEmpty(), backup = a.backupFor(app.pkg) != null, fresh = a.backupToRestore(app) != null)
+                leftOut = a.isExcluded(app.pkg), update = update != null, system = app.system, self = app.pkg == a.packageName,
+                history = history && !historyShown)
+            else CardActions.missing(link = links.isNotEmpty(), backup = a.backupFor(app.pkg) != null, fresh = a.backupToRestore(app) != null,
+                history = history && !historyShown)
         b.main?.let { main(button(it)) }
         val beside = kit.roomy && b.icons.isNotEmpty()
         if (beside) {
@@ -292,6 +323,7 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
         CardAction.PUT_BACK -> Button(R.drawable.ic_put_back, a.getString(R.string.include), R.string.h_exclude) { a.toggleExcluded(app.pkg) }
         CardAction.INFO -> Button(R.drawable.ic_info, a.getString(R.string.app_settings), R.string.h_sys_settings) { Store.details(a, app.pkg) }
         CardAction.STORE -> Button(R.drawable.ic_store, a.getString(R.string.open_store), R.string.h_store) { Store.open(a, app) }
+        CardAction.HISTORY -> Button(R.drawable.ic_history, a.getString(R.string.hi_title), R.string.h_card_history) { openHistory() }
         CardAction.COPY -> Button(R.drawable.ic_copy, a.getString(R.string.copy_pkg), R.string.h_copy) {
             a.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(app.label, app.pkg))
             Toast.makeText(a, R.string.copied, Toast.LENGTH_SHORT).show()
@@ -302,7 +334,7 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
     /** Where «Install from …» leads. */
     private fun storeName() = when (app.source) {
         Source.APK, Source.APPSHELF, Source.PREINSTALLED, Source.UNKNOWN -> a.getString(R.string.store_any)
-        Source.OTHER -> source
+        Source.OTHER -> if (app.installer == Source.SOME_STORE) a.getString(R.string.store_any) else source
         else -> a.getString(app.source.title)
     }
 
@@ -313,6 +345,6 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
         const val TILES_WIDER = 14f
         /** The names in the details. */
         val NAMES = listOf(R.string.d_source, R.string.d_installer, R.string.d_version, R.string.d_installed, R.string.d_updated,
-            R.string.d_type, R.string.d_status, R.string.tg_title)
+            R.string.d_uninstalled, R.string.d_type, R.string.d_status, R.string.tg_title)
     }
 }

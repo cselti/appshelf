@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 11 and below: everything but: ui.xml, the look (theme, transparency), which is the default again after a new installation;
      play.xml, the Google account chosen for asking Google Play and the registration of this phone there, and
-     play-categories.json, what Google Play answered about the apps: these stay on this phone, as the app says -->
+     play-categories.json, what Google Play answered about the apps: these stay on this phone, as the app says;
+     history.db, the history of installs, and history.json, where older versions kept it (.damaged: it could not be read): on another phone every app that is not there
+     yet would count as uninstalled. The rules also keep them out when a backup of an older version is restored -->
 <full-backup-content>
     <exclude domain="sharedpref" path="ui.xml" />
     <exclude domain="sharedpref" path="play.xml" />
     <exclude domain="file" path="play-categories.json" />
+    <exclude domain="database" path="history.db" />
+    <exclude domain="file" path="history.json" />
+    <exclude domain="file" path="history.json.damaged" />
 </full-backup-content>

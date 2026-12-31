@@ -1,15 +1,12 @@
 package io.github.xtratter.appshelf
 
 import android.app.AlertDialog
-import android.text.Editable
 import android.text.TextUtils
-import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
 import android.widget.CheckBox
-import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
@@ -37,17 +34,6 @@ object SelectDialog {
         })
         val counter = TextView(a).apply { textSize = 13.5f; setTextColor(Ui.TEXT2); setPadding(0, px(4f), 0, px(12f)) }
         box.addView(counter)
-        val search = EditText(a).apply {
-            setHint(R.string.search_hint)
-            setHintTextColor(Ui.TEXT3)
-            setTextColor(Ui.TEXT)
-            textSize = 15f
-            maxLines = 1
-            inputType = android.text.InputType.TYPE_CLASS_TEXT
-            background = GlassDrawable(a, 22f, Ui.ink(0x10))
-            setPadding(px(16f), px(10f), px(16f), px(10f))
-        }
-        box.addView(search, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(8f) })
 
         val adapter = object : BaseAdapter() {
             override fun getCount() = shown.size
@@ -68,6 +54,11 @@ object SelectDialog {
                 return row
             }
         }
+        box.addView(DialogKit(a).search(R.string.search_hint) {
+            val q = it.lowercase()
+            shown = if (q.isEmpty()) apps else apps.filter { app -> q in app.label.lowercase() || q in app.pkg.lowercase() }
+            adapter.notifyDataSetChanged()
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(8f) })
         val list = ListView(a).apply {
             divider = null
             this.adapter = adapter
@@ -97,16 +88,6 @@ object SelectDialog {
         adapter.registerDataSetObserver(object : android.database.DataSetObserver() {
             override fun onChanged() = refresh()
         })
-        search.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, af: Int) {}
-            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                val q = s?.toString().orEmpty().trim().lowercase()
-                shown = if (q.isEmpty()) apps else apps.filter { q in it.label.lowercase() || q in it.pkg.lowercase() }
-                adapter.notifyDataSetChanged()
-            }
-        })
-
         dialog.show()
         Ui.glassDialog(dialog)
         // кнопка не должна закрывать диалог — ставим обработчик после show()

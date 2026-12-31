@@ -17,7 +17,7 @@
     <!-- отклик вибрацией (меню ⋮ → «Вибрация», можно выключить) -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- восстановить расписание после перезагрузки -->
+    <!-- restore the schedules after a reboot -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
@@ -49,6 +49,15 @@
         <receiver
             android:name=".InstallReceiver"
             android:exported="false" />
+        <!-- of installs, updates and uninstalls, Android tells a closed app only about uninstalls -->
+        <receiver
+            android:name=".RemovalReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_FULLY_REMOVED" />
+                <data android:scheme="package" />
+            </intent-filter>
+        </receiver>
         <service
             android:name=".SyncJob"
             android:exported="false"

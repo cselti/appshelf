@@ -330,10 +330,10 @@ class TagsTest {
         val whole = Snapshot(1_000, "", apps)
         val limited = Snapshot(2_000, "", apps.take(1), limited = listOf("Games"))
         assertEquals(limited, ListFile.read(ListFile.write(limited, Format.JSON)))
+        fun gone(vararg lists: Snapshot) = History.fromVersions(lists.toList()).filter { it.kind == History.Kind.UNINSTALLED }.map { it.pkg }
         assertFalse("limitedToTags" in ListFile.write(whole, Format.JSON))
-        assertEquals("nothing was uninstalled", emptyList<History.Event>(), History.fromVersions(listOf(whole, limited, whole.copy(created = 3_000))))
-        val gone = History.fromVersions(listOf(whole, limited, Snapshot(3_000, "", apps.drop(1))))
-        assertEquals(listOf("chess"), gone.map { it.pkg })
+        assertEquals("nothing was uninstalled", emptyList<String>(), gone(whole, limited, whole.copy(created = 3_000)))
+        assertEquals(listOf("chess"), gone(whole, limited, Snapshot(3_000, "", apps.drop(1))))
     }
 
     @Test fun settingsKeepWhichAppsHaveTheTags() {
