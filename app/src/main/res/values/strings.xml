@@ -138,7 +138,7 @@
     <string name="rs_normal">Normal</string>
     <string name="rs_normal_about">Also date, APK size, package, source and tags</string>
     <string name="rs_detailed">Detailed</string>
-    <string name="rs_detailed_about">Also the text of the note</string>
+    <string name="rs_detailed_about">A card for each app: version, install and update date and size with their names, all tags, the text of the note, a link and whether there is an APK backup</string>
     <string name="theme">Theme</string>
     <string name="about">About</string>
     <string name="fmt_json">JSON — to restore apps later (recommended)</string>

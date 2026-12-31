@@ -68,11 +68,18 @@ internal fun MainActivity.addChip(box: LinearLayout, label: String, sel: Boolean
     return chip
 }
 
-/** What the list is sorted by, for the row of [a]: a date or the size; in the order of the names the install date. Empty — not known. */
-internal fun MainActivity.orderText(a: AppInfo): String = when (model.order) {
+/** What [a] has for the [order], usually the one of the list: a date or the size; for the order by name the install date. Empty — not known. */
+internal fun MainActivity.orderText(a: AppInfo, order: AppOrder = model.order): String = when (order) {
     AppOrder.NAME, AppOrder.INSTALLED -> dateText(a.firstInstall)
     AppOrder.UPDATED -> dateText(a.lastUpdate)
     AppOrder.SIZE -> Ui.apkSize(this, a)
+}
+
+/** What a detailed row of [a] shows more: the version and what the list has values for, where to download the app, and whether there is a copy of it. */
+internal fun MainActivity.details(a: AppInfo): Details {
+    val links = LinkStore.forApp(this, a.pkg).map { it.first }
+    return Details(listOf(Fact(null, Updates.brief(a.versionName))) + (model.orders - AppOrder.NAME).map { Fact(it, orderText(a, it)) },
+        links.firstOrNull()?.let { LinkStore.name(this, it) + " · " + Links.short(it.url) }.orEmpty(), links.size - 1, backupFor(a.pkg) != null)
 }
 
 private fun MainActivity.chipIcon(image: Int, color: Int) = getDrawable(image)!!.mutate().apply { setTint(color); setBounds(0, 0, dp(16f), dp(16f)) }

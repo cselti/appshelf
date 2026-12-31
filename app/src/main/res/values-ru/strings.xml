@@ -139,7 +139,7 @@
     <string name="rs_normal">Обычный</string>
     <string name="rs_normal_about">Ещё дата, размер APK, пакет, источник и метки</string>
     <string name="rs_detailed">Подробный</string>
-    <string name="rs_detailed_about">Ещё текст заметки</string>
+    <string name="rs_detailed_about">Карточка для каждого приложения: версия, даты установки и обновления и размер с подписями, все метки, текст заметки, ссылка и есть ли копия APK</string>
     <string name="theme">Тема</string>
     <string name="about">О приложении</string>
     <string name="fmt_json">JSON — для восстановления (рекомендуется)</string>

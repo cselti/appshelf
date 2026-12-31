@@ -40,6 +40,8 @@ class MainActivity : Activity() {
     companion object {
         /** Открытый экран — чтобы после установки APK обновить список. */
         var current: java.lang.ref.WeakReference<MainActivity>? = null
+        /** The APK copies there are (package → file). Here, so that the marks in detailed rows stay when the screen is rotated. */
+        private var backups: Map<String, String> = emptyMap()
 
         internal const val REQ_SAVE = 1
         internal const val REQ_AUTOSAVE = 2
@@ -566,8 +568,8 @@ class MainActivity : Activity() {
 
     // ---------- резервные копии APK ----------
 
-    /** Какие копии APK есть (пакет → файл) — чтобы при восстановлении ставить из копии. */
-    private var backups: Map<String, String> = emptyMap()
+    /** Has this screen asked which copies there are? That may be a request to the server, so only an opened list and detailed rows do it. */
+    private var backupsRead = false
 
     fun backupFor(pkg: String): String? = backups[pkg]
 
@@ -576,6 +578,7 @@ class MainActivity : Activity() {
 
     /** Перечитать, какие копии есть (в фоне), и перерисовать список. */
     fun refreshBackups() {
+        backupsRead = true
         val app = applicationContext
         Thread {
             val b = runCatching { ApkBackup.index(app) }.getOrDefault(emptyMap())
@@ -963,17 +966,18 @@ class MainActivity : Activity() {
         updateListPadding()
         val items = ArrayList<Any>()
         val style = prefs.rowStyle
+        if (style == RowStyle.DETAILED && !backupsRead) refreshBackups()
         val headings = AppSort.headings(shown, model.order, getString(R.string.so_unknown))
         for ((n, a) in shown.withIndex()) {
             headings[n]?.let { items += it }
             val missing = restoring && a.pkg !in installedPkgs
-            items += Row(a, sourceText(a), orderText(a), if (restoring) !missing else null,
+            items += Row(a, sourceText(a), if (style == RowStyle.DETAILED) "" else orderText(a), if (restoring) !missing else null,
                 excluded = !restoring && a.pkg in excl, selected = a.pkg in selected,
                 update = if (restoring) null else memo.update(a)?.let { Updates.numbers(it.tag).joinToString(".").ifEmpty { it.tag } },
                 link = if (missing) LinkStore.forApp(this, a.pkg).firstOrNull()?.let { getString(Links.kind(it.first.url).title) }
                     ?: backupToRestore(a)?.let { getString(R.string.bk_row) } else null,
                 note = reviews.note(a.pkg), tags = tags.of(a.pkg), rate = reviews.rate(a.pkg), favorite = reviews.favorite(a.pkg),
-                size = if (style != RowStyle.COMPACT && model.order != AppOrder.SIZE) Ui.apkSize(this, a) else "", order = model.order, style = style)
+                size = if (style == RowStyle.NORMAL && model.order != AppOrder.SIZE) Ui.apkSize(this, a) else "", order = model.order, style = style) { details(a) }
         }
         // Expressive: строки одной буквы — общая группа (первая и последняя — с крупными углами)
         for (i in items.indices) {

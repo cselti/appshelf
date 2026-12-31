@@ -183,7 +183,7 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
 
     /** The name of a link and where it leads, on one line if there is room; the user's own one has a pencil to change it. */
     private fun link(l: Link, fromCatalog: Boolean) {
-        val name = linkName(l)
+        val name = LinkStore.name(a, l)
         val texts = LinearLayout(a).apply {
             if (!kit.roomy) orientation = LinearLayout.VERTICAL
             else isBaselineAligned = true
@@ -213,8 +213,6 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
             if (!fromCatalog) setPadding(paddingLeft, 0, 0, 0)   // the pencil stands at the edge, like the other texts
         })
     }
-
-    private fun linkName(l: Link) = l.label.ifBlank { a.getString(Links.kind(l.url).title) }
 
     // ---------- the buttons ----------
 
@@ -282,7 +280,7 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
             else LinkStore.open(a, Link(rel.page), app.pkg, app.label)
         }
         CardAction.INSTALL_LINK -> links.first().first.let { l ->
-            Button(R.drawable.ic_install, a.getString(R.string.install_link, linkName(l)), 0) { LinkStore.open(a, l, app.pkg, app.label) }
+            Button(R.drawable.ic_install, a.getString(R.string.install_link, LinkStore.name(a, l)), 0) { LinkStore.open(a, l, app.pkg, app.label) }
         }
         CardAction.INSTALL_BACKUP -> Button(R.drawable.ic_install, a.getString(R.string.bk_install), 0) {
             a.backupFor(app.pkg)?.let { ApkInstaller.fromBackup(a, app.pkg, app.label, it) }

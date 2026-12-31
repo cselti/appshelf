@@ -49,7 +49,7 @@ which apps are missing and opens each one in the right store.
 - **Haptic feedback** like a Taptic Engine: crisp clicks on buttons, a double click on success, a thud on errors; strength or off in menu ⋮ → Vibration
 - **Material 3 Expressive design**: tonal surfaces, a hero summary card with a big count, list rows in rounded groups, large buttons that change shape when pressed, filter chips and a floating button that opens the menu of the main actions; the surfaces are slightly translucent (Theme → Transparency switches it off)
 - **Soft edges**: the list fades into a progressive blur under the top bar and at the bottom of the screen, and so do scrolling windows (Android 12+; older versions fade without blur)
-- **List view**: compact (one line per app), normal (with the date, APK size, package, source and tags), or detailed (also with the text of the note); menu ⋮ → List view
+- **List view**: compact (one line per app), normal (with the date, APK size, package, source and tags), or detailed (a card with version, install and update date and size, each with its name, all tags, the text of the note, where to download the app, and a mark if there is an APK backup of it); menu ⋮ → List view
 - **Themes**: follow system (default), light, dark, graphite, AMOLED black; colors follow the wallpaper (Android 12+); menu ⋮ → Theme
 
 ## Download
@@ -94,7 +94,7 @@ app/src/main/java/io/github/xtratter/appshelf/
 ├── Store.kt          ← opening an app in its store
 ├── MainActivity.kt   ← list, summary, filters, saving and restore mode
 ├── FabMenu.kt        ← the button ≡ and its menu; SaveDialog.kt — the Save and Restore windows
-├── AppItemView.kt    ← a list row (drawn by hand for smooth scrolling)
+├── AppItemView.kt    ← a list row (drawn by hand for smooth scrolling); RowLayout.kt — where its tags and facts stand
 ├── DetailsDialog.kt  ← app card; CardActions.kt — which buttons it has
 └── Ui.kt, Theme.kt   ← glass design and themes
 ```

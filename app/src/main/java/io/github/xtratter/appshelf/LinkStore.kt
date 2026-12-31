@@ -57,6 +57,9 @@ object LinkStore {
     /** Все ссылки приложения: свои, затем из каталога; второе — «из каталога». */
     fun forApp(ctx: Context, pkg: String) = Links.combined(mine(ctx)[pkg]?.links, catalog(ctx)[pkg])
 
+    /** What a link is called: its label, or what kind of link it is. */
+    fun name(ctx: Context, l: Link): String = l.label.ifBlank { ctx.getString(Links.kind(l.url).title) }
+
     /** Заменить свои ссылки приложения; затем — отправить на WebDAV в фоне. */
     fun set(ctx: Context, pkg: String, links: List<Link>) {
         synchronized(this) { mine(ctx).let { m -> save(ctx, m + (pkg to LinkEntry(Entry.next(m[pkg], System.currentTimeMillis()), links))) } }
