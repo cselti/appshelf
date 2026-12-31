@@ -266,6 +266,12 @@
     <string name="st_phrase_again_text">Пока вы выбирали файл, экран перезагрузился, а фраза нигде не хранится. Настройки сохранены без пароля WebDAV; введите фразу ещё раз, чтобы добавить его.</string>
     <string name="no_store">Нечем открыть</string>
 
+    <string name="src_komi">Komi Store</string>
+    <string name="src_accrescent">Accrescent</string>
+    <string name="src_epic">Epic Games Store</string>
+    <string name="src_aptoide">Aptoide</string>
+    <string name="src_apkpure">APKPure</string>
+    <string name="src_apkmirror">APKMirror Installer</string>
     <string name="src_apk">APK-файл</string>
     <string name="src_apk_via">APK · через %s</string>
     <string name="src_preinstalled">Предустановлено</string>

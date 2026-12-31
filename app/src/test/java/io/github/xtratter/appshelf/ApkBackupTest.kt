@@ -23,6 +23,25 @@ class ApkBackupTest {
     }
 
     @Test
+    fun appsFromKomiStoreCountAsApkFiles() {
+        val komi = listOf(AppInfo("A", "a", installer = "zed.rainxch.githubstore"),
+            AppInfo("B", "b", installer = "com.google.android.packageinstaller", initiator = "zed.rainxch.githubstore"))
+        assertEquals(komi, ApkBackup.pick(komi, self, ApkBackup.Scope.APK_ONLY))
+    }
+
+    @Test
+    fun appsFromInstallersOfFilesAreCopied() {
+        val apps = listOf("com.aefyr.sai", "com.rosan.installer.x.revived", "io.github.muntashirakon.AppManager").map { AppInfo(it, "app.$it", installer = it) }
+        assertEquals(apps.toSet(), ApkBackup.pick(apps, self, ApkBackup.Scope.APK_ONLY).toSet())
+    }
+
+    @Test
+    fun ofTheOtherApkStoresOnlyApkMirrorCountsAsApkFiles() {
+        val apps = listOf("com.epicgames.portal", "cm.aptoide.pt", "com.apkpure.aegon", "com.apkmirror.helper.prod").map { AppInfo(it, "app.$it", installer = it) }
+        assertEquals(listOf("app.com.apkmirror.helper.prod"), ApkBackup.pick(apps, self, ApkBackup.Scope.APK_ONLY).map { it.pkg })
+    }
+
+    @Test
     fun newCopyReplacesOlderVersionsOnly() {
         val names = listOf("a.b__9.apk", "a.b__10.apks", "a.b__20.apk", "a.b.c__1.apk", "notes.txt")
         assertEquals(listOf("a.b__9.apk", "a.b__10.apks"), ApkBackup.replaced(names, "a.b", 10))   // 10: another kind of file

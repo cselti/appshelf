@@ -15,8 +15,8 @@ which apps are missing and opens each one in the right store.
 ## Features
 
 - **All installed apps**, sorted by name like a dictionary (upper/lower case and Ё/Е don't matter), with letter headers — or, with the first chip above the list, by install date or last update (with a header for each month) or by APK size, each also in reverse; saved lists are always sorted by name
-- **Source** of every app: Google Play, F-Droid (and Droid-ify, Neo Store, Aurora Droid), Aurora Store, Obtainium, RuStore,
-  GetApps, Galaxy Store, AppGallery, Amazon — or an **APK file**, including the app it was opened from ("APK · via Telegram")
+- **Source** of every app: Google Play, F-Droid (and Droid-ify, Neo Store, Aurora Droid, F-Droid Classic, Foxy Droid), Aurora Store, Obtainium, Komi Store, RuStore,
+  GetApps, Galaxy Store, AppGallery, Amazon, Accrescent, Epic Games Store, Aptoide, APKPure, APKMirror Installer — or an **APK file**, including the app it was opened from ("APK · via Telegram"); files installed with InstallerX, SAI or App Manager count as APK files too. Komi Store passes its files to Android's own installer, and Android normally does not tell other apps where such a file came from: these apps stay under "APK file", unless Komi Store installs through Shizuku, Dhizuku or root with `zed.rainxch.githubstore` set as the installer
 - **Install date**, version, last update and APK size in the app card
 - **Search** by name, package or your notes (tap anywhere on the top bar), **filter chips** by source, tag, favourites, rating and note and for the apps you left out, optional system apps
 - **Tags**: group apps your way — a tag has a name and a colour, an app can have any number of them; tap one or more tags in the row under the source chips

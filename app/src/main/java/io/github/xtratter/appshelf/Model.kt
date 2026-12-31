@@ -36,14 +36,23 @@ enum class Source(val title: Int, val color: Int, val stores: List<String> = emp
     PLAY(R.string.src_play, 0xFF34A853.toInt(), listOf("com.android.vending")),
     FDROID(R.string.src_fdroid, 0xFF1976D2.toInt(), listOf(
         "org.fdroid.fdroid", "org.fdroid.basic", "com.looker.droidify", "com.machiav3lli.fdroid",
-        "in.sunilpaulmathew.izzyondroid", "com.aurora.adroid")),
-    AURORA(R.string.src_aurora, 0xFF7E57C2.toInt(), listOf("com.aurora.store")),
+        "in.sunilpaulmathew.izzyondroid", "com.aurora.adroid", "eu.bubu1.fdroidclassic", "nya.kitsunyan.foxydroid",
+        "org.fdroid.fdroid.privileged")),   // the last one installs for F-Droid and has no screens
+    AURORA(R.string.src_aurora, 0xFF7E57C2.toInt(), listOf("com.aurora.store", "com.aurora.store.nightly", "com.aurora.store.tv")),
     OBTAINIUM(R.string.src_obtainium, 0xFF00897B.toInt(), listOf("dev.imranr.obtainium", "dev.imranr.obtainium.fdroid")),
+    /** Installs releases from GitHub and the like. Its links need the repository, so it has no page for a package name ([RestorePlan.hasStorePage]). */
+    KOMI(R.string.src_komi, 0xFF26C6DA.toInt(), listOf("zed.rainxch.githubstore")),
     RUSTORE(R.string.src_rustore, 0xFF0077FF.toInt(), listOf("ru.vk.store")),
     GETAPPS(R.string.src_getapps, 0xFFFF6900.toInt(), listOf("com.xiaomi.market", "com.xiaomi.mipicks")),
     GALAXY(R.string.src_galaxy, 0xFF1428A0.toInt(), listOf("com.sec.android.app.samsungapps")),
     APPGALLERY(R.string.src_appgallery, 0xFFCF0A2C.toInt(), listOf("com.huawei.appmarket")),
     AMAZON(R.string.src_amazon, 0xFFFF9900.toInt(), listOf("com.amazon.venezia")),
+    ACCRESCENT(R.string.src_accrescent, 0xFFC0CA33.toInt(), listOf("app.accrescent.client")),
+    EPIC(R.string.src_epic, 0xFFAB47BC.toInt(), listOf("com.epicgames.portal")),
+    APTOIDE(R.string.src_aptoide, 0xFFFE6446.toInt(), listOf("cm.aptoide.pt", "cm.aptoidetv.pt", "com.aptoide.android.aptoidegames")),
+    APKPURE(R.string.src_apkpure, 0xFF7CB342.toInt(), listOf("com.apkpure.aegon")),
+    /** Installs the files that the user has downloaded from the site of APKMirror, or from anywhere else. */
+    APKMIRROR(R.string.src_apkmirror, 0xFFEC407A.toInt(), listOf("com.apkmirror.helper.prod")),
     /** Поставлено самим AppShelf (из резервной копии, по ссылке, из релиза GitHub) — он же может и обновлять. */
     APPSHELF(R.string.src_appshelf, 0xFF5C6BC0.toInt(), listOf("io.github.cselti.appshelf", "io.github.xtratter.appshelf",   // this app and the original one
         "io.github.xtratter.appshelf.help", "io.github.xtratter.appshelf.mdc")),
@@ -53,18 +62,31 @@ enum class Source(val title: Int, val color: Int, val stores: List<String> = emp
     UNKNOWN(R.string.src_unknown, 0xFF9E9E9E.toInt());
 
     companion object {
-        /** Системные установщики APK: приложение поставили из файла. */
+        /**
+         * What installs APK files that the user opens: the package installers of Android, adb, and apps for it. They are no stores
+         * where the app could be found again. The first one stands for all of them in [History.parseOld].
+         */
         val PACKAGE_INSTALLERS = setOf(
             "com.android.packageinstaller", "com.google.android.packageinstaller",
             "com.miui.packageinstaller", "com.samsung.android.packageinstaller",
             "com.android.shell",   // adb install
+            "com.rosan.installer.x", "com.rosan.installer.x.revived",   // InstallerX
+            "com.aefyr.sai", "com.aefyr.sai.fdroid",
+            "io.github.muntashirakon.AppManager",
         )
+
+        /**
+         * Stores that may pass their APK files to the package installer of Android: Komi Store does by default, Aptoide on some
+         * Xiaomi phones. Android may then name the store only as the initiator.
+         */
+        private val PASS_ON = setOf(KOMI, EPIC, APTOIDE, APKPURE, APKMIRROR)
 
         /** In place of an installer of which only that is known: a store that AppShelf does not know ([OTHER]). */
         const val SOME_STORE = "?"
 
         fun of(installer: String, initiator: String, system: Boolean): Source {
             entries.firstOrNull { installer in it.stores }?.let { return it }
+            if (installer.isEmpty() || installer in PACKAGE_INSTALLERS) PASS_ON.firstOrNull { initiator in it.stores }?.let { return it }
             return when {
                 installer in PACKAGE_INSTALLERS -> APK
                 installer.isNotEmpty() -> OTHER

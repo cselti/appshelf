@@ -15,7 +15,7 @@ object Apps {
      * Number of the rules by which [info] reads an app. Raise it when they or the fields change: unchanged apps come from
      * the cache and would keep what the old rules found.
      */
-    private const val RULES = 2
+    private const val RULES = 3
 
     /**
      * Запись из [known], если приложение с тех пор не менялось (тот же [lastUpdate] и [versionCode]) — тогда название

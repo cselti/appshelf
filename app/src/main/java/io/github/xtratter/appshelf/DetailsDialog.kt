@@ -333,7 +333,7 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
 
     /** Where «Install from …» leads. */
     private fun storeName() = when (app.source) {
-        Source.APK, Source.APPSHELF, Source.PREINSTALLED, Source.UNKNOWN -> a.getString(R.string.store_any)
+        Source.APK, Source.APPSHELF, Source.KOMI, Source.PREINSTALLED, Source.UNKNOWN -> a.getString(R.string.store_any)
         Source.OTHER -> if (app.installer == Source.SOME_STORE) a.getString(R.string.store_any) else source
         else -> a.getString(app.source.title)
     }

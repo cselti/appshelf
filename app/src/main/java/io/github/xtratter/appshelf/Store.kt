@@ -20,10 +20,23 @@ object Store {
                 tries += view("https://f-droid.org/packages/$pkg/")
             }
             Source.RUSTORE -> tries += view("https://www.rustore.ru/catalog/app/$pkg")
-            Source.APPSHELF -> {}   // сам AppShelf магазином не открывается — сразу общий магазин и поиск
+            Source.APPSHELF, Source.KOMI -> {}   // neither can open an app by its package name: any store, then a search
             Source.PLAY, Source.AURORA -> {
                 tries += view("market://details?id=$pkg", a.installer)
                 tries += view("https://play.google.com/store/apps/details?id=$pkg")
+            }
+            Source.ACCRESCENT -> {
+                for (app in Source.ACCRESCENT.stores) tries += view("https://accrescent.app/app/$pkg", app)
+                tries += view("https://accrescent.app/app/$pkg")   // without the store: where to get it
+            }
+            Source.APTOIDE, Source.APKPURE -> {
+                for (app in a.source.stores) tries += view("market://details?id=$pkg", app)
+                tries += view(if (a.source == Source.APTOIDE) "https://en.aptoide.com/search?query=$pkg" else "https://apkpure.com/search?q=$pkg")
+            }
+            Source.APKMIRROR -> tries += view("https://www.apkmirror.com/?post_type=app_release&searchtype=apk&s=$pkg")
+            Source.EPIC -> {   // it has no pages for package names: the store itself, or where to get it
+                for (app in Source.EPIC.stores) ctx.packageManager.getLaunchIntentForPackage(app)?.let { tries += it }
+                tries += view("https://store.epicgames.com/mobile/android")
             }
             else -> {
                 if (a.installer.isNotEmpty()) tries += view("market://details?id=$pkg", a.installer)

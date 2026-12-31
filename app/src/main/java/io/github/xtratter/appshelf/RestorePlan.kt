@@ -21,7 +21,7 @@ enum class Way {
 object RestorePlan {
     /** Есть ли у приложения «своя» страница в магазине (иначе откроется общий поиск). */
     fun hasStorePage(a: AppInfo): Boolean = when (a.source) {
-        Source.APPSHELF, Source.APK, Source.PREINSTALLED, Source.UNKNOWN -> false
+        Source.APPSHELF, Source.KOMI, Source.APK, Source.PREINSTALLED, Source.UNKNOWN -> false
         else -> true
     }
 

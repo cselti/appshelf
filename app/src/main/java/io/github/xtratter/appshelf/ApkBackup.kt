@@ -23,8 +23,11 @@ object ApkBackup {
     enum class Dest { WEBDAV, FOLDER }
     enum class Scope { APK_ONLY, ALL }
 
-    /** Sources that count as «from APK files»: also AppShelf itself, which installs from links, releases and copies. */
-    private val NO_STORE = setOf(Source.APK, Source.APPSHELF, Source.UNKNOWN)
+    /**
+     * Sources that count as «from APK files»: also AppShelf itself, which installs from links, releases and copies, Komi Store,
+     * which cannot open an app by its package name to install it again, and APKMirror Installer, which installs downloaded files.
+     */
+    private val NO_STORE = setOf(Source.APK, Source.APPSHELF, Source.KOMI, Source.APKMIRROR, Source.UNKNOWN)
 
     class Result(val saved: Int, val skipped: Int, val failed: Int, val error: String?)
 

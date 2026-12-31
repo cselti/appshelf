@@ -20,7 +20,10 @@ class ListFileTest {
         assertEquals(Source.PLAY, apps[0].source)
         assertEquals(Source.APK, apps[1].source)
         assertEquals(Source.FDROID, apps[2].source)
-        assertEquals(Source.FDROID, AppInfo("x", "x", installer = "com.aurora.adroid").source)
+        for (client in listOf("com.aurora.adroid", "eu.bubu1.fdroidclassic", "nya.kitsunyan.foxydroid", "org.fdroid.fdroid.privileged"))
+            assertEquals(client, Source.FDROID, AppInfo("x", "x", installer = client).source)
+        assertEquals(Source.ACCRESCENT, AppInfo("x", "x", installer = "app.accrescent.client").source)
+        for (build in listOf("com.aurora.store.nightly", "com.aurora.store.tv")) assertEquals(build, Source.AURORA, AppInfo("x", "x", installer = build).source)
         assertEquals(Source.AURORA, apps[3].source)
         assertEquals(Source.PREINSTALLED, apps[4].source)
         for (self in listOf("io.github.cselti.appshelf", "io.github.xtratter.appshelf")) assertEquals(self, Source.APPSHELF, AppInfo("x", "x", installer = self).source)
@@ -29,6 +32,51 @@ class ListFileTest {
         assertEquals(Source.APK, AppInfo("x", "x", initiator = "com.android.chrome").source)
         // системное приложение, обновлённое из Play, — из Play
         assertEquals(Source.PLAY, AppInfo("x", "x", installer = "com.android.vending", system = true).source)
+    }
+
+    @Test
+    fun appsThatInstallFilesAreNoStores() {
+        for (i in listOf("com.rosan.installer.x", "com.rosan.installer.x.revived", "com.aefyr.sai", "com.aefyr.sai.fdroid", "io.github.muntashirakon.AppManager")) {
+            assertEquals(i, Source.APK, AppInfo("x", "x", installer = i).source)
+            val (by, from) = Apps.origin(i, i)
+            assertEquals(i, i to "", by to from)
+            // the store that such an app was told to name
+            assertEquals(i, "com.android.vending" to "", Apps.origin("com.android.vending", i))
+        }
+    }
+
+    @Test
+    fun detectsStoresThatPassTheirFilesOn() {
+        val stores = mapOf("com.epicgames.portal" to Source.EPIC, "cm.aptoide.pt" to Source.APTOIDE, "cm.aptoidetv.pt" to Source.APTOIDE,
+            "com.aptoide.android.aptoidegames" to Source.APTOIDE, "com.apkpure.aegon" to Source.APKPURE, "com.apkmirror.helper.prod" to Source.APKMIRROR)
+        for ((pkg, source) in stores) {
+            assertEquals(pkg, source, AppInfo("x", "x", installer = pkg).source)
+            assertEquals(pkg, source, AppInfo("x", "x", initiator = pkg).source)
+            assertEquals(pkg, source, AppInfo("x", "x", installer = "com.google.android.packageinstaller", initiator = pkg).source)
+            assertEquals(pkg, Source.PLAY, AppInfo("x", "x", installer = "com.android.vending", initiator = pkg).source)
+        }
+        // no package belongs to two sources
+        val all = Source.entries.flatMap { it.stores }
+        assertEquals(all.distinct(), all)
+        // the other stores are not guessed from the initiator
+        assertEquals(Source.APK, AppInfo("x", "x", installer = "com.google.android.packageinstaller", initiator = "org.fdroid.fdroid").source)
+    }
+
+    @Test
+    fun detectsKomiStoreAlsoAsTheInitiator() {
+        val komi = "zed.rainxch.githubstore"
+        fun source(installer: String, initiator: String) = AppInfo("x", "x", installer = installer, initiator = initiator).source
+        assertEquals(Source.KOMI, source(komi, ""))
+        assertEquals(Source.KOMI, source("", komi))
+        for (i in Source.PACKAGE_INSTALLERS) assertEquals(i, Source.KOMI, source(i, komi))
+        // another store that has taken the app over
+        assertEquals(Source.PLAY, source("com.android.vending", komi))
+        assertEquals(Source.OTHER, source("com.some.store", komi))
+        // any other app that a file was opened from
+        assertEquals(Source.APK, source("com.google.android.packageinstaller", "org.telegram.messenger"))
+        // a saved list keeps it
+        val app = AppInfo("x", "x", installer = "com.google.android.packageinstaller", initiator = komi)
+        assertEquals(Source.KOMI, ListFile.read(ListFile.write(Snapshot(1, "phone", listOf(app)), Format.JSON)).apps.single().source)
     }
 
     @Test

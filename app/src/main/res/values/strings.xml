@@ -269,11 +269,17 @@
     <string name="src_fdroid">F-Droid</string>
     <string name="src_aurora">Aurora Store</string>
     <string name="src_obtainium">Obtainium</string>
+    <string name="src_komi">Komi Store</string>
     <string name="src_rustore">RuStore</string>
     <string name="src_getapps">GetApps</string>
     <string name="src_galaxy">Galaxy Store</string>
     <string name="src_appgallery">AppGallery</string>
     <string name="src_amazon">Amazon Appstore</string>
+    <string name="src_accrescent">Accrescent</string>
+    <string name="src_epic">Epic Games Store</string>
+    <string name="src_aptoide">Aptoide</string>
+    <string name="src_apkpure">APKPure</string>
+    <string name="src_apkmirror">APKMirror Installer</string>
     <string name="src_apk">APK file</string>
     <string name="src_apk_via">APK · via %s</string>
     <string name="src_preinstalled">Preinstalled</string>
