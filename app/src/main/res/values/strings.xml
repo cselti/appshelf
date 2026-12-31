@@ -6,7 +6,7 @@
     <string name="sec_settings">App settings</string>
     <string name="st_save">Save settings</string>
     <string name="st_save_sub">To a file or to this phone\'s folder on the WebDAV server</string>
-    <string name="st_save_text">All AppShelf settings: WebDAV server and schedule, local backup schedule, APK backups, apps left out of the list, catalog, vibration, theme, list view, your tags (names, colours and which apps have them) and which apps and tags are chosen for the saved list. Your links, notes, ratings and favourites are synced separately.</string>
+    <string name="st_save_text">All AppShelf settings: WebDAV server and schedule, local backup schedule, APK backups, apps left out of the list, catalog, vibration, theme, list view and order, your tags (names, colours and which apps have them) and which apps and tags are chosen for the saved list. Your links, notes, ratings and favourites are synced separately.</string>
     <string name="st_with_pass">Include the WebDAV password</string>
     <string name="st_pass_warn">The password is stored in the file encrypted with a passphrase you choose next — remember it, it cannot be recovered.</string>
     <string name="st_phrase_new_title">Passphrase for the password</string>
@@ -53,6 +53,7 @@
     <string name="h_more">Menu: tags, link catalog, list view, theme, vibration, system apps, about.</string>
     <string name="fab_title">Actions</string>
     <string name="h_fab">What you can do with the list: save it, restore apps from a saved one, select several apps, see what changed.</string>
+    <string name="h_sort">Order of the list: by name, by the date of installation or of the last update (for an app never updated, its installation), or by the size of the APK files, without the data of the app. Each order can be reversed. An opened list offers only the orders it has data for. Saved lists are always sorted by name.</string>
     <string name="h_chip_all">Show all apps, no filter.</string>
     <string name="h_chip">Show only apps from this source. Tap again to clear the filter.</string>
     <string name="h_chip_favorite">Show only your favourite apps. Tap again to clear the filter.</string>
@@ -116,13 +117,28 @@
     <string name="share_list">Share the list</string>
     <string name="open_list">Open a saved list</string>
     <string name="show_system">System apps</string>
+    <string name="so_title">Sort by</string>
+    <string name="so_name">Name</string>
+    <string name="so_name_chip">Name</string>
+    <string name="so_installed">Newest installed</string>
+    <string name="so_updated">Last updated</string>
+    <string name="so_size">Largest APK</string>
+    <string name="so_size_chip">Size</string>
+    <string name="so_reverse">Reverse order</string>
+    <string name="so_name_rev">Name, from Z to A</string>
+    <string name="so_installed_rev">Oldest installed</string>
+    <string name="so_updated_rev">Oldest update</string>
+    <string name="so_size_rev">Smallest APK</string>
+    <string name="so_installed_on">Install date</string>
+    <string name="so_updated_on">Last update</string>
+    <string name="so_unknown">Date unknown</string>
     <string name="rs_title">List view</string>
     <string name="rs_compact">Compact</string>
-    <string name="rs_compact_about">One line: source as a dot, name, note icon, rating, heart of a favourite and version</string>
+    <string name="rs_compact_about">One line: source as a dot, name, note icon, rating, heart of a favourite and version, or the date or size the list is sorted by</string>
     <string name="rs_normal">Normal</string>
-    <string name="rs_normal_about">Also date, package, source and tags</string>
+    <string name="rs_normal_about">Also date, APK size, package, source and tags</string>
     <string name="rs_detailed">Detailed</string>
-    <string name="rs_detailed_about">Also the text of the note and all five stars</string>
+    <string name="rs_detailed_about">Also the text of the note</string>
     <string name="theme">Theme</string>
     <string name="about">About</string>
     <string name="fmt_json">JSON — to restore apps later (recommended)</string>
@@ -226,6 +242,7 @@
     <string name="h_restore_hidden">Show the system apps of this list too. The setting in the menu stays as it is.</string>
     <string name="h_edit">Add apps from this phone to the opened list or remove apps from it, then save it to the same file or a new one.</string>
     <string name="st_installed">installed</string>
+    <string name="st_not_installed">not installed</string>
     <string name="st_missing">install ›</string>
 
     <string name="d_source">Source</string>
@@ -233,6 +250,7 @@
     <string name="d_version">Version</string>
     <string name="d_installed">Installed</string>
     <string name="d_updated">Updated</string>
+    <string name="d_size">APK size</string>
     <string name="d_type">Type</string>
     <string name="d_system">system app</string>
     <string name="d_status">Now</string>

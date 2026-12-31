@@ -170,7 +170,7 @@ private fun MainActivity.writeTo(uri: Uri, f: Format, only: Set<String>?, tag: S
         }
         var created = 0L
         val err = try {
-            val s = ready ?: Apps.snapshot(this, Apps.load(this, Apps.cached(this)), prefs, only)
+            val s = ready ?: Apps.snapshot(this, Apps.load(this, reuse = true), prefs, only)
             // an empty list could not be opened again
             check(only == null || s.apps.isNotEmpty()) { getString(R.string.ed_empty) }
             created = s.created

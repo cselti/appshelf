@@ -6,19 +6,31 @@ package io.github.xtratter.appshelf
  */
 internal class ListModel {
     private var base: List<AppInfo>? = null
+    private var byName: List<AppInfo> = emptyList()
     private var sorted: List<AppInfo> = emptyList()
     private val haystack = HashMap<String, String>()
 
+    /** The orders that the list has values for, and the one of them that it is in now. */
+    var orders = listOf(AppOrder.NAME); private set
+    var order = AppOrder.NAME; private set
+    var reversed = false; private set
+
     /**
-     * [apps] по алфавиту. Сортировка запоминается для того же списка (тот же объект); отфильтрованный
-     * потом список остаётся отсортированным, поэтому фильтры сортировать заново не нужно.
+     * [apps] in the order that is [wanted], maybe [reversed], or by name if the list has no values for it. The result is kept for the same list (the
+     * same object) and order. A list that is filtered afterwards stays sorted, so the filters need no sorting.
      */
-    fun sorted(apps: List<AppInfo>): List<AppInfo> {
-        if (apps !== base) {
-            sorted = ListFile.sorted(apps)
+    fun sorted(apps: List<AppInfo>, wanted: AppOrder = AppOrder.NAME, reversed: Boolean = false): List<AppInfo> {
+        val other = apps !== base
+        if (other) {
+            byName = ListFile.sorted(apps)
+            orders = AppSort.offered(apps)
             base = apps
             haystack.clear()
         }
+        val now = if (wanted in orders) wanted else AppOrder.NAME
+        if (other || now != order || reversed != this.reversed) sorted = AppSort.sorted(byName, now, reversed)
+        order = now
+        this.reversed = reversed
         return sorted
     }
 

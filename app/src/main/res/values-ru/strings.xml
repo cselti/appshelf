@@ -5,7 +5,7 @@
     <string name="sec_settings">Настройки приложения</string>
     <string name="st_save">Сохранить настройки</string>
     <string name="st_save_sub">В файл или в папку этого телефона на сервере WebDAV</string>
-    <string name="st_save_text">Все настройки AppShelf: сервер WebDAV и расписание, расписание локального сохранения, копии APK, исключённые из списка приложения, каталог, вибрация, тема, вид списка, ваши метки (названия, цвета и у каких приложений они стоят) и то, какие приложения и метки выбраны для сохраняемого списка. Свои ссылки, заметки, оценки и избранное синхронизируются отдельно.</string>
+    <string name="st_save_text">Все настройки AppShelf: сервер WebDAV и расписание, расписание локального сохранения, копии APK, исключённые из списка приложения, каталог, вибрация, тема, вид и порядок списка, ваши метки (названия, цвета и у каких приложений они стоят) и то, какие приложения и метки выбраны для сохраняемого списка. Свои ссылки, заметки, оценки и избранное синхронизируются отдельно.</string>
     <string name="st_with_pass">Включить пароль WebDAV</string>
     <string name="st_pass_warn">Пароль в файле будет зашифрован парольной фразой, которую вы зададите дальше. Запомните её: восстановить фразу нельзя.</string>
     <string name="st_phrase_new_title">Парольная фраза для пароля</string>
@@ -52,6 +52,7 @@
     <string name="h_more">Меню: метки, каталог ссылок, вид списка, тема, вибрация, системные приложения, о приложении.</string>
     <string name="fab_title">Действия</string>
     <string name="h_fab">Что можно сделать со списком: сохранить его, восстановить приложения из сохранённого, выбрать несколько приложений, посмотреть, что изменилось.</string>
+    <string name="h_sort">Порядок списка: по названию, по дате установки или последнего обновления (если приложение не обновлялось — его установки) либо по размеру APK-файлов, без данных приложения. Любой порядок можно обратить. Для открытого списка доступны только те порядки, для которых в нём есть данные. Сохранённые списки всегда отсортированы по названию.</string>
     <string name="h_chip_all">Показать все приложения без фильтра.</string>
     <string name="h_chip">Показать только приложения из этого источника. Нажмите ещё раз — фильтр снимется.</string>
     <string name="h_chip_favorite">Показать только избранные приложения. Нажмите ещё раз — фильтр снимется.</string>
@@ -117,13 +118,28 @@
     <string name="share_list">Поделиться списком</string>
     <string name="open_list">Открыть сохранённый список</string>
     <string name="show_system">Системные приложения</string>
+    <string name="so_title">Сортировка</string>
+    <string name="so_name">По названию</string>
+    <string name="so_name_chip">Название</string>
+    <string name="so_installed">По дате установки</string>
+    <string name="so_updated">По дате обновления</string>
+    <string name="so_size">По размеру APK</string>
+    <string name="so_size_chip">Размер</string>
+    <string name="so_reverse">В обратном порядке</string>
+    <string name="so_name_rev">По названию, от Я до А</string>
+    <string name="so_installed_rev">Сначала старые установки</string>
+    <string name="so_updated_rev">Сначала старые обновления</string>
+    <string name="so_size_rev">Сначала маленькие APK</string>
+    <string name="so_installed_on">Дата установки</string>
+    <string name="so_updated_on">Последнее обновление</string>
+    <string name="so_unknown">Дата неизвестна</string>
     <string name="rs_title">Вид списка</string>
     <string name="rs_compact">Компактный</string>
-    <string name="rs_compact_about">Одна строка: источник точкой, название, значок заметки, оценка, сердечко избранного и версия</string>
+    <string name="rs_compact_about">Одна строка: источник точкой, название, значок заметки, оценка, сердечко избранного и версия — или дата либо размер, по которым отсортирован список</string>
     <string name="rs_normal">Обычный</string>
-    <string name="rs_normal_about">Ещё дата, пакет, источник и метки</string>
+    <string name="rs_normal_about">Ещё дата, размер APK, пакет, источник и метки</string>
     <string name="rs_detailed">Подробный</string>
-    <string name="rs_detailed_about">Ещё текст заметки и все пять звёзд</string>
+    <string name="rs_detailed_about">Ещё текст заметки</string>
     <string name="theme">Тема</string>
     <string name="about">О приложении</string>
     <string name="fmt_json">JSON — для восстановления (рекомендуется)</string>
@@ -227,6 +243,7 @@
     <string name="h_restore_hidden">Показать и системные приложения этого списка. Настройка в меню не меняется.</string>
     <string name="h_edit">Добавить в открытый список приложения с этого телефона или убрать лишние, а затем сохранить в тот же файл или в новый.</string>
     <string name="st_installed">установлено</string>
+    <string name="st_not_installed">не установлено</string>
     <string name="st_missing">установить ›</string>
 
     <string name="d_source">Источник</string>
@@ -234,6 +251,7 @@
     <string name="d_version">Версия</string>
     <string name="d_installed">Установлено</string>
     <string name="d_updated">Обновлено</string>
+    <string name="d_size">Размер APK</string>
     <string name="d_type">Тип</string>
     <string name="d_system">системное</string>
     <string name="d_status">Сейчас</string>

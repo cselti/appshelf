@@ -3,7 +3,9 @@ package io.github.xtratter.appshelf
 import io.github.xtratter.uikit.Expressive
 import io.github.xtratter.uikit.Haptics
 import io.github.xtratter.uikit.Help
+import android.app.AlertDialog
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
@@ -14,6 +16,10 @@ import android.view.Gravity
 import android.view.View
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 
 /** A round spot of [color], [size] dp across: sources and tags are told apart by it. */
@@ -62,12 +68,74 @@ internal fun MainActivity.addChip(box: LinearLayout, label: String, sel: Boolean
     return chip
 }
 
-/** All rows of filters for [apps]: the sources with «All», «Left out», «Updates» and «APK without a link», the tags, and favourites with notes and ratings. */
+/** What the list is sorted by, for the row of [a]: a date or the size; in the order of the names the install date. Empty — not known. */
+internal fun MainActivity.orderText(a: AppInfo): String = when (model.order) {
+    AppOrder.NAME, AppOrder.INSTALLED -> dateText(a.firstInstall)
+    AppOrder.UPDATED -> dateText(a.lastUpdate)
+    AppOrder.SIZE -> Ui.apkSize(this, a)
+}
+
+private fun MainActivity.chipIcon(image: Int, color: Int) = getDrawable(image)!!.mutate().apply { setTint(color); setBounds(0, 0, dp(16f), dp(16f)) }
+
+/**
+ * The first chip: how the list is sorted. It is not a filter, so it never looks selected and «All» does not reset it. Also there if
+ * the list can only be sorted by name (an opened file without dates): it may still be reversed.
+ */
+private fun MainActivity.renderOrder() {
+    val chip = addChip(chipsBox, getString(model.order.chip), false, chipIcon(if (model.reversed) R.drawable.ic_sort_reversed else R.drawable.ic_sort, Ui.TEXT2), 0) { pickOrder() }
+    Help.attach(chip, R.string.so_title, R.string.h_sort)
+    chip.contentDescription = getString(R.string.so_title) + ": " + getString(if (model.reversed) model.order.reversed else model.order.title)
+}
+
+/** The window «Sort by»: a tap on an order sorts the list and closes it. The switch below reverses the order at once and leaves it open. */
+private fun MainActivity.pickOrder() {
+    // of the list that is there now: another one may come while the window is open, and it can have more orders than there are buttons
+    val orders = model.orders
+    val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(6f), dp(20f), 0) }
+    val group = RadioGroup(this)
+    box.addView(group)
+    val dialog = AlertDialog.Builder(this).setTitle(R.string.so_title).setView(ScrollView(this).apply { addView(box) })
+        .setNegativeButton(R.string.close, null).create()
+    for (o in orders) group.addView(RadioButton(this).apply {
+        id = View.generateViewId()
+        textSize = 16f; setTextColor(Ui.TEXT); buttonTintList = ColorStateList.valueOf(Ui.primary)
+        minHeight = dp(48f)
+        setPadding(dp(6f), 0, 0, 0)
+        isChecked = o == model.order
+        setOnClickListener {
+            // an opened list may be by name only because it has no values for the chosen order: that choice stays for the own list
+            if (o != model.order) { prefs.appOrder = o; render() }
+            dialog.dismiss()
+        }
+    }, LinearLayout.LayoutParams(-1, -2))
+    // the orders say what they do now: «Largest APK» or «Smallest APK»
+    fun name() = orders.forEachIndexed { i, o -> (group.getChildAt(i) as RadioButton).setText(if (model.reversed) o.reversed else o.title) }
+    name()
+    box.addView(DialogKit(this).divider())
+    box.addView(Switch(this).apply {
+        setText(R.string.so_reverse); textSize = 16f; setTextColor(Ui.TEXT)
+        minHeight = dp(52f)
+        setPadding(dp(6f), 0, 0, 0)
+        val on = intArrayOf(android.R.attr.state_checked)
+        thumbTintList = ColorStateList(arrayOf(on, intArrayOf()), intArrayOf(Ui.primary, Ui.TEXT3))
+        trackTintList = ColorStateList(arrayOf(on, intArrayOf()), intArrayOf(Ui.withAlpha(Ui.primary, 0.5f), Ui.ink(0x33)))
+        isChecked = model.reversed
+        setOnCheckedChangeListener { _, checked ->
+            Haptics.play(Haptics.Kind.TICK)
+            prefs.appOrderReversed = checked; render(); name()
+        }
+    }, LinearLayout.LayoutParams(-1, -2))
+    dialog.show()
+    Ui.glassDialog(dialog)
+}
+
+/** The order of the list and all rows of filters for [apps]: the sources with «All», «Left out», «Updates» and «APK without a link», the tags, and favourites with notes and ratings. */
 internal fun MainActivity.renderChips(apps: List<AppInfo>, memo: RenderMemo) {
     chipsBox.removeAllViews()
     renderTags(tagsRow, apps)
     renderReviews(reviewsRow, apps)
     if (apps.isEmpty()) return
+    renderOrder()
     val counts = apps.groupingBy { it.source }.eachCount().entries.sortedByDescending { it.value }
     if (filter != null && counts.none { it.key == filter }) filter = null
     // the last such app is put back: without its chip the filter could not be taken off
@@ -150,7 +218,7 @@ private fun MainActivity.renderReviews(row: HorizontalScrollView, apps: List<App
     if (noted == 0) onlyNotes = false
     rateFilter = rateFilter intersect counts.keys
     row.visibility = if (loved == 0 && noted == 0 && counts.isEmpty()) View.GONE else View.VISIBLE
-    fun icon(image: Int, sel: Boolean, color: Int) = getDrawable(image)!!.mutate().apply { setTint(if (sel) onSelected else color); setBounds(0, 0, dp(16f), dp(16f)) }
+    fun icon(image: Int, sel: Boolean, color: Int) = chipIcon(image, if (sel) onSelected else color)
     if (loved > 0) addChip(box, getString(R.string.fv_chip) + " · " + loved, onlyFavorites, icon(R.drawable.ic_heart, onlyFavorites, Heart.color),
         R.string.h_chip_favorite) { onlyFavorites = !onlyFavorites; render() }
     if (noted > 0) addChip(box, getString(R.string.note_section) + " · " + noted, onlyNotes, icon(R.drawable.ic_note, onlyNotes, Ui.TEXT2),

@@ -418,7 +418,8 @@ class MainActivity : Activity() {
         edges.topRamp = dp(64f)
         edges.bottomBand = insetBottom + dp(64f)
         edges.bottomRamp = 0
-        val top = topBar.height + dp(10f)
+        // by size there are no headings: in a search the first row would stand in the blur below the bar
+        val top = topBar.height + dp(if (searching && model.order == AppOrder.SIZE) 40f else 10f)
         val bottom = insetBottom + dp(16f) + (if (::selBar.isInitialized && selBar.visibility == View.VISIBLE) selBar.height + dp(12f) else 0) +
             (if (::qBar.isInitialized && qBar.visibility == View.VISIBLE) qBar.height + dp(12f) else 0) +
             (if (fab.visible) dp(72f) else 0)
@@ -539,10 +540,8 @@ class MainActivity : Activity() {
                 loaded()
             }
         }.start()
-        val before = installed
         io.execute {
-            // у неизменившихся приложений название и источник берём из прошлого списка (в памяти или из кэша на диске)
-            val apps = Apps.load(this, before ?: Apps.cached(this))
+            val apps = Apps.load(this, reuse = true)
             Apps.saveCache(this, apps)
             History.record(this, apps)   // журнал «Что изменилось»: новые и пропавшие приложения
             main.post {
@@ -924,11 +923,11 @@ class MainActivity : Activity() {
 
     internal fun current(): List<AppInfo>? = restore?.apps?.let { visible(it) } ?: installed?.let { visible(it) }
 
-    /** То же, что [current], но по алфавиту: сортировка запоминается, фильтры порядок не меняют. */
+    /** The same as [current], in the chosen order: the sorting is kept, and the filters do not change it. */
     private fun currentSorted(): List<AppInfo>? =
-        (restore?.apps ?: installed)?.let { visible(model.sorted(it)) }
+        (restore?.apps ?: installed)?.let { visible(model.sorted(it, prefs.appOrder, prefs.appOrderReversed)) }
 
-    private val model = ListModel()
+    internal val model = ListModel()
 
     internal fun render() {
         renderSummary()
@@ -964,17 +963,17 @@ class MainActivity : Activity() {
         updateListPadding()
         val items = ArrayList<Any>()
         val style = prefs.rowStyle
-        var section = ""
-        for (a in shown) {
-            val s = ListFile.section(a.label)
-            if (s != section) { section = s; items += s }
+        val headings = AppSort.headings(shown, model.order, getString(R.string.so_unknown))
+        for ((n, a) in shown.withIndex()) {
+            headings[n]?.let { items += it }
             val missing = restoring && a.pkg !in installedPkgs
-            items += Row(a, sourceText(a), dateText(a.firstInstall), if (restoring) !missing else null,
+            items += Row(a, sourceText(a), orderText(a), if (restoring) !missing else null,
                 excluded = !restoring && a.pkg in excl, selected = a.pkg in selected,
                 update = if (restoring) null else memo.update(a)?.let { Updates.numbers(it.tag).joinToString(".").ifEmpty { it.tag } },
                 link = if (missing) LinkStore.forApp(this, a.pkg).firstOrNull()?.let { getString(Links.kind(it.first.url).title) }
                     ?: backupToRestore(a)?.let { getString(R.string.bk_row) } else null,
-                note = reviews.note(a.pkg), tags = tags.of(a.pkg), rate = reviews.rate(a.pkg), favorite = reviews.favorite(a.pkg), style = style)
+                note = reviews.note(a.pkg), tags = tags.of(a.pkg), rate = reviews.rate(a.pkg), favorite = reviews.favorite(a.pkg),
+                size = if (style != RowStyle.COMPACT && model.order != AppOrder.SIZE) Ui.apkSize(this, a) else "", order = model.order, style = style)
         }
         // Expressive: строки одной буквы — общая группа (первая и последняя — с крупными углами)
         for (i in items.indices) {

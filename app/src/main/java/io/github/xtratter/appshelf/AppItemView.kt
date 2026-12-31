@@ -23,7 +23,8 @@ enum class RowStyle(val title: Int, val about: Int) {
 class Row(
     val app: AppInfo,
     val source: String,
-    val date: String,
+    /** What the list is sorted by, a date or the size of the APK files; for the order by name the install date. Empty — not known. */
+    val value: String,
     /** Режим восстановления: null — обычный список, true/false — установлено ли сейчас. */
     val installed: Boolean? = null,
     /** Не входит в сохраняемый список (пользователь исключил). */
@@ -42,6 +43,10 @@ class Row(
     val rate: Int = 0,
     /** Marked by the user as a favourite. */
     val favorite: Boolean = false,
+    /** The size of the APK files, not for [RowStyle.COMPACT]; empty — not known, or the [value] is the size already. */
+    val size: String = "",
+    /** The order of the list. In all but the one by name, the [value] takes the place of the version where the first line has something else. */
+    val order: AppOrder = AppOrder.NAME,
     val style: RowStyle = RowStyle.NORMAL,
 ) {
     /** Expressive: первая и последняя строка своей буквы — у группы крупные внешние углы, внутри мелкие. */
@@ -50,7 +55,7 @@ class Row(
 }
 
 /**
- * A list row, a glass card: the icon; name and date; package and version; source, tags, note icon, rating and heart. How much of
+ * A list row, a glass card: the icon; name and date or size; package and version; source, tags, note icon, rating and heart. How much of
  * it is shown depends on [Row.style].
  * Drawn entirely in onDraw, without nested views, so that a long list scrolls smoothly.
  */
@@ -78,7 +83,7 @@ class AppItemView(ctx: Context) : View(ctx) {
     private val r = RectF()
     /** The text of the note under a detailed row; null — there is none. */
     private var noteText: StaticLayout? = null
-    /** The version for a compact row. */
+    /** The version, shortened to what people compare. */
     private var brief = ""
 
     var row: Row? = null
@@ -86,13 +91,16 @@ class AppItemView(ctx: Context) : View(ctx) {
             field = v
             // строка рисуется на холсте — без этого TalkBack ничего не прочитает
             contentDescription = v?.let { r ->
-                listOfNotNull(r.app.label, r.app.versionName.takeIf { it.isNotBlank() }, r.source,
+                listOfNotNull(r.app.label, r.installed?.let { context.getString(if (it) R.string.st_installed else R.string.st_not_installed) },
+                    r.app.versionName.takeIf { it.isNotBlank() },
+                    if (r.order != AppOrder.NAME && r.value.isNotEmpty()) context.getString(r.order.spoken) + " " + r.value else null,
+                    if (r.size.isNotEmpty()) context.getString(R.string.d_size) + " " + r.size else null, r.source,
                     r.tags.joinToString(", ") { it.name }.takeIf { it.isNotEmpty() },
                     if (r.rate > 0) context.getString(R.string.rt_n, r.rate, Reviews.MAX_RATE) else null,
                     if (r.favorite) context.getString(R.string.fv_title) else null,
                     r.update?.let { "→ $it" }, r.note.takeIf { it.isNotBlank() }).joinToString(", ")
             }
-            brief = if (v?.style == RowStyle.COMPACT) Updates.brief(v.app.versionName) else ""
+            brief = v?.let { Updates.brief(it.app.versionName) }.orEmpty()
             requestLayout()   // the height depends on the row
             invalidate()
         }
@@ -179,12 +187,12 @@ class AppItemView(ctx: Context) : View(ctx) {
         val x = textLeft
         val right = textRight(width)
 
-        // справа сверху: дата установки или (при восстановлении) статус
+        // at the top right: the date or size, or an update, or in an opened list whether the app is installed
         val status: String
         when (rw.installed) {
             // есть обновление на GitHub — «с какой версии → на какую»
             null -> if (rw.update != null) { status = Ui.versionShort(a.versionName) + " → " + rw.update; dateP.color = Ui.primary }
-                else { status = rw.date; dateP.color = Ui.TEXT3 }
+                else { status = rw.value; dateP.color = Ui.TEXT3 }
             true -> { status = context.getString(R.string.st_installed); dateP.color = Ui.OK }
             false -> { status = rw.link?.let { "$it ›" } ?: context.getString(R.string.st_missing); dateP.color = Ui.primary }
         }
@@ -195,18 +203,26 @@ class AppItemView(ctx: Context) : View(ctx) {
 
         titleP.color = if (rw.installed == false) Ui.TEXT2 else Ui.TEXT
         c.drawText(Ui.ellipsize(titleP, a.label, right - x - statusW), x, y1, titleP)
-        // second line: the package and at the end the version, unless it is above in «→»
+        // second line: the package and at the end the size and the version, unless it is above in «→». If the first line has
+        // something else than the value that the list is sorted by, that value is here and not the version, unless it is not known
         val y2 = y1 + dp(19f) * grow
-        val ver = if (rw.update == null || rw.installed != null) Ui.versionShort(a.versionName) else ""
-        val verW = if (ver.isEmpty()) 0f else dateP.measureText(ver) + dp(10f)
-        if (ver.isNotEmpty()) { dateP.color = Ui.TEXT3; c.drawText(ver, right, y2, dateP) }
-        c.drawText(Ui.ellipsize(pkgP, a.pkg, right - x - verW), x, y2, pkgP)
+        val last = when {
+            rw.order != AppOrder.NAME && rw.value.isNotEmpty() && (rw.update != null || rw.installed != null) -> rw.value
+            rw.update == null || rw.installed != null -> brief
+            else -> ""
+        }
+        // the size only if enough of the package can still be read (large font, narrow screen, long version)
+        val sized = listOf(rw.size, last).filter { it.isNotEmpty() }.joinToString(" · ")
+        val below = if (dateP.measureText(sized) + dp(10f) <= (right - x) * 0.7f) sized else last
+        val belowW = if (below.isEmpty()) 0f else dateP.measureText(below) + dp(10f)
+        if (below.isNotEmpty()) { dateP.color = Ui.TEXT3; c.drawText(below, right, y2, dateP) }
+        c.drawText(Ui.ellipsize(pkgP, a.pkg, right - x - belowW), x, y2, pkgP)
 
         // third line: the source and the tags; on the right an icon if there is a note, the rating, and at the very end the heart
         val pillTop = y1 + dp(28f) * grow
         val ph = dp(20f) * grow
         r.set(x, pillTop, x, pillTop + ph)
-        val end = drawMarks(c, rw, right, r.centerY(), x)
+        val end = drawMarks(c, rw, right, r.centerY())
         // the source: a coloured dot and its name
         val source = Ui.ellipsize(pillP, rw.source, end - x - dp(26f) - if (rw.tags.isEmpty()) 0f else dp(34f))   // and for «+N»
         r.right = x + pillP.measureText(source) + dp(26f)
@@ -227,13 +243,16 @@ class AppItemView(ctx: Context) : View(ctx) {
         }
     }
 
-    /** The compact row between [x] and [right]: a dot of the source, the name, the note icon, the rating, the heart and the version, or [status] if it is not just the date. */
+    /**
+     * The compact row between [x] and [right]: a dot of the source, the name, the note icon, the rating, the heart and the version, or
+     * the value that the list is sorted by, or [status] if it says something else (an update, or the state in an opened list).
+     */
     private fun drawLine(c: Canvas, rw: Row, x: Float, right: Float, status: String) {
         val mid = card.centerY()
         val name = x + dp(14f)
-        // the name is more important than the version; an update or «install» always stays
+        // the name is more important than the version or the value; an update or «install» always stays
         val plain = rw.installed == null && rw.update == null
-        val last = if (plain) brief else status
+        val last = if (plain && (rw.order == AppOrder.NAME || rw.value.isEmpty())) brief else status
         val w = dateP.measureText(last)
         val marks = (if (rw.rate > 0) pillP.measureText(Stars.short(rw.rate)) + dp(7f) else 0f) +
             (iconMark + dp(7f)) * listOf(rw.note.isNotEmpty(), rw.favorite).count { it }
@@ -243,15 +262,15 @@ class AppItemView(ctx: Context) : View(ctx) {
             c.drawText(last, right, mid - (dateP.ascent() + dateP.descent()) / 2, dateP)
             end -= w + dp(10f)
         }
-        end = drawMarks(c, rw, end, mid, x)
+        end = drawMarks(c, rw, end, mid)
         fill.color = rw.app.source.color
         c.drawCircle(x + dp(4f), mid, dp(4f), fill)
         titleP.color = if (rw.installed == false) Ui.TEXT2 else Ui.TEXT
         c.drawText(Ui.ellipsize(titleP, rw.app.label, end - name), name, mid - (titleP.ascent() + titleP.descent()) / 2, titleP)
     }
 
-    /** The icon of a note, the rating and the heart, as in the app card, all ending at [right] and centred on [mid]; returns where the rest of the line, from [x], must end. */
-    private fun drawMarks(c: Canvas, rw: Row, right: Float, mid: Float, x: Float): Float {
+    /** The icon of a note, the rating and the heart, as in the app card, all ending at [right] and centred on [mid]; returns where the rest of the line must end. */
+    private fun drawMarks(c: Canvas, rw: Row, right: Float, mid: Float): Float {
         var end = right
         if (rw.favorite) {
             end -= iconMark
@@ -260,21 +279,10 @@ class AppItemView(ctx: Context) : View(ctx) {
         }
         if (rw.rate > 0) {
             val base = mid - (pillP.ascent() + pillP.descent()) / 2
-            // all five stars in a detailed row, unless they would take too much of the line (large font, narrow screen)
-            val five = Stars.row(Reviews.MAX_RATE)
-            val w = pillP.measureText(five)
-            if (rw.style == RowStyle.DETAILED && w <= (right - x) * 0.3f) {
-                end -= w
-                pillP.color = Ui.ink(0x33)
-                c.drawText(Stars.row(Reviews.MAX_RATE - rw.rate), end + pillP.measureText(Stars.row(rw.rate)), base, pillP)
-                pillP.color = Stars.gold
-                c.drawText(Stars.row(rw.rate), end, base, pillP)
-            } else {
-                val stars = Stars.short(rw.rate)
-                end -= pillP.measureText(stars)
-                pillP.color = Stars.gold
-                c.drawText(stars, end, base, pillP)
-            }
+            val stars = Stars.short(rw.rate)
+            end -= pillP.measureText(stars)
+            pillP.color = Stars.gold
+            c.drawText(stars, end, base, pillP)
             end -= dp(7f)
         }
         if (rw.note.isNotEmpty() && noteText == null) {

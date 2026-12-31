@@ -17,9 +17,6 @@ internal object Stars {
     /** Gold; darker in the light theme, or it would be lost on the background. */
     val gold get() = if (Ui.light) 0xFFCC8000.toInt() else 0xFFFFC107.toInt()
 
-    /** [n] stars in a row. */
-    fun row(n: Int) = STAR.repeat(n)
-
     /** «★4» for a list row. */
     fun short(rate: Int) = STAR + rate
 

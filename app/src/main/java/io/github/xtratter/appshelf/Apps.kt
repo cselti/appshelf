@@ -15,7 +15,7 @@ object Apps {
      * Number of the rules by which [info] reads an app. Raise it when they or the fields change: unchanged apps come from
      * the cache and would keep what the old rules found.
      */
-    private const val RULES = 1
+    private const val RULES = 2
 
     /**
      * Запись из [known], если приложение с тех пор не менялось (тот же [lastUpdate] и [versionCode]) — тогда название
@@ -35,6 +35,12 @@ object Apps {
     private fun categoryOf(ai: ApplicationInfo?): Category? =
         if (ai == null) null else Category.of(ai.category, ai.flags and ApplicationInfo.FLAG_IS_GAME != 0)
 
+    /** The size of the [files] together, in bytes; one that cannot be read counts as 0. */
+    internal fun sizeOf(files: List<String>): Long = files.sumOf { java.io.File(it).length() }
+
+    /** The APK of the app and, if it is installed in several parts, the others. Any app may see their size, without a permission. */
+    private fun apkFiles(ai: ApplicationInfo): List<String> = listOfNotNull(ai.sourceDir) + ai.splitSourceDirs?.filterNotNull().orEmpty()
+
     /**
      * The installer and the initiator to keep for an app, from what Android reports (empty — nothing). The initiator stays
      * only if it says more than the installer: a store starts its installations itself, and the package installer of Android
@@ -48,16 +54,18 @@ object Apps {
     }
 
     /**
-     * Все приложения; системные без обновлений из магазина отмечены [AppInfo.system].
-     * [previous] — список с прошлого раза: у неизменившихся приложений берём из него название и источник, а не читаем
-     * их заново (это самое долгое в загрузке); у остальных и при смене языка или прошивки — читаем.
+     * All apps; system ones without updates from a store are marked with [AppInfo.system].
+     * [reuse] — take what is known of unchanged apps from the cache file and do not read it again (that is most of the work); the
+     * others, and all of them after a change of the language, the firmware or the [RULES], are read.
      */
-    fun load(ctx: Context, previous: List<AppInfo>? = null): List<AppInfo> {
+    fun load(ctx: Context, reuse: Boolean = false): List<AppInfo> {
         val t0 = android.os.SystemClock.elapsedRealtime()
         val pm = ctx.packageManager
         val list = if (Build.VERSION.SDK_INT >= 33) pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(0))
         else @Suppress("DEPRECATION") pm.getInstalledPackages(0)
-        val known = if (previous != null && stampFile(ctx).readTextOrNull() == stamp()) previous.associateBy { it.pkg } else emptyMap()
+        // The stamp speaks only of the file: a list in memory may be from before it was written, with what older rules have read. First
+        // the stamp and then the list, because saveCache writes them the other way round
+        val known = if (reuse && stampFile(ctx).readTextOrNull() == stamp()) cached(ctx).orEmpty().associateBy { it.pkg } else emptyMap()
         val out = arrayOfNulls<AppInfo>(list.size)
         val todo = ArrayList<Int>()
         for ((i, p) in list.withIndex()) {
@@ -108,11 +116,11 @@ object Apps {
 
     /** One app in the cache file: the place of a value says what it is, so new ones go to the end. */
     internal fun row(x: AppInfo): org.json.JSONArray = org.json.JSONArray().put(x.label).put(x.pkg).put(x.versionName).put(x.versionCode)
-        .put(x.installer).put(x.initiator).put(x.firstInstall).put(x.lastUpdate).put(x.system).put(x.category?.id.orEmpty())
+        .put(x.installer).put(x.initiator).put(x.firstInstall).put(x.lastUpdate).put(x.system).put(x.category?.id.orEmpty()).put(x.size)
 
-    /** The app of a [row]. A file from before the category was added has nine values: no category then, until the next load. */
+    /** The app of a [row]. A file from an older version has fewer values: no category or size then, until the next load. */
     internal fun fromRow(o: org.json.JSONArray) = AppInfo(o.getString(0), o.getString(1), o.getString(2), o.getLong(3), o.getString(4),
-        o.getString(5), o.getLong(6), o.getLong(7), o.getBoolean(8), Category.byId(o.optString(9)))
+        o.getString(5), o.getLong(6), o.getLong(7), o.getBoolean(8), Category.byId(o.optString(9)), o.optLong(10))
 
     fun isInstalled(ctx: Context, pkg: String): Boolean = try {
         if (Build.VERSION.SDK_INT >= 33) ctx.packageManager.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
@@ -151,6 +159,7 @@ object Apps {
             lastUpdate = p.lastUpdateTime,
             system = system,
             category = categoryOf(ai),
+            size = sizeOf(apkFiles(ai)),
         )
     }
 

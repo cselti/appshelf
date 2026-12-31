@@ -2,9 +2,9 @@ AppShelf keeps a list of the apps installed on your phone — name, package, ver
 
 <b>The list</b>
 <ul>
-<li>All installed apps sorted by name, with letter headers and search by name, package or your notes</li>
+<li>All installed apps sorted by name, install date, last update or APK size, with search by name, package or your notes</li>
 <li>Source of every app: Google Play, F-Droid, Aurora Store, Obtainium, RuStore, GetApps, Galaxy Store, AppGallery, Amazon — or an APK file, including the app it was opened from</li>
-<li>Install date, version, last update; filters by source, favourites, rating and note, and for apps you left out; system apps optional</li>
+<li>Install date, version, last update, APK size; filters by source, favourites, rating and note, and for apps you left out; system apps optional</li>
 <li>Your own coloured tags: several per app, filter the list by one or more of them or find apps without tags; they are saved with the list and come back when you open it</li>
 <li>Suggested tags for the apps without any, by the kind of app (games, music, maps…): you choose the tags and their apps; for finer kinds you can ask Google Play or download a table of F-Droid's categories</li>
 <li>Favourites: mark the apps you care about most with one tap and show only them</li>

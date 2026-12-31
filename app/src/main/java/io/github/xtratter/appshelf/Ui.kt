@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.text.TextPaint
+import android.text.format.Formatter
 import android.view.View
 import android.widget.TextView
 import io.github.xtratter.uikit.M3
@@ -102,6 +103,18 @@ object Ui {
     fun versionShort(v: String): String {
         val t = v.trim().removePrefix("v")
         return if (t.length <= 14) t else t.take(13) + "…"
+    }
+
+    /** Texts of [apkSize] by size, in the language [sizesIn]: every redraw of the list asks for all of them, and making one is slow. */
+    private val sizes = HashMap<Long, String>()
+    private var sizesIn: java.util.Locale? = null
+
+    /** The size of the APK files of [a] as text («152 MB»); empty if it is not known. Main thread only. */
+    fun apkSize(ctx: Context, a: AppInfo): String {
+        if (a.size <= 0) return ""
+        val locale = ctx.resources.configuration.locales[0]
+        if (locale != sizesIn) { sizes.clear(); sizesIn = locale }
+        return sizes.getOrPut(a.size) { Formatter.formatShortFileSize(ctx, a.size) }
     }
 
     fun withAlpha(color: Int, a: Float) = M3.withAlpha(color, a)

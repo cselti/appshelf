@@ -14,10 +14,10 @@ which apps are missing and opens each one in the right store.
 
 ## Features
 
-- **All installed apps**, sorted by name like a dictionary (upper/lower case and Ё/Е don't matter), with letter headers
+- **All installed apps**, sorted by name like a dictionary (upper/lower case and Ё/Е don't matter), with letter headers — or, with the first chip above the list, by install date or last update (with a header for each month) or by APK size, each also in reverse; saved lists are always sorted by name
 - **Source** of every app: Google Play, F-Droid (and Droid-ify, Neo Store, Aurora Droid), Aurora Store, Obtainium, RuStore,
   GetApps, Galaxy Store, AppGallery, Amazon — or an **APK file**, including the app it was opened from ("APK · via Telegram")
-- **Install date**, version and last update in the app card
+- **Install date**, version, last update and APK size in the app card
 - **Search** by name, package or your notes (tap anywhere on the top bar), **filter chips** by source, tag, favourites, rating and note and for the apps you left out, optional system apps
 - **Tags**: group apps your way — a tag has a name and a colour, an app can have any number of them; tap one or more tags in the row under the source chips
   to show only their apps, or "Without tags" to find the apps that have none yet; long-press a tag to rename it, change its colour, choose or save its apps, or delete it. Tag names are saved with the list (JSON, CSV, Markdown) and come back when you open a JSON or CSV one; "Apps with tags" in the Save window makes the saved list of the apps with the tags you tick. Tags, with their colours and apps, are also part of the app settings backup. To start quickly, "Suggest tags" in the Tags window (menu ⋮) offers tags for the apps that have none yet, by the kind of app Android knows — games, music, maps and so on: you see the tags, choose their apps, and nothing is tagged before you tap "Add". The tag window of a single app shows the tag that fits its kind first, not ticked. It works offline; Android knows the kind only where the developer or the store has set it. For the apps installed from Google Play you can also ask Google Play, which knows finer kinds (tools, finance, shopping…): "Ask Google Play" in the same window first shows what is sent — it uses a Google account of the phone that you choose, registers the phone with Google Play once and sends the package names of those apps (and sometimes that of Google Maps, to check that the answers can be read) — and nothing is sent before you tap "Ask". The answers stay on the phone. For apps that F-Droid has, "Get the categories of F-Droid apps" downloads a table made from F-Droid's index (one file of about 130 KB from this repository, the same for everybody, only when you tap it); it also covers apps that did not come from Google Play. When several of these know an app, the link catalog comes first (a person has set it there), then the F-Droid table, then Google Play, then Android
@@ -47,9 +47,9 @@ which apps are missing and opens each one in the right store.
 - **Restore mode**: open a saved list — see how many apps are missing, show only those, filter them by source, tag, favourites, rating or note, and tap to install each from its store — or **install all one by one**: AppShelf opens each missing app in turn and moves on as soon as it is installed
 - **Edit a saved list**: open it and tap Edit list to add apps from this phone or remove some, then save it to the same file (on the phone or on the WebDAV server) or as a new one
 - **Haptic feedback** like a Taptic Engine: crisp clicks on buttons, a double click on success, a thud on errors; strength or off in menu ⋮ → Vibration
-- **Material 3 Expressive design**: tonal surfaces, a hero summary card with a big count, list rows grouped by letter, large buttons that change shape when pressed, filter chips and a floating button that opens the menu of the main actions; the surfaces are slightly translucent (Theme → Transparency switches it off)
+- **Material 3 Expressive design**: tonal surfaces, a hero summary card with a big count, list rows in rounded groups, large buttons that change shape when pressed, filter chips and a floating button that opens the menu of the main actions; the surfaces are slightly translucent (Theme → Transparency switches it off)
 - **Soft edges**: the list fades into a progressive blur under the top bar and at the bottom of the screen, and so do scrolling windows (Android 12+; older versions fade without blur)
-- **List view**: compact (one line per app), normal, or detailed (with the text of the note and all five stars); menu ⋮ → List view
+- **List view**: compact (one line per app), normal (with the date, APK size, package, source and tags), or detailed (also with the text of the note); menu ⋮ → List view
 - **Themes**: follow system (default), light, dark, graphite, AMOLED black; colors follow the wallpaper (Android 12+); menu ⋮ → Theme
 
 ## Download
@@ -67,7 +67,8 @@ Ready-made APKs are on the [Releases](https://github.com/Xtratter/appshelf/relea
 
 ## How it works
 
-Everything comes from Android's `PackageManager`: `firstInstallTime` / `lastUpdateTime` for the dates and
+Everything comes from Android's `PackageManager`: `firstInstallTime` / `lastUpdateTime` for the dates, the APK files of an app
+for its size (without its data; no permission needed) and
 `getInstallSourceInfo()` (Android 11+) for the installer and the app that started an APK installation.
 Files are written through the system file picker (Storage Access Framework), so no storage permission is needed.
 
@@ -75,9 +76,10 @@ Files are written through the system file picker (Storage Access Framework), so 
 app/src/main/java/io/github/xtratter/appshelf/
 ├── Apps.kt           ← reading installed apps
 ├── Model.kt          ← AppInfo and Source (installer package → store)
-├── ListFile.kt       ← sorting and JSON / CSV / Markdown files
+├── ListFile.kt       ← sorting by name and JSON / CSV / Markdown files
+├── AppSort.kt        ← the other orders of the list on the screen and its headings
 ├── ListEdit.kt, ListEditDialog.kt ← editing an opened saved list
-├── Tags.kt, TagStore.kt, TagDialogs.kt ← tags: logic, storage, windows; Chips.kt — filter chips
+├── Tags.kt, TagStore.kt, TagDialogs.kt ← tags: logic, storage, windows; Chips.kt — order and filter chips
 ├── Suggest.kt, SuggestDialog.kt ← suggesting tags by the kind of app: rules, window
 ├── PlayCategory.kt, PlayRun.kt, PlayCategories.kt, PlayDialog.kt ← the kinds of apps from Google Play: mapping, answers, windows
 ├── PlayApi.kt, PlayAccount.kt, PlayDevice.kt, Proto.kt ← the requests to Google Play, from Zero Apps
@@ -111,6 +113,6 @@ You need JDK 17 and the Android SDK (platform 35, build-tools 35.0.0). No librar
 
 [GPL-3.0-or-later](LICENSE).
 
-The code that asks Google Play (`PlayApi.kt`, `PlayAccount.kt`, `PlayDevice.kt`, `Proto.kt`) is taken from [Zero Apps](https://github.com/AbsoluteXYZero/ZeroApps) (GPL-3.0-or-later), which is itself based on AppShelf.
+The code that asks Google Play (`PlayApi.kt`, `PlayAccount.kt`, `PlayDevice.kt`, `Proto.kt`) is taken from [Zero Apps](https://github.com/AbsoluteXYZero/ZeroApps) (GPL-3.0-or-later), which is itself based on AppShelf. The orders of the app list (`AppSort.kt`) come from there too.
 
 `data/categories.txt` is made by `tools/fdroid_categories.py` from the index of [F-Droid](https://f-droid.org). Which app is in which category there is data of F-Droid (fdroiddata), under the GNU Affero General Public License, version 3, and the file is under that licence too. It is not part of the APK: AppShelf downloads it when the user asks.

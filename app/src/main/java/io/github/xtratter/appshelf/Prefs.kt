@@ -5,6 +5,19 @@ import android.content.Context
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
+/** What kind of value a preference has. Android throws an exception when it is read as another kind than it was written. */
+internal enum class PrefKind {
+    BOOL, INT, LONG, TEXT, SET;
+
+    fun fits(v: Any): Boolean = when (this) {
+        BOOL -> v is Boolean
+        INT -> v is Int
+        LONG -> v is Long
+        TEXT -> v is String
+        SET -> v is Set<*>
+    }
+}
+
 /** Сохранённые настройки. */
 class Prefs(ctx: Context) {
     private val sp = ctx.applicationContext.getSharedPreferences("prefs", Context.MODE_PRIVATE)
@@ -14,6 +27,15 @@ class Prefs(ctx: Context) {
      */
     private val ui = ctx.applicationContext.getSharedPreferences("ui", Context.MODE_PRIVATE)
 
+    /**
+     * The kind of each preference, for [importMap]. Those made with [bool], [int], [long] and [str] add themselves; the others are here,
+     * and a new one of these must be added. It has to stay above all of them.
+     */
+    private val kinds = hashMapOf(
+        "theme" to PrefKind.TEXT, "row_style" to PrefKind.TEXT, "app_order" to PrefKind.TEXT, "app_order_reversed" to PrefKind.BOOL,
+        "translucent" to PrefKind.BOOL, "excluded" to PrefKind.SET, "save_skipped" to PrefKind.SET, "save_by_tags" to PrefKind.BOOL,
+        "save_tags" to PrefKind.SET, "local_on_launch" to PrefKind.BOOL, "dav_pass" to PrefKind.TEXT, "upd_notified" to PrefKind.SET)
+
     /** Настройки для переноса (без служебных отметок и ссылок на файлы этого телефона); пароль — отдельно. */
     fun exportMap(): Map<String, Any> {
         val out = LinkedHashMap<String, Any>()
@@ -22,12 +44,15 @@ class Prefs(ctx: Context) {
         return out
     }
 
-    /** Применить перенесённые настройки (типы — как в файле). */
+    /**
+     * Apply settings from a file, with the types that they have there. One of another type than here (the file was edited or damaged) is
+     * left out: reading it would end the app, at every start again.
+     */
     fun importMap(m: Map<String, Any>) {
         val e = sp.edit(); val u = ui.edit()
         for ((key, v) in m) {
             val (ed, k) = if (key.startsWith("ui.")) u to key.removePrefix("ui.") else e to key
-            if (k in NOT_EXPORTED) continue
+            if (k in NOT_EXPORTED || kinds[k]?.fits(v) == false) continue
             when (v) {
                 is Boolean -> ed.putBoolean(k, v)
                 is Int -> ed.putInt(k, v)
@@ -61,6 +86,15 @@ class Prefs(ctx: Context) {
     var rowStyle: RowStyle
         get() = runCatching { RowStyle.valueOf(ui.getString("row_style", null)!!) }.getOrDefault(RowStyle.NORMAL)
         set(v) = ui.edit().putString("row_style", v.name).apply()
+
+    /** Order of the app list, also only a part of the look: saved lists are always sorted by name. */
+    var appOrder: AppOrder
+        get() = runCatching { AppOrder.valueOf(ui.getString("app_order", null)!!) }.getOrDefault(AppOrder.NAME)
+        set(v) = ui.edit().putString("app_order", v.name).apply()
+    /** Is the order reversed? The same for every order. */
+    var appOrderReversed: Boolean
+        get() = ui.getBoolean("app_order_reversed", false)
+        set(v) = ui.edit().putBoolean("app_order_reversed", v).apply()
 
     /** Показывать системные приложения (предустановленные, без обновлений из магазина — тоже). */
     var showSystem by bool("show_system", false)
@@ -224,24 +258,28 @@ class Prefs(ctx: Context) {
     var syncPending by bool("sync_pending", false)
 
     private fun bool(key: String, def: Boolean) = object : ReadWriteProperty<Any?, Boolean> {
+        init { kinds[key] = PrefKind.BOOL }
         override fun getValue(thisRef: Any?, property: KProperty<*>) = sp.getBoolean(key, def)
         override fun setValue(thisRef: Any?, property: KProperty<*>, value: Boolean) =
             sp.edit().putBoolean(key, value).apply()
     }
 
     private fun int(key: String, def: Int) = object : ReadWriteProperty<Any?, Int> {
+        init { kinds[key] = PrefKind.INT }
         override fun getValue(thisRef: Any?, property: KProperty<*>) = sp.getInt(key, def)
         override fun setValue(thisRef: Any?, property: KProperty<*>, value: Int) =
             sp.edit().putInt(key, value).apply()
     }
 
     private fun long(key: String, def: Long) = object : ReadWriteProperty<Any?, Long> {
+        init { kinds[key] = PrefKind.LONG }
         override fun getValue(thisRef: Any?, property: KProperty<*>) = sp.getLong(key, def)
         override fun setValue(thisRef: Any?, property: KProperty<*>, value: Long) =
             sp.edit().putLong(key, value).apply()
     }
 
     private fun str(key: String, def: String) = object : ReadWriteProperty<Any?, String> {
+        init { kinds[key] = PrefKind.TEXT }
         override fun getValue(thisRef: Any?, property: KProperty<*>) = sp.getString(key, def) ?: def
         override fun setValue(thisRef: Any?, property: KProperty<*>, value: String) =
             sp.edit().putString(key, value).apply()

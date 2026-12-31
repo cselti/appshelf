@@ -7,6 +7,7 @@ package io.github.xtratter.appshelf
  * Dates are milliseconds since 1970 (0 — not known).
  * [category] is what kind of app Android says it is, for suggesting tags. Only an installed app has one: it is read on
  * every load and never written to saved lists.
+ * [size] is the size of its APK files in bytes, without the data of the app (0 — not known). It is not in saved lists either.
  */
 data class AppInfo(
     val label: String,
@@ -19,8 +20,12 @@ data class AppInfo(
     val lastUpdate: Long = 0,
     val system: Boolean = false,
     val category: Category? = null,
+    val size: Long = 0,
 ) {
     val source: Source get() = Source.of(installer, initiator, system)
+
+    /** The app as it comes back from a saved list: without what is never written to one. */
+    fun asSaved(): AppInfo = if (category == null && size == 0L) this else copy(category = null, size = 0)
 }
 
 /** Откуда приложение: магазин, APK-файл, предустановлено или неизвестно. */

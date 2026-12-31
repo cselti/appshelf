@@ -51,8 +51,8 @@ object ListEdit {
      */
     fun apply(s: Snapshot, installed: List<AppInfo>, excluded: Set<String>, mine: Map<String, LinkEntry>,
               myTags: Map<String, TagEntry> = emptyMap(), opened: Long = Long.MAX_VALUE, myReviews: ReviewBook = ReviewBook()): Snapshot {
-        // the category is not written to a file, so it must not make the list differ from the saved one
-        val apps = candidates(s.apps, installed).filter { it.pkg !in excluded }.map { Apps.withCategory(it, null) }
+        // as in a saved list: what is not written to a file must not make the list differ from the saved one
+        val apps = candidates(s.apps, installed).filter { it.pkg !in excluded }.map { it.asSaved() }
         val pkgs = apps.mapTo(HashSet()) { it.pkg }
         val before = s.apps.mapTo(HashSet()) { it.pkg }
         fun isNew(pkg: String, e: Entry) = pkg !in before || e.updated >= opened

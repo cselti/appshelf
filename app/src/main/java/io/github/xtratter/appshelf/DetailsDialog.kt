@@ -114,9 +114,11 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
             })
         }
         val version = listOf(app.versionName, app.versionCode.takeIf { it > 0 }?.let { "($it)" }.orEmpty()).joinToString(" ").trim()
+        // on one line with the size: a line of its own would make the card too high for some phones
+        val sized = listOf(version, Ui.apkSize(a, app)).filter { it.isNotEmpty() }.joinToString(" · ")
         line(R.string.d_source, source)
         if (app.installer.isNotEmpty() && app.source != Source.OTHER) line(R.string.d_installer, app.installer)
-        line(R.string.d_version, if (updateTo == null) version else "$version → $updateTo".trim())
+        line(R.string.d_version, if (updateTo == null) sized else "$sized → $updateTo".trim())
         line(R.string.d_installed, a.dateText(app.firstInstall))
         if (app.lastUpdate > app.firstInstall + 60_000) line(R.string.d_updated, a.dateText(app.lastUpdate))
         if (app.system) line(R.string.d_type, a.getString(R.string.d_system))

@@ -37,7 +37,7 @@ object UpdateNotifier {
     fun afterSync(ctx: Context) {
         val p = Prefs(ctx)
         if (!p.updNotify || !canNotify(ctx)) return
-        val apps = Apps.load(ctx, Apps.cached(ctx)).filter { !it.system }
+        val apps = Apps.load(ctx, reuse = true).filter { !it.system }
         Updates.check(ctx, apps)
         val items = apps.mapNotNull { a ->
             Updates.available(ctx, a)?.let { rel ->

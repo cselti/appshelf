@@ -17,6 +17,47 @@ class ListModelTest {
         assertEquals(listOf("alpha", "Zeta"), m.sorted(apps.filter { it.label != "Beta" }).map { it.label })
     }
 
+    @Test fun sortsAgainOnlyForAnotherOrder() {
+        val m = ListModel()
+        val sized = listOf(AppInfo("a", "a", size = 1), AppInfo("b", "b", size = 2))
+        val bySize = m.sorted(sized, AppOrder.SIZE)
+        assertEquals(listOf("b", "a"), bySize.map { it.label })
+        assertSame(bySize, m.sorted(sized, AppOrder.SIZE))
+        assertEquals(listOf("a", "b"), m.sorted(sized, AppOrder.NAME).map { it.label })
+        assertEquals(AppOrder.NAME, m.order)
+    }
+
+    @Test fun sortsAgainWhenReversed() {
+        val m = ListModel()
+        assertEquals(listOf("alpha", "Beta", "Zeta"), m.sorted(apps).map { it.label })
+        val back = m.sorted(apps, AppOrder.NAME, reversed = true)
+        assertEquals(listOf("Zeta", "Beta", "alpha"), back.map { it.label })
+        assertTrue(m.reversed)
+        assertSame(back, m.sorted(apps, AppOrder.NAME, reversed = true))
+        assertEquals(listOf("alpha", "Beta", "Zeta"), m.sorted(apps).map { it.label })
+    }
+
+    @Test fun listWithoutValuesForTheOrderIsByName() {
+        val m = ListModel()
+        val csv = listOf(AppInfo("b", "b", firstInstall = 1), AppInfo("a", "a"))
+        val byName = m.sorted(csv, AppOrder.SIZE)
+        assertEquals(listOf("a", "b"), byName.map { it.label })
+        assertEquals(AppOrder.NAME, m.order)
+        assertEquals(listOf(AppOrder.NAME, AppOrder.INSTALLED), m.orders)
+        assertSame(byName, m.sorted(csv, AppOrder.UPDATED))
+        // back in a list that has them, the order is the chosen one again
+        m.sorted(csv.map { it.copy(size = 5) }, AppOrder.SIZE)
+        assertEquals(AppOrder.SIZE, m.order)
+    }
+
+    @Test fun listWithoutDatesCanStillBeReversed() {
+        val m = ListModel()
+        val names = ListFile.read("package\norg.a\norg.b\n").apps
+        assertEquals(listOf("org.b", "org.a"), m.sorted(names, AppOrder.SIZE, reversed = true).map { it.pkg })
+        assertEquals(listOf(AppOrder.NAME), m.orders)
+        assertTrue(m.reversed)
+    }
+
     @Test fun matchesLabelPackageAndNote() {
         val m = ListModel()
         val a = apps[1]
@@ -33,6 +74,13 @@ class ListModelTest {
         memo.update(apps[0]); memo.update(apps[0])
         assertEquals(1, n)
         assertFalse(memo.needsLink(apps[0]))   // не APK — ссылки не нужны
+    }
+}
+
+class PrefKindTest {
+    @Test fun acceptsOnlyItsOwnType() {
+        val values = mapOf(PrefKind.BOOL to true, PrefKind.INT to 1, PrefKind.LONG to 1L, PrefKind.TEXT to "true", PrefKind.SET to setOf("a"))
+        for (kind in PrefKind.entries) for ((of, v) in values) assertEquals("$kind $v", kind == of, kind.fits(v))
     }
 }
 
@@ -58,12 +106,31 @@ class AppsReuseTest {
         assertEquals(tg, Apps.withCategory(game, null))                             // the store took it back
     }
 
+    @Test fun cacheKeepsTheSizeAndReadsAFileWithoutIt() {
+        val big = tg.copy(category = Category.GAMES, size = 3_000_000_000)
+        assertEquals(big, Apps.fromRow(Apps.row(big)))
+        val old = org.json.JSONArray(Apps.row(big).toString()).apply { remove(10) }
+        assertEquals(big.copy(size = 0), Apps.fromRow(old))
+    }
+
+    @Test fun sizeIsOfAllFiles() {
+        val dir = java.nio.file.Files.createTempDirectory("apk").toFile()
+        try {
+            val base = java.io.File(dir, "base.apk").apply { writeBytes(ByteArray(1000)) }
+            val split = java.io.File(dir, "split.apk").apply { writeBytes(ByteArray(30)) }
+            assertEquals(1030, Apps.sizeOf(listOf(base.path, split.path, dir.path + "/missing.apk")))
+            assertEquals(0, Apps.sizeOf(emptyList()))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun cacheKeepsTheCategoryAndReadsAFileWithoutIt() {
         val game = tg.copy(category = Category.GAMES)
         assertEquals(game, Apps.fromRow(Apps.row(game)))
         assertEquals(tg, Apps.fromRow(Apps.row(tg)))
         // nine values, as a version before the category wrote them
-        val old = org.json.JSONArray(Apps.row(game).toString()).apply { remove(9) }
+        val old = org.json.JSONArray(Apps.row(game).toString()).apply { remove(10); remove(9) }
         assertEquals(9, old.length())
         assertEquals(tg, Apps.fromRow(old))
     }

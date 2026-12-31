@@ -57,8 +57,8 @@ class ListFileTest {
     }
 
     @Test
-    fun categoryOfAnAppIsNotWritten() {
-        val known = apps.map { it.copy(category = Category.GAMES) }
+    fun categoryAndSizeOfAnAppAreNotWritten() {
+        val known = apps.map { it.copy(category = Category.GAMES, size = 12_345) }
         for (f in Format.entries)
             assertEquals(f.name, ListFile.write(Snapshot(1, "phone", apps), f), ListFile.write(Snapshot(1, "phone", known), f))
         assertEquals(apps, ListFile.read(ListFile.write(Snapshot(1, "phone", known), Format.JSON)).apps)

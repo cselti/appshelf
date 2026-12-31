@@ -50,8 +50,8 @@ class ListEditTest {
     }
 
     @Test fun editedListSurvivesJson() {
-        // an installed app has a category, which is not in the file: after a rotation the list must still be the one that was saved
-        val s = ListEdit.apply(saved, listOf(app("b").copy(category = Category.GAMES)), setOf("c"), emptyMap())
+        // an installed app has a category and a size, which are not in the file: after a rotation the list must still be the one that was saved
+        val s = ListEdit.apply(saved, listOf(app("b").copy(category = Category.GAMES, size = 5)), setOf("c"), emptyMap())
         assertTrue(s.apps.any { it.pkg == "b" })
         assertEquals(s, ListFile.read(ListFile.write(s, Format.JSON)))
     }
