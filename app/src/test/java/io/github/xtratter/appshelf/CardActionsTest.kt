@@ -10,8 +10,8 @@ class CardActionsTest {
         CardActions.installed(ownList, launchable, leftOut, update, system, self)
 
     @Test fun ownActionsFirstAndTheDangerousOneLast() {
-        assertEquals(CardButtons(null, listOf(OPEN, LEAVE_OUT, INFO, STORE), listOf(COPY, UNINSTALL)), installed())
-        assertEquals(listOf(OPEN, PUT_BACK, INFO, STORE), installed(leftOut = true).icons)
+        assertEquals(CardButtons(null, listOf(OPEN, FAVORITE, LEAVE_OUT, INFO, STORE), listOf(COPY, UNINSTALL)), installed())
+        assertEquals(listOf(OPEN, FAVORITE, PUT_BACK, INFO, STORE), installed(leftOut = true).icons)
     }
 
     @Test fun anUpdateIsTheMainButtonAndChangesNothingElse() {
@@ -19,21 +19,21 @@ class CardActionsTest {
     }
 
     @Test fun onlyWhatIsPossible() {
-        assertEquals(listOf(LEAVE_OUT, INFO, STORE), installed(launchable = false).icons)
+        assertEquals(listOf(FAVORITE, LEAVE_OUT, INFO, STORE), installed(launchable = false).icons)
         assertEquals(listOf(COPY), installed(system = true).lines)   // Android does not uninstall system apps
         assertEquals(listOf(COPY), installed(self = true).lines)
         // what goes into the saved list is about this phone, not about an opened list
-        assertEquals(listOf(OPEN, INFO, STORE), installed(ownList = false).icons)
-        assertEquals(listOf(OPEN, INFO, STORE), installed(ownList = false, leftOut = true).icons)
+        assertEquals(listOf(OPEN, FAVORITE, INFO, STORE), installed(ownList = false).icons)
+        assertEquals(listOf(OPEN, FAVORITE, INFO, STORE), installed(ownList = false, leftOut = true).icons)
     }
 
     @Test fun aMissingAppIsInstalledFromTheBestSource() {
         fun buttons(main: CardAction, vararg lines: CardAction) = CardButtons(main, emptyList(), lines.toList())
-        assertEquals(buttons(INSTALL_STORE, COPY), CardActions.missing(link = false, backup = false, fresh = false))
-        assertEquals(buttons(INSTALL_LINK, INSTALL_STORE, COPY), CardActions.missing(link = true, backup = false, fresh = false))
-        assertEquals(buttons(INSTALL_BACKUP, INSTALL_STORE, COPY), CardActions.missing(link = false, backup = true, fresh = true))
-        assertEquals(buttons(INSTALL_LINK, INSTALL_BACKUP, INSTALL_STORE, COPY), CardActions.missing(link = true, backup = true, fresh = true))
+        assertEquals(buttons(INSTALL_STORE, FAVORITE, COPY), CardActions.missing(link = false, backup = false, fresh = false))
+        assertEquals(buttons(INSTALL_LINK, INSTALL_STORE, FAVORITE, COPY), CardActions.missing(link = true, backup = false, fresh = false))
+        assertEquals(buttons(INSTALL_BACKUP, INSTALL_STORE, FAVORITE, COPY), CardActions.missing(link = false, backup = true, fresh = true))
+        assertEquals(buttons(INSTALL_LINK, INSTALL_BACKUP, INSTALL_STORE, FAVORITE, COPY), CardActions.missing(link = true, backup = true, fresh = true))
         // an outdated copy is offered, but not first
-        assertEquals(buttons(INSTALL_STORE, INSTALL_BACKUP, COPY), CardActions.missing(link = false, backup = true, fresh = false))
+        assertEquals(buttons(INSTALL_STORE, INSTALL_BACKUP, FAVORITE, COPY), CardActions.missing(link = false, backup = true, fresh = false))
     }
 }

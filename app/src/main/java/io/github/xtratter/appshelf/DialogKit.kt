@@ -78,8 +78,8 @@ internal class DialogKit(val a: MainActivity, private val busy: () -> Boolean = 
             imageTintList = ColorStateList.valueOf(color)
             layoutParams = LinearLayout.LayoutParams(px(size), px(size))
         }
-        /** A button of a row of several: the icon [image] above its [text], which may take two lines. */
-        fun tile(image: Int, text: String, onClick: () -> Unit) = LinearLayout(a).apply {
+        /** A button of a row of several: the icon [image] above its [text], which may take two lines, in the size [sp]. */
+        fun tile(image: Int, text: String, sp: Float, onClick: () -> Unit) = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(px(2f), px(10f), px(2f), px(8f))
@@ -88,7 +88,7 @@ internal class DialogKit(val a: MainActivity, private val busy: () -> Boolean = 
             addView(icon(image, Ui.primary, 24f))
             addView(TextView(a).apply {
                 this.text = text
-                textSize = 12.5f; setTextColor(Ui.TEXT); gravity = Gravity.CENTER
+                textSize = sp; setTextColor(Ui.TEXT); gravity = Gravity.CENTER
                 maxLines = 2; ellipsize = TextUtils.TruncateAt.END
                 setPadding(0, px(6f), 0, 0)
             })

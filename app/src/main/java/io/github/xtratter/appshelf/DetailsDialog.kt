@@ -9,8 +9,8 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
+import android.util.TypedValue
 import android.view.Gravity
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -69,7 +69,7 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
 
     // ---------- the app ----------
 
-    /** Icon, name and package; below these the stars and, at the right edge, the heart of a favourite. */
+    /** Icon, name and package; below these the stars. */
     private fun head() {
         val head = LinearLayout(a).apply { gravity = Gravity.CENTER_VERTICAL }
         val icon = if (installed) Icons.get(a, app.pkg, px(56f)) {} else null
@@ -84,23 +84,18 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
         head.addView(LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(px(14f), 0, 0, 0)
-            // the touch area of the heart reaches into the padding of the card, so that the heart itself ends where the texts do
-            fun text() = LinearLayout.LayoutParams(-1, -2).apply { marginEnd = px(Heart.EDGE) }
             addView(TextView(a).apply {
                 text = app.label; textSize = 20f; typeface = Ui.medium; setTextColor(Ui.TEXT)
                 maxLines = 2; ellipsize = TextUtils.TruncateAt.END
-            }, text())
+            })
             addView(TextView(a).apply {
                 text = app.pkg; textSize = 13f; setTextColor(Ui.TEXT2); maxLines = 2
                 ellipsize = TextUtils.TruncateAt.MIDDLE; setTextIsSelectable(true)
-            }, text())
+            })
             // moved by the empty part of the first star's touch area, so that the star starts where the texts do
-            addView(FrameLayout(a).apply {
-                addView(Stars.picker(a, app.pkg), FrameLayout.LayoutParams(-1, -2).apply { marginEnd = px(Heart.AREA) })
-                addView(Heart.toggle(a, app.pkg), FrameLayout.LayoutParams(px(Heart.AREA), px(Heart.AREA), Gravity.END))
-            }, LinearLayout.LayoutParams(-1, -2).apply { marginStart = -px(Stars.EDGE) })
+            addView(Stars.picker(a, app.pkg), LinearLayout.LayoutParams(-1, -2).apply { marginStart = -px(Stars.EDGE) })
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        box.addView(head, LinearLayout.LayoutParams(-1, -2).apply { marginEnd = -px(Heart.EDGE); bottomMargin = px(8f) })
+        box.addView(head, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(8f) })
     }
 
     /** Lines of a name and a value; the last one, the tags, can be changed. */
@@ -230,19 +225,39 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
         b.main?.let { main(button(it)) }
         val beside = kit.roomy && b.icons.isNotEmpty()
         if (beside) {
+            val sp = tileText(b.icons.map { button(it).text })
             box.addView(LinearLayout(a).apply {
                 for (action in b.icons) button(action).let { t ->
-                    addView(kit.tile(t.icon, t.text) { dialog.dismiss(); t.run() }.apply { help(t) }, LinearLayout.LayoutParams(0, -1, 1f))
+                    addView(kit.tile(t.icon, t.text, sp) { dialog.dismiss(); t.run() }.apply { finish(action, t) }, LinearLayout.LayoutParams(0, -1, 1f))
                 }
-            })
+            }, LinearLayout.LayoutParams(-1, -2).apply { marginStart = -px(TILES_WIDER); marginEnd = -px(TILES_WIDER) })
             box.addView(kit.divider())
         }
         for (action in if (beside) b.lines else b.icons + b.lines) button(action).let { t ->
-            box.addView(kit.line(t.icon, t.text, danger = action == CardAction.UNINSTALL) { dialog.dismiss(); t.run() }.apply { help(t) })
+            box.addView(kit.line(t.icon, t.text, danger = action == CardAction.UNINSTALL) { dialog.dismiss(); t.run() }.apply { finish(action, t) })
         }
     }
 
-    private fun LinearLayout.help(b: Button) { if (b.help != 0) Help.attach(this, b.text, a.getString(b.help)) }
+    private fun LinearLayout.finish(action: CardAction, b: Button) {
+        if (b.help != 0) Help.attach(this, b.text, a.getString(b.help))
+        if (action == CardAction.FAVORITE) Heart.toggle(a, app.pkg, this)
+    }
+
+    /** The size for the [texts] of the buttons side by side: smaller than usual if a word would be split between two lines. */
+    private fun tileText(texts: List<String>): Float {
+        // the window is at least as wide as its theme says
+        val screen = a.resources.displayMetrics
+        val attr = if (screen.widthPixels < screen.heightPixels) android.R.attr.windowMinWidthMinor else android.R.attr.windowMinWidthMajor
+        val min = TypedValue().also { dialog.context.theme.resolveAttribute(attr, it, true) }
+        val window = when (min.type) {
+            TypedValue.TYPE_FRACTION -> min.getFraction(screen.widthPixels.toFloat(), screen.widthPixels.toFloat())
+            TypedValue.TYPE_DIMENSION -> min.getDimension(screen)
+            else -> return TILE_SP
+        }
+        val room = (window - box.paddingLeft - box.paddingRight + 2 * px(TILES_WIDER)) / texts.size - px(5f)   // 4 dp are the tile's padding
+        val longest = Ui.textPaint(a, TILE_SP).run { texts.flatMap { it.split(' ') }.maxOf { measureText(it) } }
+        return TILE_SP * minOf(1f, room / longest)
+    }
 
     /** The wide filled button. It grows with its text, which may need two lines with a large font. */
     private fun main(b: Button) = box.addView(TextView(a).apply {
@@ -272,6 +287,7 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
         }
         CardAction.INSTALL_STORE -> Button(R.drawable.ic_store, a.getString(R.string.install_from, storeName()), R.string.h_install) { Store.open(a, app) }
         CardAction.OPEN -> Button(R.drawable.ic_open, a.getString(R.string.open_app), R.string.h_open) { Store.launch(a, app.pkg) }
+        CardAction.FAVORITE -> Button(R.drawable.ic_heart_outline, a.getString(R.string.fv_title), R.string.h_favorite) {}   // see Heart.toggle
         CardAction.LEAVE_OUT -> Button(R.drawable.ic_leave_out, a.getString(R.string.exclude), R.string.h_exclude) { a.toggleExcluded(app.pkg) }
         CardAction.PUT_BACK -> Button(R.drawable.ic_put_back, a.getString(R.string.include), R.string.h_exclude) { a.toggleExcluded(app.pkg) }
         CardAction.INFO -> Button(R.drawable.ic_info, a.getString(R.string.app_settings), R.string.h_sys_settings) { Store.details(a, app.pkg) }
@@ -291,6 +307,10 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
     }
 
     private companion object {
+        /** The usual size of the texts of the buttons side by side, sp. */
+        const val TILE_SP = 12.5f
+        /** How far these buttons reach into the padding of the card on each side, dp. */
+        const val TILES_WIDER = 14f
         /** The names in the details. */
         val NAMES = listOf(R.string.d_source, R.string.d_installer, R.string.d_version, R.string.d_installed, R.string.d_updated,
             R.string.d_type, R.string.d_status, R.string.tg_title)

@@ -1,7 +1,7 @@
 package io.github.xtratter.appshelf
 
 /** What can be done with an app from its card. */
-enum class CardAction { UPDATE, INSTALL_LINK, INSTALL_BACKUP, INSTALL_STORE, OPEN, LEAVE_OUT, PUT_BACK, INFO, STORE, COPY, UNINSTALL }
+enum class CardAction { UPDATE, INSTALL_LINK, INSTALL_BACKUP, INSTALL_STORE, OPEN, FAVORITE, LEAVE_OUT, PUT_BACK, INFO, STORE, COPY, UNINSTALL }
 
 /** The buttons of an app card from top to bottom: the wide [main] one, the [icons] side by side and the [lines]. */
 data class CardButtons(val main: CardAction?, val icons: List<CardAction>, val lines: List<CardAction>)
@@ -17,6 +17,7 @@ object CardActions {
         main = CardAction.UPDATE.takeIf { update },
         icons = listOfNotNull(
             CardAction.OPEN.takeIf { launchable },
+            CardAction.FAVORITE,
             (if (leftOut) CardAction.PUT_BACK else CardAction.LEAVE_OUT).takeIf { ownList },
             CardAction.INFO,
             CardAction.STORE,
@@ -26,7 +27,8 @@ object CardActions {
 
     /**
      * An app of an opened list that this phone does not have: the ways to install it. The main one is a [link], the user's own
-     * or from the catalog; then an APK [backup], unless it is outdated (not [fresh]); otherwise the store.
+     * or from the catalog; then an APK [backup], unless it is outdated (not [fresh]); otherwise the store. It can be a favourite
+     * like any other app.
      */
     fun missing(link: Boolean, backup: Boolean, fresh: Boolean): CardButtons {
         val ways = listOfNotNull(
@@ -39,6 +41,6 @@ object CardActions {
             backup && fresh -> CardAction.INSTALL_BACKUP
             else -> CardAction.INSTALL_STORE
         }
-        return CardButtons(main, emptyList(), ways - main + CardAction.COPY)
+        return CardButtons(main, emptyList(), ways - main + CardAction.FAVORITE + CardAction.COPY)
     }
 }

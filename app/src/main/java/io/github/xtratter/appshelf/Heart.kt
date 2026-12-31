@@ -4,39 +4,52 @@ import io.github.xtratter.uikit.Haptics
 import io.github.xtratter.uikit.Help
 import android.content.Context
 import android.graphics.drawable.Drawable
-import android.graphics.drawable.InsetDrawable
-import android.graphics.drawable.StateListDrawable
+import android.view.View
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.CheckBox
 import android.widget.ImageView
+import android.widget.LinearLayout
 
 /** The mark «favourite» on the screen: a heart, because the stars are the rating. It is filled if the app has the mark. */
 internal object Heart {
-    /** Touch area of the heart in the app card and the empty part of it around the picture, dp. */
-    const val AREA = 44f
-    const val EDGE = 10f
-
     /** Pink, readable on rows (also selected ones) and windows of all themes. */
     val color get() = if (Ui.light) 0xFFD81B60.toInt() else 0xFFFF7597.toInt()
 
     private fun icon(ctx: Context, filled: Boolean, tint: Int): Drawable =
         ctx.getDrawable(if (filled) R.drawable.ic_heart else R.drawable.ic_heart_outline)!!.mutate().apply { setTint(tint) }
 
-    /** The heart in the app card. A tap marks the app [pkg] at once or removes the mark. TalkBack reads it as a tick box. */
-    fun toggle(a: MainActivity, pkg: String) = CheckBox(a).apply {
-        buttonDrawable = InsetDrawable(StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_checked), icon(a, true, color))
-            addState(intArrayOf(), icon(a, false, Ui.TEXT2))
-        }, a.dp(EDGE))
-        background = Ui.ripple(a, 100f)
-        contentDescription = a.getString(R.string.fv_title)
-        isChecked = ReviewStore.book(a).favorite(pkg)
-        Help.attach(this, R.string.fv_title, R.string.h_favorite)
-        setOnClickListener {
-            if (!ReviewStore.setFavorite(a, listOf(pkg), isChecked)) {
-                NoteDialog.notSaved(a)
-                isChecked = ReviewStore.book(a).favorite(pkg)
-            }
+    /**
+     * Make [button] of the app card, an icon and its text (see [DialogKit.tile] and [DialogKit.line]), the heart of the app
+     * [pkg]: a tap marks the app at once or removes the mark, and the card stays open. It is filled if the app has the mark, and keeps
+     * the colour of the icons next to it. TalkBack reads it as a tick box.
+     */
+    fun toggle(a: MainActivity, pkg: String, button: LinearLayout) {
+        val image = button.getChildAt(0) as ImageView
+        // what the user sees: a sync may have changed the stored one meanwhile
+        var on = false
+        fun show() {
+            on = ReviewStore.book(a).favorite(pkg)
+            image.setImageResource(if (on) R.drawable.ic_heart else R.drawable.ic_heart_outline)
+        }
+        show()
+        button.setOnClickListener {
+            if (!ReviewStore.setFavorite(a, listOf(pkg), !on)) NoteDialog.notSaved(a)
+            show()
             a.refresh()
+        }
+        button.accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = CheckBox::class.java.name
+                info.isCheckable = true
+                info.isChecked = on
+            }
+            override fun onInitializeAccessibilityEvent(host: View, event: AccessibilityEvent) {
+                super.onInitializeAccessibilityEvent(host, event)
+                event.className = CheckBox::class.java.name
+                event.isChecked = on
+            }
         }
     }
 
