@@ -1152,11 +1152,16 @@ class MainActivity : Activity() {
     fun refreshSummary() { if (!isDestroyed) renderSummary() }
 
     /** Открыть список (из файла или с сервера) в режиме восстановления; [origin] — where to write its edits. */
-    fun showSnapshot(s: Snapshot, origin: ListOrigin? = null) = leaving {
-        // ссылки из списка — к своим; и свежий каталог / ссылки с сервера, раз уж настраиваем телефон
-        LinkStore.import(this, Links.opened(s.links, LinkStore.mine(this), System.currentTimeMillis()))
-        if (!ReviewStore.import(this, Reviews.opened(s.reviews, ReviewStore.book(this), System.currentTimeMillis()))) NoteDialog.notSaved(this)
-        TagDialogs.load(this, s.tags)
+    fun showSnapshot(s: Snapshot, origin: ListOrigin? = null) = leaving { askTakeOver(s) { if (!isDestroyed) open(s, origin, it) } }
+
+    /** [take] — its links, notes, ratings, favourites and tags are added to those of this phone. */
+    private fun open(s: Snapshot, origin: ListOrigin?, take: Boolean) {
+        if (take) {
+            LinkStore.import(this, Links.opened(s.links, LinkStore.mine(this), System.currentTimeMillis()))
+            if (!ReviewStore.import(this, Reviews.opened(s.reviews, ReviewStore.book(this), System.currentTimeMillis()))) NoteDialog.notSaved(this)
+            TagDialogs.load(this, s.tags)
+        }
+        // also the newest catalog and links from the other places: the phone is being set up
         refreshLinks(catalogAge = 60 * 60 * 1000L, forceDav = true)
         refreshBackups()   // для каких недостающих есть резервные копии APK
         restore = s; restoreOrigin = origin; restoreOpened = System.currentTimeMillis()

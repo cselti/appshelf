@@ -35,7 +35,7 @@ class Prefs(ctx: Context) {
         "theme" to PrefKind.TEXT, "row_style" to PrefKind.TEXT, "app_order" to PrefKind.TEXT, "app_order_reversed" to PrefKind.BOOL,
         "gone_order" to PrefKind.TEXT, "gone_order_reversed" to PrefKind.BOOL,
         "translucent" to PrefKind.BOOL, "excluded" to PrefKind.SET, "save_skipped" to PrefKind.SET, "save_by_tags" to PrefKind.BOOL,
-        "save_tags" to PrefKind.SET, "local_on_launch" to PrefKind.BOOL, "dav_pass" to PrefKind.TEXT, "upd_notified" to PrefKind.SET)
+        "save_tags" to PrefKind.SET, "local_on_launch" to PrefKind.BOOL, "dav_pass" to PrefKind.TEXT, "upd_notified" to PrefKind.SET, "local_names" to PrefKind.SET)
 
     /** Настройки для переноса (без служебных отметок и ссылок на файлы этого телефона); пароль — отдельно. */
     fun exportMap(): Map<String, Any> {
@@ -74,7 +74,8 @@ class Prefs(ctx: Context) {
         val NOT_EXPORTED = setOf("dav_pass", "dav_device", "autosave_uri", "apk_folder_uri", "local_folder_uri", "local_target", "local_on_launch", "local_share", "last_saved", "last_saved_name",
             "sync_next", "sync_last", "sync_ok", "sync_msg", "sync_pending", "links_dirty", "links_synced",
             "local_next", "local_last", "local_ok", "local_msg", "local_pending", "local_last_hash",
-            "local_last_doc", "local_launch_at", "local_launch_doc", "local_installed", "local_before", "local_links_bad", "dav_links_bad", "local_share_since", "local_share_msg",
+            "local_last_doc", "local_launch_at", "local_launch_doc", "local_installed", "local_before", "local_links_bad", "dav_links_bad", "local_share_since", "local_share_msg", "local_share_dirty", "local_share_synced",
+            "local_name", "local_names", "local_last_file", "local_last_created", "local_last_sum", "local_last_size", "local_clash", "local_failing", "dav_known", "dav_before",
             "upd_notified", "catalog_fetched", "catalog_fetched_url", "catalog_etag", "fdroid_etag", "apk_last", "apk_last_count", "apk_last_place", "settings_saved")
     }
 
@@ -211,6 +212,21 @@ class Prefs(ctx: Context) {
     /** Last on-launch save, and the version that the next one in the same burst replaces ([LocalBackup.inLaunchBurst]). */
     var localLaunchAt by long("local_launch_at", 0L)
     var localLaunchDoc by str("local_launch_doc", "")
+    /** What the user calls this phone in the folder; empty — as in Android's settings. */
+    var localName by str("local_name", "")
+    /** All names that this phone has saved to the folder under, and when the last time was: its older lists stay its own ([LocalBackup.owner]). */
+    var localNames: Map<String, Long>
+        get() = sp.getStringSet("local_names", null).orEmpty().associate { it.substringAfter(' ') to (it.substringBefore(' ').toLongOrNull() ?: 0L) }
+        set(v) = sp.edit().putStringSet("local_names", v.mapTo(HashSet()) { (name, at) -> "$at $name" }).apply()
+    /** Of the last list written to the folder: the newest name, when the list was made, its SHA-256 and its size. */
+    var localLastFile by str("local_last_file", "")
+    var localLastCreated by long("local_last_created", 0L)
+    var localLastSum by str("local_last_sum", "")
+    var localLastSize by long("local_last_size", 0L)
+    /** When another phone was seen saving under the same name ([LocalBackup.clash]); 0 — never. */
+    var localClash by long("local_clash", 0L)
+    /** Since when saving fails in a way that may pass ([LocalBackup.givesUp]); 0 — it does not. */
+    var localFailing by long("local_failing", 0L)
     /** The installation of AppShelf that has saved to the folder (when it was installed); 0 — none yet. Android's backup may bring the settings of an earlier one. */
     var localInstalled by long("local_installed", 0L)
     /** The name of a list in the folder from before this installation, with apps that the phone did not have at the first save. It is never deleted. */
@@ -221,6 +237,9 @@ class Prefs(ctx: Context) {
     /** Since when sharing through the folder fails (0 — it does not), and why: see [LocalBackup.tellsSharing]. */
     var localShareSince by long("local_share_since", 0L)
     var localShareMsg by str("local_share_msg", "")
+    /** As [linksDirty] and [linksSynced], for the folder: it matters only if that belongs to another app, maybe a cloud. */
+    var localShareDirty by bool("local_share_dirty", false)
+    var localShareSynced by long("local_share_synced", 0L)
     /** Когда список последний раз сохранялся (любым способом) и куда. */
     var lastSaved by long("last_saved", 0L)
     var lastSavedName by str("last_saved_name", "")
@@ -243,6 +262,10 @@ class Prefs(ctx: Context) {
         set(v) = sp.edit().putString("dav_pass", if (v.isEmpty()) "" else Secret.encrypt(v)).apply()
     /** Папка этого телефона на сервере; пустая — имя телефона («POCO F3»). */
     var davDevice by str("dav_device", "")
+    /** The installation, server and folder that the list was last sent from and to; another one may find a list there from before a reset. */
+    var davKnown by str("dav_known", "")
+    /** As [localBefore], on the server. */
+    var davBefore by str("dav_before", "")
     /** Сколько последних версий хранить на сервере; 1 — один файл, который каждый раз перезаписывается. */
     var davKeep by int("dav_keep", 10)
 

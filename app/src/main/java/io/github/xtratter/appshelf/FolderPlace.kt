@@ -96,15 +96,28 @@ internal fun folderFiles(ctx: Context, tree: Uri, complete: Boolean = true): Lis
 /** The folder of the local backup: the files of all phones lie side by side and have the name of their phone in theirs ([FolderFiles]). */
 internal class FolderPlace(private val ctx: Context, uri: String) : Place {
     private val tree = Uri.parse(uri)
-    override val me get() = LocalBackup.phoneName(Apps.shortName(ctx))
+    /** Does another app have the folder, maybe a cloud? */
+    val elsewhere = LocalBackup.isElsewhere(tree.authority)
+    override val me get() = LocalBackup.phoneName(LocalBackup.device(ctx, Prefs(ctx)))
 
     private fun doc(id: String) = DocumentsContract.buildDocumentUriUsingTree(tree, id)
     private fun files() = folderFiles(ctx, tree)
     private fun of(phone: String, f: FolderFile) = PlaceFile(phone, f.name, FolderFiles.savedAt(f.name) ?: f.modified, f.size, doc(f.id).toString())
 
-    override fun lists() = files().filter { FolderFiles.isList(it.name) }.map { of(FolderFiles.phone(it.name).orEmpty(), it) }
+    override fun lists(): List<PlaceFile> {
+        val me = me
+        val former = Prefs(ctx).localNames
+        return files().filter { FolderFiles.isList(it.name) }.map { f ->
+            of(FolderFiles.phone(f.name)?.let { LocalBackup.owner(it, FolderFiles.savedAt(f.name) ?: f.modified, me, former) }.orEmpty(), f)
+        }
+    }
     override fun settings() = files().mapNotNull { f -> FolderFiles.settingsPhone(f.name)?.let { of(it, f) } }
-    override fun read(f: PlaceFile) = text(Uri.parse(f.key))
+    override fun read(f: PlaceFile): String {
+        if (f.size > MAX_FILE) throw TooLarge()
+        // Android's own provider says «not below the folder» of a file that is not there any more
+        return try { text(Uri.parse(f.key)) } catch (e: IllegalArgumentException) { throw Gone() }
+            catch (e: FileNotFoundException) { throw if (elsewhere) e else Gone() }
+    }
     override fun origin(f: PlaceFile, format: Format?) = ListOrigin.File(f.key, f.name, format)
 
     override fun saveSettings(text: String): String {
@@ -113,23 +126,27 @@ internal class FolderPlace(private val ctx: Context, uri: String) : Place {
         return ctx.getString(R.string.saved_to, name)
     }
 
-    override fun links() = FolderFiles.find(files(), FolderFiles.LINKS)?.let { text(doc(it.id)) }.orEmpty()
+    /** The links.json as it was read last. */
+    private var lastLinks: String? = null
+    override fun links() = FolderFiles.find(files(), FolderFiles.LINKS)?.let { text(doc(it.id)) }.orEmpty().also { lastLinks = it }
     override fun linksConflicts() = files().filter { FolderFiles.isLinksConflict(it.name) }.mapNotNull { f -> runCatching { text(doc(f.id)) }.getOrNull() }
-    override fun saveLinks(text: String) = write(FolderFiles.LINKS, text)
+    override fun saveLinks(text: String) = write(FolderFiles.LINKS, text, lastLinks)
     /** See [LocalBackup.sharingFailed]. */
-    fun failedSince(e: Throwable, since: Long) = LocalBackup.sharingFailed(e, LocalBackup.isElsewhere(tree.authority), since, System.currentTimeMillis())
-    override fun error(e: Throwable) = LocalBackup.error(ctx, e as? Exception ?: Exception(e))
+    fun failedSince(e: Throwable, since: Long) = LocalBackup.sharingFailed(e, elsewhere, since, System.currentTimeMillis())
+    override fun error(e: Throwable) = LocalBackup.error(ctx, e as? Exception ?: Exception(e), elsewhere)
 
     private fun text(uri: Uri) = (ctx.contentResolver.openInputStream(uri) ?: throw IOException(ctx.getString(R.string.lb_e_read)))
-        .use { it.readBytes().toString(Charsets.UTF_8) }
+        .use { it.readLimited().toString(Charsets.UTF_8) }
 
-    private fun write(name: String, text: String) {
+    /** With [expected], only if that is still in the file. There is no lock in a folder, so look at the last moment. */
+    private fun write(name: String, text: String, expected: String? = null) {
         val cr = ctx.contentResolver
         val there = FolderFiles.find(files(), name)?.let { doc(it.id) }
+        // "wt" empties the file first: then it is written back if something goes wrong
+        val old = there?.let { if (expected != null) text(it) else runCatching { text(it) }.getOrNull() }
+        if (expected != null && old.orEmpty() != expected) throw Changed()
         val uri = there ?: DocumentsContract.createDocument(cr, doc(DocumentsContract.getTreeDocumentId(tree)), Format.JSON.mime, name)
             ?: throw IOException(ctx.getString(R.string.lb_e_create, name))
-        // "wt" empties the file first
-        val old = there?.let { runCatching { text(it) }.getOrNull() }
         try {
             // under another name it would never be found again, and every time one more would be made
             if (there == null && nameOf(uri)?.equals(name, true) == false) throw IOException(ctx.getString(R.string.lb_e_create, name))

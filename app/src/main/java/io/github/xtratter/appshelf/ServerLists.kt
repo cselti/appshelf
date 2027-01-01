@@ -63,21 +63,18 @@ object ServerLists {
                     var origin: ListOrigin? = null
                     val snap = try {
                         val text = place.read(files[i])
-                        origin = place.origin(files[i], ListFile.ownFormat(text))
-                        ListFile.read(text)
+                        readList(text).also { origin = place.origin(files[i], ListFile.ownFormat(text)) }
                     } catch (e: Exception) { e }
                     a.ui {
-                        if (snap is Snapshot && snap.apps.isNotEmpty()) { opened(); a.showSnapshot(snap, origin) }
-                        else android.widget.Toast.makeText(a, if (snap is Exception && snap !is IllegalArgumentException &&
-                                snap !is org.json.JSONException) place.error(snap) else a.getString(R.string.open_failed),
-                            android.widget.Toast.LENGTH_LONG).show()
+                        if (snap is Snapshot) { opened(); a.showSnapshot(snap, origin) }
+                        else android.widget.Toast.makeText(a, place.error(snap as Exception), android.widget.Toast.LENGTH_LONG).show()
                     }
                 }.start()
             }
             .setNeutralButton(R.string.hi_compare_short) { _, _ ->
                 // compare this phone with the newest list of the chosen folder; a saved selection is not the whole list
                 val newest = files.firstOrNull { !ListFile.isSelection(it.name) } ?: files.first()
-                PhoneCompare.with(a, g.phone.ifEmpty { a.getString(R.string.dav_root_files) }, place, newest)
+                PhoneCompare.with(a, g.phone.ifEmpty { a.getString(R.string.dav_root_files) }, listOf(place to newest))
             }
             .setNegativeButton(R.string.cancel, null)
             .show().also { Ui.glassDialog(it) }

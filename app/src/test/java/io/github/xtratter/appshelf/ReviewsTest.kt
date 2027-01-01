@@ -206,46 +206,8 @@ class ReviewsTest {
         assertEquals("changed while the list is open", listOf("https://sheet.example", "", 1), values(s.links, s.reviews))
     }
 
-    /** One phone in the steps of LinkStore.sync: read all its places, merge, write where it differs. */
-    private class Phone(vararg val places: Array<String>) { var links = emptyMap<String, LinkEntry>(); var book = ReviewBook() }
-
-    private fun Phone.open(s: Snapshot, now: Long) { links = Entry.merge(links, Links.opened(s.links, links, now)); book = Reviews.merge(book, Reviews.opened(s.reviews, book, now)) }
-
-    /** Returns how many places were written. */
-    private fun Phone.sync(): Int {
-        val found = places.map { Links.parseMine(it[0]) to Links.parseReviews(it[0]) }
-        for ((l, r) in found) { links = Entry.merge(links, l); book = Reviews.merge(book, r) }
-        return places.indices.count { i -> (found[i] != links to book).also { if (it) places[i][0] = Links.writeMine(links, book) } }
-    }
-
-    @Test fun theCsvOpenedLastWinsOnAllPhones() {
-        val now = 1_800_000_000_000
-        val server = arrayOf("")
-        val a = Phone(server); val b = Phone(server)
-        a.open(sheet("https://a.example", "first", "3"), now); a.sync(); b.sync()
-        b.open(sheet("https://b.example", "second", "5"), now + 5000); b.sync(); a.sync()
-        for (p in listOf(a, b)) assertEquals(listOf<Any>("https://b.example", "second", 5), values(p.links, p.book))
-        assertEquals("nothing is sent again and again", 0, (1..3).sumOf { a.sync() + b.sync() })
-        // what was set by hand on a phone is newer than any CSV, whenever that is opened
-        b.book = Reviews.setRate(b.book, "x", 1, now + 6000); b.sync()
-        a.open(sheet("https://c.example", "third", "4"), now + 60_000); a.sync(); b.sync()
-        for (p in listOf(a, b)) assertEquals(listOf<Any>("https://c.example", "third", 1), values(p.links, p.book))
-        // two lists in the same second, or after the clock was moved back: the later one counts
-        a.open(sheet("https://d.example", "fourth", ""), now + 60_000); a.open(sheet("https://e.example", "fifth", ""), now); a.sync(); b.sync()
-        assertEquals(listOf<Any>("https://e.example", "fifth", 1), values(b.links, b.book))
-        assertEquals("entries with a date keep it", list.reviews, Reviews.opened(list.reviews, ReviewBook(), now))
-    }
-
-    @Test fun anOlderCopyInTheFolderDoesNotUndoANewerCsv() {
-        val now = 1_800_000_000_000
-        val server = arrayOf(""); val folderA = arrayOf(""); val folderB = arrayOf("")
-        val a = Phone(server, folderA); val b = Phone(server, folderB); val c = Phone(server)
-        fun all() { for (p in listOf(a, b, c)) p.sync() }
-        a.open(sheet("https://a.example", "first", "3"), now); all(); all()
-        c.open(sheet("https://b.example", "second", "5"), now + 5000); c.sync(); all(); all()
-        for (p in listOf(a, b, c)) assertEquals(listOf<Any>("https://b.example", "second", 5), values(p.links, p.book))
-        assertEquals("they agree and stop writing", 0, (1..3).sumOf { a.sync() + b.sync() + c.sync() })
-    }
+    /** What one phone has. */
+    private class Phone { var links = emptyMap<String, LinkEntry>(); var book = ReviewBook() }
 
     @Test fun phonesAgreeEvenIfTheDatesAreEqual() {
         // an entry from a phone whose clock was ahead: both phones change it before they sync, and get the same date

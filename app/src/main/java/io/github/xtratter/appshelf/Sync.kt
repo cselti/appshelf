@@ -57,10 +57,21 @@ object Sync {
             val data = ListFile.write(snap, Format.JSON).toByteArray(Charsets.UTF_8)
             val keep = p.davKeep
             val name = if (keep <= 1) FILE else ListFile.versionName(FILE, snap.created)
+            // the first send of this installation: the phone may have been reset, and only the server knows its old list
+            val installed = LocalBackup.installedAt(ctx)
+            val here = "$installed ${p.davUrl.trimEnd('/')} $device"
+            val known = p.davKnown == here || p.davKnown.isEmpty() && p.syncOk && p.syncLast > installed   // or an older version has just sent here
+            val kept = if (known) p.davBefore else try {
+                setAside(dav, device, keep, snap)
+            } catch (e: Exception) {
+                if (keep <= 1) throw e   // it would be overwritten unseen; a dated one replaces nothing
+                null
+            }
             dav.put("$device/$name", data, Format.JSON.mime)
+            if (kept != null) { p.davBefore = kept; p.davKnown = here }
             // лишние старые версии удаляем; если не вышло — не страшно, список уже отправлен
-            if (keep > 1) try {
-                for (old in ListFile.oldVersions(dav.list(device).map { it.name }, FILE, keep)) dav.delete("$device/$old")
+            if (keep > 1 && kept != null) try {
+                for (old in ListFile.oldVersions(dav.list(device).map { it.name }.filter { it != kept }, FILE, keep)) dav.delete("$device/$old")
             } catch (e: Exception) {
             }
             // links, notes, ratings and favourites: a file that all phones share
@@ -83,6 +94,20 @@ object Sync {
         // после плановой отправки — проверить обновления приложений и, если есть новые, уведомить
         if (scheduled && r.ok) runCatching { UpdateNotifier.afterSync(ctx) }
         return r
+    }
+
+    /**
+     * See [LocalBackup.setAside]; returns the name of the list that must stay. null — the server shows none at all: look again at the next send,
+     * because a server with a cache may not show yet what is there.
+     */
+    private fun setAside(dav: WebDav, device: String, keep: Int, snap: Snapshot): String? {
+        val files = try {
+            dav.list(device).filter { !it.dir }.map { it.name to it.name }
+        } catch (e: WebDav.HttpError) {
+            if (e.code == 404) return null else throw e   // nothing was ever sent
+        }
+        if (LocalBackup.atRisk(files, FILE, keep).isEmpty()) return null
+        return LocalBackup.setAside(files, FILE, keep, snap, { dav.get("$device/$it") }) { name, bytes -> dav.put("$device/$name", bytes, Format.JSON.mime) }
     }
 
     fun error(ctx: Context, e: Exception): String = when (e) {

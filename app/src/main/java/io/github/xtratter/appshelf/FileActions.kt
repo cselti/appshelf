@@ -76,7 +76,7 @@ internal fun MainActivity.saveSettingsFile(passphrase: String?) {
     pick(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
         addCategory(Intent.CATEGORY_OPENABLE)
         type = "application/json"
-        putExtra(Intent.EXTRA_TITLE, FolderFiles.settingsName(Apps.shortName(this@saveSettingsFile)))
+        putExtra(Intent.EXTRA_TITLE, FolderFiles.settingsName(LocalBackup.phoneName(LocalBackup.device(this@saveSettingsFile, prefs))))
     }, MainActivity.REQ_SETTINGS_SAVE)
 }
 
@@ -230,7 +230,38 @@ internal fun MainActivity.localBackupOnLaunch() {
     if (isDestroyed || restore != null || SaveDialog.restoring(this)) return
     val apps = installed ?: return
     val app = applicationContext
-    io.execute { LocalBackup.run(app, onLaunch = true, apps = apps) }
+    io.execute {
+        val older = LocalBackup.run(app, onLaunch = true, apps = apps).older ?: return@execute
+        // once while AppShelf is running; the status line goes on telling
+        main.post { if (!olderAsked) liveHost(this)?.let { olderAsked = true; it.askOlder(older, null) } }
+    }
+}
+
+private var olderAsked = false
+
+/**
+ * The single file of the local backup has the list [older], with apps that this phone lacks, maybe from before it was reset: restore it, replace it, or use
+ * another file? [once] — see [LocalBackup.run]; [leave] closes the window that has asked.
+ */
+internal fun MainActivity.askOlder(older: Snapshot, once: LocalBackup.Dest?, leave: () -> Unit = {}) {
+    val uri = once?.uri ?: prefs.autosaveUri
+    AlertDialog.Builder(this).setTitle(R.string.lb_older_title)
+        .setMessage(getString(R.string.lb_older_text, older.apps.size, ListFile.date(older.created)))
+        .setPositiveButton(R.string.lb_older_restore) { _, _ -> leave(); showSnapshot(older, ListOrigin.File(uri, LocalBackup.FILE, Format.JSON)) }
+        .setNeutralButton(R.string.lb_older_replace) { _, _ ->
+            val app = applicationContext
+            Thread {
+                val r = LocalBackup.run(app, once = once, sure = true)
+                main.post {
+                    val h = liveHost(this) ?: return@post
+                    Haptics.play(if (r.ok) Haptics.Kind.SUCCESS else Haptics.Kind.ERROR)
+                    Toast.makeText(h, h.getString(if (r.ok) R.string.saved_to else R.string.save_failed, r.message), Toast.LENGTH_LONG).show()
+                    h.refreshSummary()
+                }
+            }.start()
+        }
+        .setNegativeButton(R.string.lb_file_other) { _, _ -> leave(); LocalBackupDialog.show(this) }
+        .show().also { Ui.glassDialog(it) }
 }
 
 internal fun MainActivity.pickLocalFolder() {
@@ -294,7 +325,7 @@ internal fun MainActivity.handleFileResult(requestCode: Int, uri: Uri) {
             writeSettings(uri, phrase, lost)
         }
         MainActivity.REQ_SETTINGS_OPEN -> io.execute {
-            val text = try { contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) } } catch (e: Exception) { "" }
+            val text = try { contentResolver.openInputStream(uri)!!.use { it.readLimited().toString(Charsets.UTF_8) } } catch (e: Exception) { "" }
             main.post { if (!isDestroyed) importSettings(text) }
         }
         MainActivity.REQ_APK_FOLDER -> {
@@ -322,16 +353,13 @@ internal fun MainActivity.handleFileResult(requestCode: Int, uri: Uri) {
         }
         MainActivity.REQ_OPEN -> io.execute {
             val result = try {
-                val text = contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) }
-                ListFile.read(text) to ListOrigin.File(uri.toString(), fileName(uri), ListFile.ownFormat(text))
+                val text = (contentResolver.openInputStream(uri) ?: throw java.io.IOException(getString(R.string.lb_e_read))).use { it.readLimited().toString(Charsets.UTF_8) }
+                readList(text) to ListOrigin.File(uri.toString(), fileName(uri), ListFile.ownFormat(text))
             } catch (e: Exception) {
-                null
+                main.post { Toast.makeText(this, LocalBackup.error(this, e, LocalBackup.isElsewhere(uri.authority)), Toast.LENGTH_LONG).show() }
+                return@execute
             }
             main.post {
-                if (result == null || result.first.apps.isEmpty()) {
-                    Toast.makeText(this, R.string.open_failed, Toast.LENGTH_LONG).show()
-                    return@post
-                }
                 showSnapshot(result.first, result.second)
             }
         }

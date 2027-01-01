@@ -12,7 +12,7 @@ internal class PlaceFile(val phone: String, val name: String, val modified: Long
  * Where several phones keep their lists and share links, notes, ratings and favourites: the WebDAV server or the folder of the local
  * backup. Both name their files in their own way; here they look the same. Everything but [me] and [error] only in the background.
  */
-internal interface Place {
+internal interface Place : SharedLinks {
     /** What this phone is called there. */
     val me: String
 
@@ -22,6 +22,7 @@ internal interface Place {
     fun mine(): List<PlaceFile> = lists().filter { it.phone == me }
     /** The saved app settings, one file per phone. */
     fun settings(): List<PlaceFile>
+    /** Throws [Gone] if it is not there any more, and [TooLarge]. */
     fun read(f: PlaceFile): String
     /** Where to write the edits of the list [f]. */
     fun origin(f: PlaceFile, format: Format?): ListOrigin
@@ -29,14 +30,16 @@ internal interface Place {
     /** Save the app settings of this phone; returns the message for the user. */
     fun saveSettings(text: String): String
 
-    /** The shared links.json; empty — there is none yet. If that is not known, it throws: nothing may be written then. */
-    fun links(): String
-    fun saveLinks(text: String)
-    /** Copies of links.json that a sync app has put aside because there were two versions: what only they have would be lost. */
-    fun linksConflicts(): List<String> = emptyList()
-
     /** What went wrong, for the user. */
     fun error(e: Throwable): String
+}
+
+/** What is wrong with the file itself, for the user; null — something else. */
+internal fun fileError(ctx: Context, e: Throwable): String? = when (e) {
+    is Gone -> ctx.getString(R.string.e_gone)
+    is TooLarge -> ctx.getString(R.string.e_too_large)
+    is NotAList -> ctx.getString(R.string.open_failed)
+    else -> null
 }
 
 /** Which places are set up on this phone. */
@@ -85,7 +88,12 @@ internal class ServerPlace(private val ctx: Context) : Place {
         runCatching { files(d.name, dav.list(d.name)).filter { it.name == SettingsIO.DAV_FILE } }.getOrDefault(emptyList())
     }
 
-    override fun read(f: PlaceFile) = dav.get(f.key).toString(Charsets.UTF_8)
+    override fun read(f: PlaceFile) = try {
+        if (f.size > MAX_FILE) throw TooLarge()
+        dav.get(f.key).toString(Charsets.UTF_8)
+    } catch (e: WebDav.HttpError) {
+        throw if (e.code == 404) Gone() else e
+    }
     override fun origin(f: PlaceFile, format: Format?) = ListOrigin.Server(f.key, format)
 
     override fun saveSettings(text: String): String {
@@ -93,14 +101,10 @@ internal class ServerPlace(private val ctx: Context) : Place {
         return ctx.getString(R.string.st_uploaded, me)
     }
 
-    override fun links() = try {
-        dav.get(LINKS).toString(Charsets.UTF_8)
-    } catch (e: WebDav.HttpError) {
-        if (e.code == 404) "" else throw e
-    }
-
-    override fun saveLinks(text: String) = dav.put(LINKS, text.toByteArray(), Format.JSON.mime)
-    override fun error(e: Throwable) = Sync.error(ctx, e as? Exception ?: Exception(e))
+    private val shared = ServerLinks({ dav }, LINKS)
+    override fun links() = shared.links()
+    override fun saveLinks(text: String) = shared.saveLinks(text)
+    override fun error(e: Throwable) = fileError(ctx, e) ?: Sync.error(ctx, e as? Exception ?: Exception(e))
 
     private companion object { const val LINKS = "links.json" }
 }

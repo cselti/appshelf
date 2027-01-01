@@ -217,8 +217,9 @@
     <string name="lb_file_other">Choose another file…</string>
     <string name="lb_keep_one">One file (%s), overwritten on every save.</string>
     <string name="lb_keep_many">Each save is a separate file with the date and time; older ones beyond this number are deleted.</string>
+    <string name="lb_name">Name of this phone in the folder — each phone needs its own</string>
     <string name="lb_share">Share notes, ratings, favourites and links with other phones</string>
-    <string name="lb_share_hint">For phones with the same folder, for example through Syncthing. Here this phone is called “%s”; each phone needs a different name, which you can change in the Android settings.</string>
+    <string name="lb_share_hint">For phones with the same folder, for example through Syncthing.</string>
     <string name="h_lb_share">AppShelf keeps a file links.json in the folder with your notes, ratings, favourites and links of all apps, also of those left out of the list. Every phone that uses the folder and has this turned on reads it and adds its own; the newer change wins. The lists of the phones stay separate.</string>
     <string name="lb_on_launch">Save when AppShelf opens</string>
     <string name="lb_save_now">Save now</string>
@@ -236,11 +237,21 @@
     <string name="lb_line_no_dest">Local backup: scheduled, but no folder or file is chosen</string>
     <string name="lb_line_links">Local backup: links.json in the folder is damaged or from another app, so notes, ratings, favourites and links are not shared. Move or delete it.</string>
     <string name="lb_line_share">Local backup: notes, ratings, favourites and links are not shared — %s</string>
+    <string name="lb_line_clash">Local backup: another phone saves under the name “%s” too, and they may delete each other\'s lists. Give this one another name in the local backup settings.</string>
     <string name="lb_sub_off">Off · save the list to a file or folder on a schedule or on launch</string>
     <string name="lb_sub_manual">%s · manual only (no schedule)</string>
     <string name="lb_sub_launch">On launch: %s</string>
     <string name="lb_e_perm">no access — choose the file or folder again</string>
     <string name="lb_e_missing">file or folder not found</string>
+    <plurals name="lb_e_older">
+        <item quantity="one">the file has %d app that this phone lacks, so it was not replaced</item>
+        <item quantity="other">the file has %d apps that this phone lacks, so it was not replaced</item>
+    </plurals>
+    <string name="lb_older_title">Replace the saved list?</string>
+    <string name="lb_older_text">The file already has a list from %2$s with %1$d apps, and this phone lacks some of them. Was it made before this phone was reset? Then restore it first: saving replaces it.</string>
+    <string name="lb_older_restore">Restore it</string>
+    <string name="lb_older_replace">Replace</string>
+    <string name="lb_e_away">cannot be reached — you may be offline, or it was deleted</string>
     <string name="lb_e_open">could not open file for writing</string>
     <string name="lb_e_read">could not open file for reading</string>
     <string name="lb_e_create">could not create %s</string>
@@ -257,6 +268,8 @@
     <string name="show_all">Show all</string>
     <string name="close_list">Close list</string>
     <string name="open_failed">This file is not an AppShelf list</string>
+    <string name="e_gone">This file is no longer there</string>
+    <string name="e_too_large">This file is too large for AppShelf</string>
 
     <!-- editing an opened saved list -->
     <string name="ed_edit">Edit list</string>
@@ -432,9 +445,22 @@
     <string name="hi_from_lists">Add older entries from saved lists</string>
     <string name="hi_reading">Reading the lists…</string>
     <string name="hi_loaded">Lists read: %1$d · entries added or completed: %2$d</string>
+    <string name="hi_not_added">Nothing was added: not all lists could be read.</string>
+    <plurals name="hi_damaged">
+        <item quantity="one">%d list is damaged and was left out</item>
+        <item quantity="other">%d lists are damaged and were left out</item>
+    </plurals>
     <string name="hi_compare">Compare with a phone…</string>
     <string name="hi_no_phones">There are no lists of other phones</string>
     <string name="hi_compare_title">This phone and %s</string>
+    <string name="to_title">List of %s</string>
+    <plurals name="to_text">
+        <item quantity="one">This list says something else about %d app than your phone: in its note, rating, favourite mark, links or tags. Take it over? The newer one of each wins.</item>
+        <item quantity="other">This list says something else about %d apps than your phone: in their notes, ratings, favourite marks, links or tags. Take it over? The newer one of each wins.</item>
+    </plurals>
+    <string name="to_text2">If you only look, nothing of yours changes, but notes and links that only the list has are not shown.</string>
+    <string name="to_take">Take over</string>
+    <string name="to_look">Only look</string>
     <string name="hi_only_here">Only on this phone (%d)</string>
     <string name="hi_only_there">Only on %1$s (%2$d)</string>
     <string name="hi_open_restore">Open its list to restore</string>

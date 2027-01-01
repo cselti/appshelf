@@ -49,8 +49,8 @@ class WebDav(folderUrl: String, private val user: String, private val pass: Stri
     }
 
     /** Записать файл [path]; если папок нет — создать их и записать ещё раз. */
-    fun put(path: String, data: ByteArray, type: String) {
-        val headers = mapOf("Content-Type" to "$type; charset=utf-8")
+    fun put(path: String, data: ByteArray, type: String, condition: Map<String, String> = emptyMap()) {
+        val headers = mapOf("Content-Type" to "$type; charset=utf-8") + condition
         val r = request("PUT", fileUrl(path), headers, data)
         if (r.code == 404 || r.code == 409) {
             createFolder()
@@ -66,6 +66,9 @@ class WebDav(folderUrl: String, private val user: String, private val pass: Stri
     }
 
     fun get(name: String): ByteArray = ok(request("GET", fileUrl(name))).body
+
+    /** The file and its ETag, which changes with its content; null — the server has none. */
+    fun getTagged(name: String): Pair<ByteArray, String?> = ok(request("GET", fileUrl(name))).let { it.body to it.headers["etag"] }
 
     /** Скачать большой файл сразу в [dest] (с прогрессом). */
     fun download(path: String, dest: java.io.File, progress: ((Long) -> Unit)? = null) {

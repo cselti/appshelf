@@ -218,8 +218,9 @@
     <string name="lb_file_other">Выбрать другой файл…</string>
     <string name="lb_keep_one">Один файл (%s), перезаписывается при каждом сохранении.</string>
     <string name="lb_keep_many">Каждое сохранение — отдельный файл с датой и временем; более старые сверх этого числа удаляются.</string>
+    <string name="lb_name">Имя этого телефона в папке — у каждого своё</string>
     <string name="lb_share">Общие с другими телефонами заметки, оценки, избранное и ссылки</string>
-    <string name="lb_share_hint">Для телефонов с той же папкой, например через Syncthing. Этот телефон называется здесь «%s»; у каждого телефона должно быть своё имя, его можно изменить в настройках Android.</string>
+    <string name="lb_share_hint">Для телефонов с той же папкой, например через Syncthing.</string>
     <string name="h_lb_share">AppShelf хранит в папке файл links.json с вашими заметками, оценками, избранным и ссылками всех приложений, в том числе исключённых из списка. Каждый телефон с этой папкой, на котором это включено, читает файл и добавляет своё; побеждает более новое изменение. Списки у каждого телефона свои.</string>
     <string name="lb_on_launch">Сохранять при открытии AppShelf</string>
     <string name="lb_save_now">Сохранить сейчас</string>
@@ -237,11 +238,23 @@
     <string name="lb_line_no_dest">Локальное сохранение: расписание включено, но не выбраны папка или файл</string>
     <string name="lb_line_links">Локальное сохранение: файл links.json в папке повреждён или принадлежит другому приложению, поэтому обмена заметками, оценками, избранным и ссылками нет. Переместите или удалите его.</string>
     <string name="lb_line_share">Локальное сохранение: обмена заметками, оценками, избранным и ссылками нет — %s</string>
+    <string name="lb_line_clash">Локальное сохранение: под именем «%s» сохраняет и другой телефон, и они могут удалять списки друг друга. Дайте этому телефону другое имя в настройках локального сохранения.</string>
     <string name="lb_sub_off">Выключено · сохранение списка в файл или папку по расписанию или при открытии</string>
     <string name="lb_sub_manual">%s · только вручную (без расписания)</string>
     <string name="lb_sub_launch">При открытии: %s</string>
     <string name="lb_e_perm">нет доступа — выберите файл или папку заново</string>
     <string name="lb_e_missing">файл или папка не найдены</string>
+    <plurals name="lb_e_older">
+        <item quantity="one">в файле %d приложение, которого нет на телефоне, поэтому он не заменён</item>
+        <item quantity="few">в файле %d приложения, которых нет на телефоне, поэтому он не заменён</item>
+        <item quantity="many">в файле %d приложений, которых нет на телефоне, поэтому он не заменён</item>
+        <item quantity="other">в файле %d приложения, которых нет на телефоне, поэтому он не заменён</item>
+    </plurals>
+    <string name="lb_older_title">Заменить сохранённый список?</string>
+    <string name="lb_older_text">В файле уже есть список от %2$s (приложений: %1$d), и некоторых из них на этом телефоне нет. Он сделан до сброса телефона? Тогда сначала восстановите его: сохранение его заменит.</string>
+    <string name="lb_older_restore">Восстановить</string>
+    <string name="lb_older_replace">Заменить</string>
+    <string name="lb_e_away">нет доступа: возможно, нет сети или файл удалён</string>
     <string name="lb_e_open">не удалось открыть файл для записи</string>
     <string name="lb_e_read">не удалось открыть файл для чтения</string>
     <string name="lb_e_create">не удалось создать %s</string>
@@ -258,6 +271,8 @@
     <string name="show_all">Показать все</string>
     <string name="close_list">Закрыть список</string>
     <string name="open_failed">Это не список AppShelf</string>
+    <string name="e_gone">Этого файла больше нет</string>
+    <string name="e_too_large">Этот файл слишком большой для AppShelf</string>
 
     <!-- editing an opened saved list -->
     <string name="ed_edit">Изменить список</string>
@@ -428,9 +443,26 @@
     <string name="hi_from_lists">Дополнить из сохранённых ранее списков</string>
     <string name="hi_reading">Читаю списки…</string>
     <string name="hi_loaded">Прочитано списков: %1$d · добавлено или дополнено записей: %2$d</string>
+    <string name="hi_not_added">Ничего не добавлено: прочитать удалось не все списки.</string>
+    <plurals name="hi_damaged">
+        <item quantity="one">%d список повреждён и пропущен</item>
+        <item quantity="few">%d списка повреждены и пропущены</item>
+        <item quantity="many">%d списков повреждены и пропущены</item>
+        <item quantity="other">%d списка повреждены и пропущены</item>
+    </plurals>
     <string name="hi_compare">Сравнить с телефоном…</string>
     <string name="hi_no_phones">Списков других телефонов нет</string>
     <string name="hi_compare_title">Этот телефон и %s</string>
+    <string name="to_title">Список: %s</string>
+    <plurals name="to_text">
+        <item quantity="one">О %d приложении в этом списке сказано не то, что на вашем телефоне: в заметке, оценке, избранном, ссылках или метках. Взять это себе? Побеждает более новое.</item>
+        <item quantity="few">О %d приложениях в этом списке сказано не то, что на вашем телефоне: в заметках, оценках, избранном, ссылках или метках. Взять это себе? Побеждает более новое.</item>
+        <item quantity="many">О %d приложениях в этом списке сказано не то, что на вашем телефоне: в заметках, оценках, избранном, ссылках или метках. Взять это себе? Побеждает более новое.</item>
+        <item quantity="other">О %d приложениях в этом списке сказано не то, что на вашем телефоне: в заметках, оценках, избранном, ссылках или метках. Взять это себе? Побеждает более новое.</item>
+    </plurals>
+    <string name="to_text2">Если только посмотреть, у вас ничего не изменится, но заметки и ссылки, которые есть только в списке, не показываются.</string>
+    <string name="to_take">Взять</string>
+    <string name="to_look">Посмотреть</string>
     <string name="hi_only_here">Только на этом телефоне (%d)</string>
     <string name="hi_only_there">Только на %1$s (%2$d)</string>
     <string name="hi_open_restore">Открыть его список для восстановления</string>

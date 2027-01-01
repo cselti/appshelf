@@ -90,10 +90,13 @@ object HistoryDialog {
         val places = Places.all(a)
         Thread {
             val mark = HistoryStore.mark()
-            val (lists, errors) = ask(places) { versions(it) }
-            // with a place missing nothing is added: the rest may date an uninstall too late, and the time of an entry never changes again
-            val told = if (errors.isNotEmpty()) emptyList() else listOf(runCatching { HistoryStore.add(a, lists, mark) }
-                .fold({ a.getString(R.string.hi_loaded, lists.size, it) }, { it.message ?: it.javaClass.simpleName }))
+            val (found, errors) = ask(places) { listOf(it.versions()) }
+            val lists = found.flatMap { it.lists }
+            val damaged = found.sumOf { it.damaged }
+            // with something missing nothing is added: the rest may date an uninstall too late, and the time of an entry never changes again
+            val told = if (errors.isNotEmpty()) listOf(a.getString(R.string.hi_not_added)) else listOfNotNull(runCatching { HistoryStore.add(a, lists, mark) }
+                .fold({ a.getString(R.string.hi_loaded, lists.size, it) }, { it.message ?: it.javaClass.simpleName }),
+                if (damaged > 0) a.resources.getQuantityString(R.plurals.hi_damaged, damaged, damaged) else null)
             a.ui {
                 button.isEnabled = true
                 button.text = (told + errors).joinToString("\n")
@@ -108,26 +111,19 @@ object HistoryDialog {
         return found to errors
     }
 
-    /** A list of all apps of a phone: not a selection the user put there. */
-    private fun isFullList(f: PlaceFile) = f.name.endsWith(".json", true) && !ListFile.isSelection(f.name)
-
-    /** The versions of the list of this phone in the [place], the last 40. */
-    private fun versions(place: Place): List<Snapshot> =
-        place.mine().filter(::isFullList).sortedBy { it.name }.takeLast(40).mapNotNull { f -> runCatching { ListFile.read(place.read(f)) }.getOrNull() }
-
     /** Choose another phone that has a list in one of the places, and compare its newest list with this phone. */
     internal fun pickPhone(a: MainActivity) {
         val places = Places.all(a)
         Toast.makeText(a, R.string.hi_reading, Toast.LENGTH_SHORT).show()
         Thread {
-            val (files, errors) = ask(places) { place -> place.lists().filter { isFullList(it) && it.phone.isNotEmpty() && it.phone != place.me }.map { place to it } }
-            val phones = files.groupBy { it.second.phone }.map { (_, own) -> own.maxBy { it.second.modified } }.sortedBy { it.second.phone.lowercase() }
+            val (files, errors) = ask(places) { place -> place.lists().filter { it.isFullList && it.phone.isNotEmpty() && it.phone != place.me }.map { place to it } }
+            val phones = files.groupBy { it.second.phone }.mapValues { (_, own) -> newestInEach(own) }.toList().sortedBy { it.first.lowercase() }
             a.ui {
                 if (errors.isNotEmpty()) Toast.makeText(a, errors.joinToString("\n"), Toast.LENGTH_LONG).show()
                 else if (phones.isEmpty()) Toast.makeText(a, R.string.hi_no_phones, Toast.LENGTH_LONG).show()
                 if (phones.isEmpty()) return@ui
                 AlertDialog.Builder(a).setTitle(R.string.hi_compare)
-                    .setItems(phones.map { it.second.phone }.toTypedArray()) { _, i -> phones[i].let { (place, f) -> PhoneCompare.with(a, f.phone, place, f) } }
+                    .setItems(phones.map { it.first }.toTypedArray()) { _, i -> phones[i].let { (phone, own) -> PhoneCompare.with(a, phone, own) } }
                     .setNegativeButton(R.string.cancel, null)
                     .show().also { Ui.glassDialog(it) }
             }

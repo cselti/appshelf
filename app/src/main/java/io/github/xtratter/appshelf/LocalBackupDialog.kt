@@ -7,6 +7,7 @@ import android.content.res.ColorStateList
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.widget.CheckBox
@@ -34,6 +35,7 @@ object LocalBackupDialog {
         val onLaunch: Boolean,
         val schedule: Schedule,
         val share: Boolean,
+        val name: String,
     ) {
         fun toBundle() = Bundle().apply {
             putString("target", target?.name)
@@ -48,10 +50,11 @@ object LocalBackupDialog {
             putInt("every", schedule.every)
             putLong("anchor", schedule.anchor)
             putBoolean("share", share)
+            putString("name", name)
         }
 
         companion object {
-            fun of(p: Prefs) = Draft(LocalBackup.target(p), p.autosaveUri, p.localFolderUri, p.localKeep, p.localOnLaunch, p.localSchedule(), p.localShare)
+            fun of(p: Prefs) = Draft(LocalBackup.target(p), p.autosaveUri, p.localFolderUri, p.localKeep, p.localOnLaunch, p.localSchedule(), p.localShare, p.localName)
 
             fun of(b: Bundle) = Draft(
                 LocalBackup.Target.entries.firstOrNull { it.name == b.getString("target") },
@@ -59,7 +62,7 @@ object LocalBackupDialog {
                 Schedule(
                     Repeat.entries.firstOrNull { it.name == b.getString("repeat") } ?: Repeat.OFF,
                     b.getInt("hour"), b.getInt("minute"), b.getInt("days"), b.getInt("every"), b.getLong("anchor"),
-                ), b.getBoolean("share"),
+                ), b.getBoolean("share"), b.getString("name").orEmpty(),
             )
         }
     }
@@ -117,9 +120,10 @@ object LocalBackupDialog {
 
             lateinit var onLaunch: CheckBox
             lateinit var share: CheckBox
+            val name = field(R.string.lb_name, init.name, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS).apply { hint = Apps.shortName(a) }
             lateinit var dialog: AlertDialog
             fun saveDraft() {
-                a.localBackupDraft = Draft(target, fileUri, folderUri, keep, onLaunch.isChecked, plan.sched, share.isChecked)
+                a.localBackupDraft = Draft(target, fileUri, folderUri, keep, onLaunch.isChecked, plan.sched, share.isChecked, name.text.toString())
             }
 
             // ---------- destination card ----------
@@ -165,7 +169,7 @@ object LocalBackupDialog {
             val keepHint = label("", 12f, Ui.TEXT3, 4f)
             fun showKeep() {
                 keepText.text = a.getString(R.string.dav_keep, keep)
-                keepHint.text = if (keep <= 1) a.getString(R.string.lb_keep_one, LocalBackup.baseName(Apps.shortName(a)))
+                keepHint.text = if (keep <= 1) a.getString(R.string.lb_keep_one, LocalBackup.baseName(ListFile.safeName(name.text.toString()).ifEmpty { Apps.shortName(a) }))
                     else a.getString(R.string.lb_keep_many)
             }
             fun stepKeep(d: Int) {
@@ -180,6 +184,10 @@ object LocalBackupDialog {
             keepBox.addView(keepRow)
             keepBox.addView(keepHint)
             showKeep()
+            // who is who among phones with the same folder
+            keepBox.addView(label(a.getString(R.string.lb_name), 12f, Ui.TEXT3, 10f))
+            keepBox.addView(name)
+            name.setOnFocusChangeListener { _, _ -> showKeep() }
             // links.json in the folder: several phones have the same notes and so on
             share = CheckBox(a).apply {
                 setText(R.string.lb_share); textSize = 15f; setTextColor(Ui.TEXT); buttonTintList = tint
@@ -187,7 +195,7 @@ object LocalBackupDialog {
                 Help.attach(this, R.string.lb_title, R.string.h_lb_share)
             }
             keepBox.addView(share, gap(6f))
-            keepBox.addView(label(a.getString(R.string.lb_share_hint, LocalBackup.phoneName(Apps.shortName(a))), 12f, Ui.TEXT3))
+            keepBox.addView(label(a.getString(R.string.lb_share_hint), 12f, Ui.TEXT3))
             dest.addView(keepBox)
             box.addView(dest, gap(12f))
 
@@ -271,6 +279,7 @@ object LocalBackupDialog {
                             Haptics.play(Haptics.Kind.ERROR)
                         }
                         a.refreshSummary()
+                        r.older?.let { a.askOlder(it, d) { dialog.dismiss() } }
                     }
                 }.start()
             }, LinearLayout.LayoutParams(-1, px(44f)).apply { topMargin = px(12f) })
@@ -326,7 +335,7 @@ object LocalBackupDialog {
                     status.setTextColor(Ui.WARN); status.setText(R.string.dav_no_days)
                     return@setOnClickListener
                 }
-                LocalBackup.saveDest(a, p, t, fileUri, folderUri, keep, share.isChecked)
+                LocalBackup.saveDest(a, p, t, fileUri, folderUri, keep, share.isChecked, name.text.toString())
                 p.localOnLaunch = onLaunch.isChecked
                 p.setLocalSchedule(plan.forSaving())
                 LocalBackup.schedule(a)

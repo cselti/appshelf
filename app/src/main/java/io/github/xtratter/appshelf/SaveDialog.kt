@@ -112,8 +112,9 @@ object SaveDialog {
         page?.say(a.getString(if (item == SaveItem.WEBDAV) R.string.dav_connecting else R.string.lb_saving))
         val app = a.applicationContext
         Thread {
+            var older: Snapshot? = null
             val (text, ok) = if (item == SaveItem.WEBDAV) Sync.run(app).let { (if (it.ok) app.getString(R.string.sv_sent, it.message) else it.message.replaceFirstChar { c -> c.titlecase() }) to it.ok }
-                else LocalBackup.run(app).let { app.getString(if (it.ok) R.string.saved_to else R.string.save_failed, it.message) to it.ok }
+                else LocalBackup.run(app).also { older = it.older }.let { app.getString(if (it.ok) R.string.saved_to else R.string.save_failed, it.message) to it.ok }
             val at = lastRun(Prefs(app), item)
             a.runOnUiThread {
                 running -= item
@@ -124,6 +125,7 @@ object SaveDialog {
                 if (open != null || host == null) results[item] = SaveResult(text, ok, at)
                 else Toast.makeText(host, text, Toast.LENGTH_LONG).show()
                 host?.refreshSummary()   // also draws the page again
+                older?.let { host?.askOlder(it, null) }
                 open?.say(text)
             }
         }.start()

@@ -8,15 +8,15 @@ import android.widget.Toast
 
 /** Сравнение этого телефона со списком другого: что только здесь, что только там и где версии разные. */
 object PhoneCompare {
-    /** Read the list [file] from the [place] in the background and show the comparison with it, under the name [phone]. */
-    internal fun with(a: MainActivity, phone: String, place: Place, file: PlaceFile) {
+    /** Read the [files] of the [phone], one in each place, in the background and show the comparison with the newest list among them. */
+    internal fun with(a: MainActivity, phone: String, files: List<Pair<Place, PlaceFile>>) {
         Thread {
             val r = runCatching {
-                val text = place.read(file)
+                val (place, file, text) = newestList(files)
                 ListFile.read(text) to place.origin(file, ListFile.ownFormat(text))
             }
             a.ui {
-                val (other, origin) = r.getOrElse { e -> Toast.makeText(a, place.error(e), Toast.LENGTH_LONG).show(); return@ui }
+                val (other, origin) = r.getOrElse { e -> Toast.makeText(a, files.first().first.error(e), Toast.LENGTH_LONG).show(); return@ui }
                 show(a, phone, other, origin)
             }
         }.start()
