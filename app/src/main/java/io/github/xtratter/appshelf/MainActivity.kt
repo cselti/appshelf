@@ -910,6 +910,7 @@ class MainActivity : Activity() {
         forgetSelection()
         list.setSelection(0)
         render()
+        localBackupOnLaunch()   // it has waited while the list was open
     }
 
     private var catalogAsking = false
@@ -1137,6 +1138,7 @@ class MainActivity : Activity() {
     fun syncLine(): Pair<String, Boolean>? {
         if (prefs.syncLast > 0 && !prefs.syncOk && prefs.davUrl.isNotEmpty())
             return getString(R.string.dav_line_fail, timeFmt.format(Date(prefs.syncLast)), prefs.syncMsg) to true
+        if (prefs.davLinksBad && prefs.davUrl.isNotEmpty()) return getString(R.string.dav_line_links) to true
         if (prefs.syncPending && Sync.enabled(prefs)) return getString(R.string.dav_line_pending) to false
         val next = prefs.syncNext.takeIf { Sync.enabled(prefs) && it > 0 } ?: return null
         return getString(R.string.dav_line_next, nextFmt.format(Date(next))) to false
@@ -1152,9 +1154,8 @@ class MainActivity : Activity() {
     /** Открыть список (из файла или с сервера) в режиме восстановления; [origin] — where to write its edits. */
     fun showSnapshot(s: Snapshot, origin: ListOrigin? = null) = leaving {
         // ссылки из списка — к своим; и свежий каталог / ссылки с сервера, раз уж настраиваем телефон
-        LinkStore.opened(s)
-        LinkStore.import(this, s.links)
-        if (!ReviewStore.import(this, s.reviews)) NoteDialog.notSaved(this)
+        LinkStore.import(this, Links.opened(s.links, LinkStore.mine(this), System.currentTimeMillis()))
+        if (!ReviewStore.import(this, Reviews.opened(s.reviews, ReviewStore.book(this), System.currentTimeMillis()))) NoteDialog.notSaved(this)
         TagDialogs.load(this, s.tags)
         refreshLinks(catalogAge = 60 * 60 * 1000L, forceDav = true)
         refreshBackups()   // для каких недостающих есть резервные копии APK

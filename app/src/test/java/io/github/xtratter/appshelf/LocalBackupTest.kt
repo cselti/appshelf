@@ -50,6 +50,20 @@ class LocalBackupTest {
     }
 
     @Test
+    fun aListFromBeforeTheInstallationStays() {
+        val children = (10..14).map { "id-$it" to LocalBackup.targetFileName(base, 3, ts("2026-10-$it 21:00:00"), tz) } + ("id-plain" to base)
+        assertEquals(listOf("id-plain"), LocalBackup.atRisk(children, base, 1).map { it.first })
+        assertEquals("the newest first", listOf("id-14", "id-13", "id-12", "id-11", "id-10"), LocalBackup.atRisk(children, base, 3).map { it.first })
+        assertEquals("the oldest would go first, but it stays", listOf("id-11", "id-12"),
+            LocalBackup.filesToDelete(children, base, 2, "id-14", spare = children[0].second).sorted())
+
+        val full = Snapshot(1, "Pixel 8", sampleApps)
+        assertTrue("the phone was reset", LocalBackup.knowsMore(full, full.copy(apps = sampleApps.take(1))))
+        assertFalse(LocalBackup.knowsMore(full, full.copy(created = 2)))
+        assertFalse("the phone has more", LocalBackup.knowsMore(full.copy(apps = sampleApps.take(1)), full))
+    }
+
+    @Test
     fun filesToDeleteLeavesOtherPhonesAlone() {
         val other = LocalBackup.baseName("POCO F3")
         val children = (10..19).map { "other-$it" to LocalBackup.targetFileName(other, 5, ts("2026-10-$it 21:00:00"), tz) } +
@@ -228,7 +242,7 @@ class LocalBackupTest {
     fun deviceLocalAndRuntimeKeysAreExcludedFromSettingsExport() {
         val notExported = Prefs.NOT_EXPORTED
         for (k in listOf("autosave_uri", "local_folder_uri", "local_target", "local_on_launch", "local_share", "local_next", "local_last", "local_ok", "local_msg", "local_pending", "local_last_hash",
-            "local_last_doc", "local_launch_at", "local_launch_doc")) {
+            "local_last_doc", "local_launch_at", "local_launch_doc", "local_installed", "local_before", "local_links_bad", "dav_links_bad")) {
             assertTrue("Expected $k in NOT_EXPORTED", k in notExported)
         }
         for (k in listOf("local_keep", "local_repeat", "local_days", "local_every", "local_hour", "local_minute", "local_anchor")) {

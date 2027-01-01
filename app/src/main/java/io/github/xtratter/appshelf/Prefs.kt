@@ -68,12 +68,13 @@ class Prefs(ctx: Context) {
     companion object {
         /**
          * Not exported: WebDAV password (handled separately), runtime state, and what belongs to this phone's storage:
-         * file/folder URIs, plus which of them local backup uses, whether it saves on launch and shares through the folder.
+         * file/folder URIs, plus which of them local backup uses, whether it saves on launch and shares through the folder. Nor its folder on the
+         * server: with the same one, two phones would delete each other's lists.
          */
-        val NOT_EXPORTED = setOf("dav_pass", "autosave_uri", "apk_folder_uri", "local_folder_uri", "local_target", "local_on_launch", "local_share", "last_saved", "last_saved_name",
+        val NOT_EXPORTED = setOf("dav_pass", "dav_device", "autosave_uri", "apk_folder_uri", "local_folder_uri", "local_target", "local_on_launch", "local_share", "last_saved", "last_saved_name",
             "sync_next", "sync_last", "sync_ok", "sync_msg", "sync_pending", "links_dirty", "links_synced",
             "local_next", "local_last", "local_ok", "local_msg", "local_pending", "local_last_hash",
-            "local_last_doc", "local_launch_at", "local_launch_doc",
+            "local_last_doc", "local_launch_at", "local_launch_doc", "local_installed", "local_before", "local_links_bad", "dav_links_bad",
             "upd_notified", "catalog_fetched", "catalog_fetched_url", "catalog_etag", "fdroid_etag", "apk_last", "apk_last_count", "apk_last_place", "settings_saved")
     }
 
@@ -210,6 +211,13 @@ class Prefs(ctx: Context) {
     /** Last on-launch save, and the version that the next one in the same burst replaces ([LocalBackup.inLaunchBurst]). */
     var localLaunchAt by long("local_launch_at", 0L)
     var localLaunchDoc by str("local_launch_doc", "")
+    /** The installation of AppShelf that has saved to the folder (when it was installed); 0 — none yet. Android's backup may bring the settings of an earlier one. */
+    var localInstalled by long("local_installed", 0L)
+    /** The name of a list in the folder from before this installation, with apps that the phone did not have at the first save. It is never deleted. */
+    var localBefore by str("local_before", "")
+    /** The links.json in the folder is not one of AppShelf, or damaged: it is left alone, and nothing is shared. The same for the server. */
+    var localLinksBad by bool("local_links_bad", false)
+    var davLinksBad by bool("dav_links_bad", false)
     /** Когда список последний раз сохранялся (любым способом) и куда. */
     var lastSaved by long("last_saved", 0L)
     var lastSavedName by str("last_saved_name", "")

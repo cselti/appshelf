@@ -41,8 +41,15 @@ object SettingsIO {
         }.toString(2) + "\n"
     }
 
-    /** What was applied: [pass] — the file had a WebDAV password; [tags] is false if the tags could not be written. */
-    class Applied(val pass: Boolean, val tags: Boolean)
+    /**
+     * What was applied: [pass] — the file had a WebDAV password; [tags] is false if the tags could not be written; [forgotten] — the password of
+     * this phone was for another server and is gone.
+     */
+    class Applied(val pass: Boolean, val tags: Boolean, val forgotten: Boolean = false)
+
+    /** Is the password for [url] and [user] still the right one after settings with [newUrl] and [newUser]? It must not be sent to another server. */
+    fun sameLogin(url: String, user: String, newUrl: String, newUser: String): Boolean =
+        url.trim().trimEnd('/') == newUrl.trim().trimEnd('/') && user.trim() == newUser.trim()
 
     /**
      * Parse and apply. An encrypted password needs the [passphrase]; if it is wrong, [Passphrase.Wrong] is thrown before
@@ -68,11 +75,15 @@ object SettingsIO {
         val tags = Tags.parseTags(o.optJSONArray("tags"))
         val tagApps = Tags.parseApps(o.optJSONObject("tagApps"))
         val p = Prefs(ctx)
+        val url = m["dav_url"] as? String ?: p.davUrl
+        val had = p.davPass.isNotEmpty()
+        val same = sameLogin(p.davUrl, p.davUser, url, m["dav_user"] as? String ?: p.davUser)
+        if (had && !same) p.davPass = ""   // before the new address is there: a sync may be running
         p.importMap(m)
         val tagsOk = TagStore.change(ctx) { b, _ -> Tags.load(Tags.define(b, tags), tagApps) }
         if (encrypted != null) { p.davPass = encrypted; return Applied(true, tagsOk) }
         if (o.has("davPassword")) { p.davPass = o.optString("davPassword", ""); return Applied(true, tagsOk) }   // an old file, plain text password
-        return Applied(false, tagsOk)
+        return Applied(false, tagsOk, forgotten = had && !same && url.isNotBlank())
     }
 
     /** Save the settings of this phone in the [place]; returns the message for the user. Only in the background. */

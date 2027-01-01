@@ -25,8 +25,6 @@ object LinkStore {
     /** One sync at a time: otherwise an older one could overwrite what a newer one has sent. Not the lock of the store, which the screen needs. */
     private val syncing = Any()
 
-    /** Not kept over a restart: then a sync takes what the server has without a date. */
-    private var opened = Opened()
     private var mine: Map<String, LinkEntry>? = null
     private var catalog: Map<String, List<Link>>? = null
     private var catalogKinds: Map<String, Category>? = null
@@ -83,10 +81,6 @@ object LinkStore {
         syncSoon(ctx)
     }
 
-    /** The user has opened the list [s]: its links, notes, ratings and favourites without a date must survive the next sync. */
-    @Synchronized
-    fun opened(s: Snapshot) { opened = opened.plus(s) }
-
     /** Ссылки из открытого списка или с сервера — добавить к своим (более новые побеждают). */
     fun import(ctx: Context, other: Map<String, LinkEntry>) {
         if (other.isEmpty()) return
@@ -106,7 +100,8 @@ object LinkStore {
 
     /**
      * Merge own links, notes, ratings and favourites with links.json in all [places] and write the result to both sides. Only in the
-     * background. A place that cannot be read or written is left out until the next time.
+     * background. A place that cannot be read or written is left out until the next time; so is one whose links.json is damaged or from another
+     * program, and the user is told: it may be the only copy of something.
      */
     internal fun sync(ctx: Context, places: List<Place>) {
         synchronized(syncing) {
@@ -115,21 +110,23 @@ object LinkStore {
             // everything is read first, so that what one place brings gets to the others at once
             val found = places.mapNotNull { place ->
                 val text = runCatching { place.links() }.getOrElse { return@mapNotNull null }
-                place to runCatching { Links.parseMine(text) to Links.parseReviews(text) }.getOrDefault(emptyMap<String, LinkEntry>() to ReviewBook())
+                val theirs = parse(text)
+                tellBad(p, place, theirs == null)
+                theirs?.let { place to it }
             }
             if (found.isEmpty()) return
-            val fresh = synchronized(this) { opened }
-            for ((_, theirs) in found) {
-                import(ctx, Entry.merge(theirs.first, fresh.links))
+            // first what a sync app has put aside, so that links.json wins where the dates are equal
+            val aside = found.flatMap { (place, _) -> runCatching { place.linksConflicts() }.getOrDefault(emptyList()) }.mapNotNull(::parse)
+            for ((links, reviews) in aside + found.map { it.second }) {
+                import(ctx, links)
                 // not saved here (the storage is full): then they must not disappear from the other places either
-                if (!ReviewStore.import(ctx, Reviews.merge(theirs.second, fresh.reviews))) throw IOException("reviews.json")
+                if (!ReviewStore.import(ctx, reviews)) throw IOException("reviews.json")
             }
             val myLinks = mine(ctx)
             val myReviews = ReviewStore.book(ctx)
             val done = found.filter { (place, theirs) ->
                 theirs == myLinks to myReviews || runCatching { place.saveLinks(Links.writeMine(myLinks, myReviews)) }.isSuccess
             }.map { it.first }
-            if (done.size == Places.shared(ctx).size) synchronized(this) { if (opened == fresh) opened = Opened() }
             if (done.any { it is ServerPlace }) {
                 // what was changed meanwhile has not been sent yet
                 if (mine(ctx) == myLinks && ReviewStore.book(ctx) == myReviews) p.linksDirty = false
@@ -139,10 +136,20 @@ object LinkStore {
         }
     }
 
+    /** What a links.json says; empty for an empty one, null — it is not one of AppShelf, or damaged. */
+    private fun parse(text: String): Pair<Map<String, LinkEntry>, ReviewBook>? = runCatching { Links.parseMine(text) to Links.parseReviews(text) }.getOrNull()
+
+    /** Remember for the status lines whether the links.json of the [place] cannot be used. */
+    private fun tellBad(p: Prefs, place: Place, bad: Boolean) {
+        if (place is ServerPlace) { if (p.davLinksBad == bad) return; p.davLinksBad = bad }
+        else { if (p.localLinksBad == bad) return; p.localLinksBad = bad }
+        refreshScreen()
+    }
+
     /** When the screen opens: the folder always, because it costs nothing; the server if there is something to send, now and then, or if [force]. */
     internal fun syncDue(ctx: Context, force: Boolean) {
         val p = Prefs(ctx)
-        val server = Places.server(ctx)?.takeIf { force || p.linksDirty || System.currentTimeMillis() - p.linksSynced > 6 * 60 * 60 * 1000L }
+        val server = Places.server(ctx)?.takeIf { force || p.linksDirty || p.davLinksBad || System.currentTimeMillis() - p.linksSynced > 6 * 60 * 60 * 1000L }
         sync(ctx, listOfNotNull(server, Places.sharedFolder(ctx)))
     }
 

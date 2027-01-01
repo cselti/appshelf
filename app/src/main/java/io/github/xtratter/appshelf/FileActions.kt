@@ -110,7 +110,8 @@ private fun MainActivity.applySettings(text: String, passphrase: String?) {
     applyThemeInPlace {}
     val tagsOk = done?.tags != false
     Haptics.play(if (tagsOk) Haptics.Kind.SUCCESS else Haptics.Kind.ERROR)
-    Toast.makeText(this, if (!tagsOk) R.string.st_restored_no_tags else if (done?.pass == true) R.string.st_restored_pass else R.string.st_restored,
+    Toast.makeText(this, if (!tagsOk) R.string.st_restored_no_tags else if (done?.pass == true) R.string.st_restored_pass
+        else if (done?.forgotten == true) R.string.st_restored_login else R.string.st_restored,
         Toast.LENGTH_LONG).show()
     if (limitChanged) SaveChoice.tell(this)
 }
@@ -182,6 +183,7 @@ private fun MainActivity.writeTo(uri: Uri, f: Format, only: Set<String>?, tag: S
             // ready before the file is opened: opening truncates it
             val data = ListFile.write(s, f, ::sourceName).toByteArray()
             contentResolver.openOutputStream(uri, "wt")!!.use { it.write(data) }
+            if (only != null) LocalBackup.changedByHand(this, prefs, fileName(uri))
             null
         } catch (e: Exception) {
             e
@@ -219,9 +221,13 @@ internal fun MainActivity.fileName(uri: Uri): String = try {
     uri.lastPathSegment.orEmpty()
 }
 
-/** On-launch local backup: writes the list if enabled and a local target is configured. */
+/**
+ * On-launch local backup: writes the list if enabled and a local target is configured. Not while a list is being restored: the phone has only
+ * some of its apps then. It is made up for when the list or the page «Restore» is closed.
+ */
 internal fun MainActivity.localBackupOnLaunch() {
     if (!prefs.localOnLaunch || LocalBackup.target(prefs) == null) return
+    if (isDestroyed || restore != null || SaveDialog.restoring(this)) return
     val apps = installed ?: return
     val app = applicationContext
     io.execute { LocalBackup.run(app, onLaunch = true, apps = apps) }

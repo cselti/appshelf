@@ -32,6 +32,8 @@ internal interface Place {
     /** The shared links.json; empty — there is none yet. If that is not known, it throws: nothing may be written then. */
     fun links(): String
     fun saveLinks(text: String)
+    /** Copies of links.json that a sync app has put aside because there were two versions: what only they have would be lost. */
+    fun linksConflicts(): List<String> = emptyList()
 
     /** What went wrong, for the user. */
     fun error(e: Throwable): String
@@ -70,7 +72,14 @@ internal class ServerPlace(private val ctx: Context) : Place {
         return (root.filter { it.dir && it.name != "apk" }.flatMap { files(it.name, dav.list(it.name)) } + files("", root)).filter { isList(it.name) }
     }
 
-    override fun mine() = files(me, dav.list(me)).filter { isList(it.name) }
+    /** A phone that has not sent anything yet has no folder; but if the main folder is not there either, the address is wrong. */
+    override fun mine(): List<PlaceFile> = try {
+        files(me, dav.list(me)).filter { isList(it.name) }
+    } catch (e: WebDav.HttpError) {
+        if (e.code != 404) throw e
+        dav.check()
+        emptyList()
+    }
 
     override fun settings() = dav.list().filter { it.dir }.flatMap { d ->
         runCatching { files(d.name, dav.list(d.name)).filter { it.name == SettingsIO.DAV_FILE } }.getOrDefault(emptyList())

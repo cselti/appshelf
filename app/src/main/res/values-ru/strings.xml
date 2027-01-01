@@ -5,7 +5,7 @@
     <string name="sec_settings">Настройки приложения</string>
     <string name="st_save">Сохранить настройки</string>
     <string name="st_save_sub">В файл или в папку этого телефона на сервере WebDAV</string>
-    <string name="st_save_text">Все настройки AppShelf: сервер WebDAV и расписание, расписание локального сохранения, копии APK, исключённые из списка приложения, каталог, вибрация, тема, вид и порядок списка, показ удалённых приложений, ваши метки (названия, цвета и у каких приложений они стоят) и то, какие приложения и метки выбраны для сохраняемого списка. Свои ссылки, заметки, оценки и избранное синхронизируются отдельно.</string>
+    <string name="st_save_text">Все настройки AppShelf: сервер WebDAV и расписание, расписание локального сохранения, копии APK, исключённые из списка приложения, каталог, вибрация, тема, вид и порядок списка, показ удалённых приложений, ваши метки (названия, цвета и у каких приложений они стоят) и то, какие приложения и метки выбраны для сохраняемого списка. Имя папки этого телефона на сервере не сохраняется. Свои ссылки, заметки, оценки и избранное синхронизируются отдельно.</string>
     <string name="st_with_pass">Включить пароль WebDAV</string>
     <string name="st_pass_warn">Пароль в файле будет зашифрован парольной фразой, которую вы зададите дальше. Запомните её: восстановить фразу нельзя.</string>
     <string name="st_phrase_new_title">Парольная фраза для пароля</string>
@@ -29,6 +29,7 @@
     <string name="st_bad_file">Это не файл настроек AppShelf</string>
     <string name="st_restored">Настройки восстановлены</string>
     <string name="st_restored_pass">Настройки восстановлены, включая пароль WebDAV</string>
+    <string name="st_restored_login">Настройки восстановлены. В них другой сервер или логин — введите пароль к нему в настройках WebDAV</string>
     <string name="sv_save">Сохранить</string>
     <string name="sv_restore">Восстановить</string>
     <string name="sv_list">Список приложений</string>
@@ -234,12 +235,14 @@
     <string name="lb_line_fail">Локальное сохранение: ошибка %1$s — %2$s</string>
     <string name="lb_line_pending">Локальное сохранение: плановое сохранение отложено</string>
     <string name="lb_line_no_dest">Локальное сохранение: расписание включено, но не выбраны папка или файл</string>
+    <string name="lb_line_links">Локальное сохранение: файл links.json в папке повреждён или принадлежит другому приложению, поэтому обмена заметками, оценками, избранным и ссылками нет. Переместите или удалите его.</string>
     <string name="lb_sub_off">Выключено · сохранение списка в файл или папку по расписанию или при открытии</string>
     <string name="lb_sub_manual">%s · только вручную (без расписания)</string>
     <string name="lb_sub_launch">При открытии: %s</string>
     <string name="lb_e_perm">нет доступа — выберите файл или папку заново</string>
     <string name="lb_e_missing">файл или папка не найдены</string>
     <string name="lb_e_open">не удалось открыть файл для записи</string>
+    <string name="lb_e_read">не удалось открыть файл для чтения</string>
     <string name="lb_e_create">не удалось создать %s</string>
     <string name="lb_e_folder">папка недоступна</string>
     <string name="fp_phones">Телефоны в папке сохранений</string>
@@ -475,6 +478,7 @@
     <string name="dav_line_next">WebDAV: следующая отправка %s</string>
     <string name="dav_line_fail">WebDAV: ошибка %1$s — %2$s</string>
     <string name="dav_line_pending">WebDAV: плановая отправка отложена — выполнится, как только будет сеть</string>
+    <string name="dav_line_links">WebDAV: файл links.json на сервере повреждён или принадлежит другому приложению, поэтому обмена заметками, оценками, избранным и ссылками нет. Переместите или удалите его.</string>
     <string name="dav_pick_device">Телефоны на сервере</string>
     <string name="dav_root_files">Другие файлы</string>
     <string name="dav_newest">последняя %s</string>

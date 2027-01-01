@@ -64,8 +64,8 @@ object LocalBackup {
     /** Folder-mode filename for this phone: phones sharing a folder must not overwrite or prune each other's lists. */
     fun baseName(device: String): String = "AppShelf-${phoneName(device)}.json"
 
-    /** Safety copy that exists only while the single kept file [base] is being overwritten. */
-    fun safetyName(base: String): String = base.removeSuffix(".json") + "_new.json"
+    /** Safety copy that exists only while the single kept file [base] is being overwritten. No phone can have this name: [ListFile.safeName] leaves no parentheses. */
+    fun safetyName(base: String): String = base.removeSuffix(".json") + " (new).json"
 
     /** Target filename inside a SAF folder: fixed [base] when keep <= 1, timestamped version otherwise. */
     fun targetFileName(base: String, keep: Int, createdMs: Long, tz: TimeZone = TimeZone.getDefault()): String =
@@ -83,14 +83,22 @@ object LocalBackup {
 
     /**
      * Document IDs of older versions of [base] beyond [keep] that can be pruned. The just [written] document always
-     * stays and takes one slot: after the clock moves back its name may sort as the oldest.
+     * stays and takes one slot: after the clock moves back its name may sort as the oldest. The version called [spare] stays too,
+     * without a slot: see [Prefs.localBefore].
      */
-    fun filesToDelete(children: List<Pair<String, String>>, base: String, keep: Int, written: String): List<String> {
+    fun filesToDelete(children: List<Pair<String, String>>, base: String, keep: Int, written: String, spare: String = ""): List<String> {
         if (keep <= 1) return emptyList()
-        val others = children.filter { it.first != written }
+        val others = children.filter { it.first != written && it.second != spare }
         val oldNames = ListFile.oldVersions(others.map { it.second }, base, keep - 1).toSet()
         return others.filter { it.second in oldNames }.map { it.first }
     }
+
+    /** The lists of this phone in the folder that a save with [keep] versions may replace sooner or later, the newest first. */
+    fun atRisk(children: List<Pair<String, String>>, base: String, keep: Int): List<Pair<String, String>> =
+        children.filter { if (keep <= 1) it.second == base else ListFile.isVersionOf(it.second, base) }.sortedByDescending { it.second }
+
+    /** Has the list [old] apps that [new] lacks? Then it may be what the phone had before it was reset, and the only place that knows them. */
+    fun knowsMore(old: Snapshot, new: Snapshot): Boolean = new.apps.mapTo(HashSet()) { it.pkg }.let { have -> old.apps.any { it.pkg !in have } }
 
     /** Whether [name] is one of the dated versions of [base] that later saves delete. */
     fun mayBePruned(name: String, base: String, keep: Int): Boolean = keep > 1 && ListFile.isVersionOf(name, base)
@@ -169,14 +177,18 @@ object LocalBackup {
         p.localKeep = keep
         p.localShare = share && target == Target.FOLDER
         if (old == null || !old.samePlace(dest(p))) clearStatus(p)
+        p.localLinksBad = false   // the next sync says it again
         releaseUriIfUnused(ctx, p, oldFile)
         releaseUriIfUnused(ctx, p, oldFolder)
     }
 
     private fun clearStatus(p: Prefs) {
         p.localLast = 0L; p.localOk = false; p.localMsg = ""; p.localLastHash = ""; p.localLastDoc = ""
-        p.localLaunchAt = 0L; p.localLaunchDoc = ""
+        p.localLaunchAt = 0L; p.localLaunchDoc = ""; p.localInstalled = 0L; p.localBefore = ""
     }
+
+    /** When AppShelf was installed: tells this installation from an earlier one, whose settings Android's backup may have brought back. */
+    private fun installedAt(ctx: Context): Long = ctx.packageManager.getPackageInfo(ctx.packageName, 0).firstInstallTime
 
     fun scheduledEnabled(p: Prefs): Boolean = target(p) != null && p.localSchedule().repeat != Repeat.OFF
 
@@ -246,16 +258,24 @@ object LocalBackup {
 
     /**
      * Whether [uri] is a file that local backup writes itself: the picked file, or by its name this phone's file, one of its versions
-     * or a file of another phone. Asks the provider for the name: call on a background thread.
+     * or a file of another phone: the name alone does not say that, so it must be in the folder, and not empty, as the system picker makes a new
+     * one. Asks the provider: call on a background thread.
      */
     fun isOwnFile(ctx: Context, p: Prefs, uri: Uri): Boolean {
         val d = dest(p) ?: return false
         if (d.target == Target.FILE && d.uri == uri.toString()) return true
         val name = displayName(ctx, uri)
-        return name == rewrittenFileName(ctx, p) || mayBePruned(ctx, p, name) || isOfOtherPhone(ctx, p, name)
+        return name == rewrittenFileName(ctx, p) || mayBePruned(ctx, p, name) || isOfOtherPhone(ctx, p, name) &&
+            runCatching { folderFiles(ctx, Uri.parse(d.uri), complete = false).any { it.name == name && it.size > 0 } }.getOrDefault(true)
     }
 
-    private fun folderChildren(ctx: Context, treeUri: Uri): List<Pair<String, String>> = folderFiles(ctx, treeUri).map { it.id to it.name }
+    /** The user has overwritten the file [name]. If it is a version of this phone, the next save on launch must not be skipped as unchanged, nor replace it. */
+    fun changedByHand(ctx: Context, p: Prefs, name: String) {
+        if (mayBePruned(ctx, p, name)) { p.localLastHash = ""; p.localLaunchDoc = "" }
+    }
+
+    private fun folderChildren(ctx: Context, treeUri: Uri, complete: Boolean): List<Pair<String, String>> =
+        folderFiles(ctx, treeUri, complete).map { it.id to it.name }
 
     private fun writeFile(ctx: Context, uri: Uri, data: ByteArray): String {
         ctx.contentResolver.openOutputStream(uri, "wt")?.use { it.write(data) }
@@ -263,25 +283,30 @@ object LocalBackup {
         return displayName(ctx, uri).ifEmpty { FILE }
     }
 
-    /** What was written: the label to show and, in folder mode, the new document's ID. */
-    private class Written(val label: String, val docId: String = "")
+    /**
+     * What was written: the label to show and, in folder mode, the new document's ID. [before] — the name of the list from before this
+     * installation that must stay, empty — there is none; null — not known yet, so the next save looks again.
+     */
+    private class Written(val label: String, val docId: String = "", val before: String? = null)
 
     /**
      * Writes into the folder. A new document that could not be written is removed again, so it never counts as a version.
      * [prune] removes versions beyond the limit; [replaces] is an earlier version of the same burst that this one supersedes.
+     * [before] — see [Written]; null — this installation has not saved here yet. Then a list that is already there may be what the user is about to
+     * restore after a reset of the phone: if it has apps that [snap] lacks, a copy of it stays.
      */
-    private fun writeFolder(ctx: Context, d: Dest, prune: Boolean, replaces: String, createdMs: Long, data: ByteArray): Written {
+    private fun writeFolder(ctx: Context, d: Dest, prune: Boolean, replaces: String, snap: Snapshot, data: ByteArray, before: String?): Written {
         val cr = ctx.contentResolver
         val treeUri = Uri.parse(d.uri)
         val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
         fun doc(id: String) = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
-        fun write(uri: Uri, mode: String) = cr.openOutputStream(uri, mode)?.use { it.write(data) }
+        fun write(uri: Uri, mode: String, bytes: ByteArray = data) = cr.openOutputStream(uri, mode)?.use { it.write(bytes) }
             ?: throw IOException(ctx.getString(R.string.lb_e_open))
-        fun create(name: String): Uri {
+        fun create(name: String, bytes: ByteArray = data): Uri {
             val uri = DocumentsContract.createDocument(cr, doc(treeDocId), Format.JSON.mime, name)
                 ?: throw IOException(ctx.getString(R.string.lb_e_create, name))
             try {
-                write(uri, "w")
+                write(uri, "w", bytes)
             } catch (e: Exception) {
                 runCatching { DocumentsContract.deleteDocument(cr, uri) }
                 throw e
@@ -289,9 +314,33 @@ object LocalBackup {
             return uri
         }
 
-        val children = folderChildren(ctx, treeUri)
+        // a dated version needs no complete list: its name is not there yet. The single file would be written a second time without it
+        var whole = d.keep <= 1 || before == null
+        val children = try {
+            folderChildren(ctx, treeUri, whole)
+        } catch (e: IOException) {
+            if (d.keep <= 1 || !whole) throw e
+            whole = false
+            folderChildren(ctx, treeUri, false)
+        }
         val base = baseName(Apps.shortName(ctx))
-        val name = targetFileName(base, d.keep, createdMs)
+        val name = targetFileName(base, d.keep, snap.created)
+        fun text(id: String) = (cr.openInputStream(doc(id)) ?: throw IOException(ctx.getString(R.string.lb_e_read))).use { it.readBytes() }
+        /** Find the list from before this installation; the single file is copied under the name of a version, because it will be overwritten. */
+        fun setAside(): String {
+            for ((id, file) in atRisk(children, base, d.keep).take(5)) {
+                val bytes = text(id)
+                val old = runCatching { ListFile.read(bytes.toString(Charsets.UTF_8)) }.getOrNull() ?: continue
+                if (!knowsMore(old, snap)) continue
+                if (d.keep > 1) return file
+                val copy = ListFile.versionName(base, old.created)
+                if (findExistingDocId(children, copy) == null) create(copy, bytes)
+                return copy
+            }
+            return ""
+        }
+        // where nothing is overwritten now, a list that cannot be read must not stop the save
+        val kept = before ?: if (d.keep <= 1) setAside() else if (whole) runCatching { setAside() }.getOrNull() else null
         val existingId = findExistingDocId(children, name)
         var safety = findExistingDocId(children, safetyName(base))?.let { doc(it) }
         val docUri = if (existingId == null) create(name) else {
@@ -305,16 +354,17 @@ object LocalBackup {
         safety?.let { runCatching { DocumentsContract.deleteDocument(cr, it) } }
 
         val docId = DocumentsContract.getDocumentId(docUri)
-        if (prune && d.keep > 1) runCatching {
+        // not before it is known which older list must stay
+        if (prune && d.keep > 1 && kept != null) runCatching {
             // Best effort: the backup itself has succeeded
             val replaced = children.filter { it.first == replaces && it.first != docId }.map { it.first }
             replaced.forEach { runCatching { DocumentsContract.deleteDocument(cr, doc(it)) } }
-            for (oldId in filesToDelete(folderChildren(ctx, treeUri), base, d.keep, docId))
+            for (oldId in filesToDelete(folderChildren(ctx, treeUri, false), base, d.keep, docId, kept))
                 runCatching { DocumentsContract.deleteDocument(cr, doc(oldId)) }
         }
         val actualName = displayName(ctx, docUri).ifEmpty { name }
         val folder = folderDisplayName(ctx, treeUri)
-        return Written(if (folder.isNotEmpty()) "$folder/$actualName" else actualName, docId)
+        return Written(if (folder.isNotEmpty()) "$folder/$actualName" else actualName, docId, kept)
     }
 
     /** Whether the last saved version is still in the folder: the user may have deleted it, or access may be gone. */
@@ -334,8 +384,23 @@ object LocalBackup {
      * [once] saves to a destination that is not confirmed yet ("Save now" in the dialog): nothing is pruned, and the
      * saved settings and the status of another destination stay as they are.
      */
-    @Synchronized
     fun run(ctx: Context, scheduled: Boolean = false, onLaunch: Boolean = false, apps: List<AppInfo>? = null, once: Dest? = null): Result {
+        val r = save(ctx, scheduled, onLaunch, apps, once)
+        // Outside the lock, and only a scheduled run waits for it: another sync may be waiting for the server. On launch the folder is synced anyway
+        if (r.ok && !r.skipped && once == null && !onLaunch) {
+            val app = ctx.applicationContext
+            if (scheduled) share(app) else Thread { share(app) }.start()
+        }
+        return r
+    }
+
+    /** Share links, notes, ratings and favourites through the folder, if the user wants it. */
+    private fun share(ctx: Context) {
+        Places.sharedFolder(ctx)?.let { folder -> runCatching { LinkStore.sync(ctx, listOf(folder)) } }
+    }
+
+    @Synchronized
+    private fun save(ctx: Context, scheduled: Boolean, onLaunch: Boolean, apps: List<AppInfo>?, once: Dest?): Result {
         val p = Prefs(ctx)
         val d = once ?: dest(p) ?: return Result(false, ctx.getString(R.string.lb_no_dest), false)
         if (scheduled && !p.localPending) return Result(true, p.localMsg, false, skipped = true)
@@ -343,6 +408,8 @@ object LocalBackup {
         var writtenDoc = ""
         var launchAt = 0L
         var launchDoc = ""
+        val installed = installedAt(ctx)
+        var before: String? = null
         val r = try {
             val snap = Apps.snapshot(ctx, apps ?: Apps.load(ctx).also { HistoryStore.look(ctx, it) }, p)
             // an empty list would replace a good one
@@ -360,9 +427,11 @@ object LocalBackup {
             val data = ListFile.write(snap, Format.JSON).toByteArray(Charsets.UTF_8)
             val w = when (d.target) {
                 Target.FILE -> Written(writeFile(ctx, Uri.parse(d.uri), data))
-                Target.FOLDER -> writeFolder(ctx, d, prune = once == null, if (burst) p.localLaunchDoc else "", snap.created, data)
+                Target.FOLDER -> writeFolder(ctx, d, prune = once == null, if (burst) p.localLaunchDoc else "", snap, data,
+                    p.localBefore.takeIf { p.localInstalled == installed && d.samePlace(dest(p)) })
             }
             writtenDoc = w.docId
+            before = w.before
             launchAt = snap.created
             launchDoc = if (burst) w.docId else ""
             p.lastSaved = snap.created
@@ -376,6 +445,8 @@ object LocalBackup {
         if (d.samePlace(saved)) {
             p.localPending = nextPendingAfterRun(p.localPending, r.ok, r.retry)
             if (r.ok) {
+                // a save that is not confirmed yet prunes nothing, and the next one looks again
+                before?.takeIf { once == null }?.let { p.localBefore = it; p.localInstalled = installed }
                 if (d == saved) { p.localLastHash = hash; p.localLastDoc = writtenDoc }
                 if (onLaunch) { p.localLaunchAt = launchAt; p.localLaunchDoc = launchDoc }
             }
@@ -383,7 +454,6 @@ object LocalBackup {
             p.localOk = r.ok
             p.localMsg = r.message
         }
-        if (r.ok && once == null) Places.sharedFolder(ctx)?.let { folder -> runCatching { LinkStore.sync(ctx, listOf(folder)) } }
         refreshScreen()
         return r
     }
@@ -401,6 +471,7 @@ object LocalBackup {
         if (!hasTarget && p.localSchedule().repeat != Repeat.OFF) return ctx.getString(R.string.lb_line_no_dest) to true
         if (p.localLast > 0 && !p.localOk && hasTarget)
             return ctx.getString(R.string.lb_line_fail, timeFmt.format(Date(p.localLast)), p.localMsg) to true
+        if (hasTarget && p.localShare && p.localLinksBad) return ctx.getString(R.string.lb_line_links) to true
         if (p.localPending && scheduledEnabled(p))
             return ctx.getString(R.string.lb_line_pending) to false
         val next = p.localNext.takeIf { scheduledEnabled(p) && it > 0 } ?: return null

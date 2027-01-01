@@ -116,7 +116,10 @@ object ListEditDialog {
                 // everything is ready before the file is opened: opening truncates it
                 val data = ListFile.write(dated, format, a::sourceName).toByteArray()
                 when (to) {
-                    is ListOrigin.File -> a.contentResolver.openOutputStream(Uri.parse(to.uri), "wt")!!.use { it.write(data) }
+                    is ListOrigin.File -> {
+                        a.contentResolver.openOutputStream(Uri.parse(to.uri), "wt")!!.use { it.write(data) }
+                        LocalBackup.changedByHand(a, a.prefs, to.name)
+                    }
                     is ListOrigin.Server -> Sync.dav(Prefs(a)).put(to.path, data, format.mime)
                 }
                 null

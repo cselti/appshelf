@@ -12,7 +12,7 @@ class PlaceTest {
     private val conflict = ".sync-conflict-20261231-210000-ABCDEFG.json"
 
     @Test fun everyFileOfTheLocalBackupBelongsToItsPhone() {
-        for (device in listOf("POCO F3", "Pixel 8", "SM-G991B", "Мой телефон", "Anna_s phone", "a.b-c_d", "x".repeat(80))) {
+        for (device in listOf("POCO F3", "Pixel 8", "SM-G991B", "Мой телефон", "Anna_s phone", "a.b-c_d", "x".repeat(80), "Pixel_new", "Pixel new")) {
             val base = LocalBackup.baseName(device)
             val phone = LocalBackup.phoneName(device)
             assertEquals(phone, FolderFiles.phone(base))
@@ -21,6 +21,11 @@ class PlaceTest {
             assertEquals(phone, FolderFiles.phone(LocalBackup.safetyName(base)))
             assertTrue(FolderFiles.isList(base))
         }
+    }
+
+    @Test fun noPhoneHasTheNameOfASafetyCopy() {
+        for (device in listOf("Pixel_new", "Pixel/new", "Pixel (new)", "Pixel new"))
+            assertTrue(device, LocalBackup.baseName(ListFile.safeName(device)) != LocalBackup.safetyName(LocalBackup.baseName("Pixel")))
     }
 
     @Test fun aVersionSaysWhenItWasSaved() {
@@ -34,7 +39,8 @@ class PlaceTest {
         val ms = 1_798_750_000_000
         for (name in listOf(ListFile.fileName(ms, Format.JSON), ListFile.fileName(ms, Format.CSV), ListFile.fileName(ms, Format.JSON, selection = true),
             ListFile.fileName(ms, Format.JSON, tag = "Games"), "AppShelf.json", "AppShelf_2026-12-31_210000.json", "AppShelf-2026-12-28 (1).json",
-            "AppShelf-POCO F3_2026-12-31_210000-edited.json", "AppShelf-POCO F3-edited (1).json", "old.csv")) {
+            "AppShelf-POCO F3_2026-12-31_210000-edited.json", "AppShelf-POCO F3-edited (1).json", "AppShelf-edited.json", "AppShelf-edited (1).json", "AppShelf-POCO F3 (1).json",
+            "AppShelf-POCO F3_2026-12-31_210000 (1).json", "AppShelf-POCO F3 (conflicted copy 2026-12-31 210000).json", "old.csv")) {
             assertNull(name, FolderFiles.phone(name))
             assertTrue(name, FolderFiles.isList(name))
         }
@@ -52,6 +58,16 @@ class PlaceTest {
         assertNull(FolderFiles.phone("AppShelf-POCO F3_2026-12-31_210000$conflict"))
         assertTrue(FolderFiles.isList("AppShelf-POCO F3$conflict"))
         assertNull(FolderFiles.settingsPhone("AppShelf-settings-POCO F3$conflict"))
+    }
+
+    @Test fun linksJsonIsFoundInAnyCaseAndItsConflictCopiesToo() {
+        fun file(name: String) = FolderFile(name, name, 0, 0)
+        assertEquals("Links.json", FolderFiles.find(listOf(file("old.json"), file("Links.json")), FolderFiles.LINKS)?.name)
+        assertEquals("the exact name first", "links.json", FolderFiles.find(listOf(file("Links.json"), file("links.json")), FolderFiles.LINKS)?.name)
+        assertNull(FolderFiles.find(listOf(file("links (1).json")), FolderFiles.LINKS))
+        assertFalse(FolderFiles.isList("Links.json"))
+        assertTrue(FolderFiles.isLinksConflict("links$conflict"))
+        for (name in listOf("links.json", "AppShelf-POCO F3$conflict")) assertFalse(name, FolderFiles.isLinksConflict(name))
     }
 
     @Test fun settingsAreFoundByTheNameTheyAreSavedUnder() {

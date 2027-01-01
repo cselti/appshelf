@@ -91,8 +91,8 @@ object HistoryDialog {
         Thread {
             val mark = HistoryStore.mark()
             val (lists, errors) = ask(places) { versions(it) }
-            // with a place missing, the rest is still worth adding
-            val told = if (errors.size == places.size) emptyList() else listOf(runCatching { HistoryStore.add(a, lists, mark) }
+            // with a place missing nothing is added: the rest may date an uninstall too late, and the time of an entry never changes again
+            val told = if (errors.isNotEmpty()) emptyList() else listOf(runCatching { HistoryStore.add(a, lists, mark) }
                 .fold({ a.getString(R.string.hi_loaded, lists.size, it) }, { it.message ?: it.javaClass.simpleName }))
             a.ui {
                 button.isEnabled = true

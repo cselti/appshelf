@@ -6,7 +6,7 @@
     <string name="sec_settings">App settings</string>
     <string name="st_save">Save settings</string>
     <string name="st_save_sub">To a file or to this phone\'s folder on the WebDAV server</string>
-    <string name="st_save_text">All AppShelf settings: WebDAV server and schedule, local backup schedule, APK backups, apps left out of the list, catalog, vibration, theme, list view and order, uninstalled apps in the list, your tags (names, colours and which apps have them) and which apps and tags are chosen for the saved list. Your links, notes, ratings and favourites are synced separately.</string>
+    <string name="st_save_text">All AppShelf settings: WebDAV server and schedule, local backup schedule, APK backups, apps left out of the list, catalog, vibration, theme, list view and order, uninstalled apps in the list, your tags (names, colours and which apps have them) and which apps and tags are chosen for the saved list. Not the name of this phone\'s folder on the server. Your links, notes, ratings and favourites are synced separately.</string>
     <string name="st_with_pass">Include the WebDAV password</string>
     <string name="st_pass_warn">The password is stored in the file encrypted with a passphrase you choose next — remember it, it cannot be recovered.</string>
     <string name="st_phrase_new_title">Passphrase for the password</string>
@@ -30,6 +30,7 @@
     <string name="st_bad_file">This is not an AppShelf settings file</string>
     <string name="st_restored">Settings restored</string>
     <string name="st_restored_pass">Settings restored, including the WebDAV password</string>
+    <string name="st_restored_login">Settings restored. They are for another server or login, so enter its password in the WebDAV settings</string>
     <string name="sv_save">Save</string>
     <string name="sv_restore">Restore</string>
     <string name="sv_list">App list</string>
@@ -233,12 +234,14 @@
     <string name="lb_line_fail">Local backup: failed %1$s — %2$s</string>
     <string name="lb_line_pending">Local backup: scheduled backup is pending</string>
     <string name="lb_line_no_dest">Local backup: scheduled, but no folder or file is chosen</string>
+    <string name="lb_line_links">Local backup: links.json in the folder is damaged or from another app, so notes, ratings, favourites and links are not shared. Move or delete it.</string>
     <string name="lb_sub_off">Off · save the list to a file or folder on a schedule or on launch</string>
     <string name="lb_sub_manual">%s · manual only (no schedule)</string>
     <string name="lb_sub_launch">On launch: %s</string>
     <string name="lb_e_perm">no access — choose the file or folder again</string>
     <string name="lb_e_missing">file or folder not found</string>
     <string name="lb_e_open">could not open file for writing</string>
+    <string name="lb_e_read">could not open file for reading</string>
     <string name="lb_e_create">could not create %s</string>
     <string name="lb_e_folder">folder is not available</string>
     <string name="fp_phones">Phones in the backup folder</string>
@@ -477,6 +480,7 @@
     <string name="dav_line_next">WebDAV: next %s</string>
     <string name="dav_line_fail">WebDAV: failed %1$s — %2$s</string>
     <string name="dav_line_pending">WebDAV: the scheduled send is pending — it will go as soon as the network allows</string>
+    <string name="dav_line_links">WebDAV: links.json on the server is damaged or from another app, so notes, ratings, favourites and links are not shared. Move or delete it.</string>
     <string name="dav_pick_device">Phones on the server</string>
     <string name="dav_root_files">Other files</string>
     <string name="dav_newest">newest %s</string>

@@ -21,19 +21,14 @@ enum class LinkKind(val title: Int, val obtainium: Boolean = false) {
 /** The user's own links of one app; an empty list — removed. */
 data class LinkEntry(override val updated: Long, val links: List<Link>) : Entry
 
-/**
- * What opened lists have brought without a date (CSV) and the server does not have yet. In a sync it is newer than what
- * the server has without a date: that is from a list opened earlier, or from another phone.
- */
-data class Opened(val links: Map<String, LinkEntry> = emptyMap(), val reviews: ReviewBook = ReviewBook()) {
-    /** Also with the list [s], opened now. */
-    fun plus(s: Snapshot) = Opened(Entry.merge(links, s.links.filterValues { it.updated == 0L }), Reviews.merge(reviews, s.reviews.undated()))
-}
-
 /** Ссылки: тип, короткая подпись, слияние, файлы. Без Android-зависимостей — проверяется unit-тестами. */
 object Links {
     private const val MINE = "AppShelf-links"
     private const val CATALOG = "AppShelf-sources"
+
+    /** The [links] of a list opened [now], those without a date with one: see [Entry.opened]. [mine] are the links of this phone. */
+    fun opened(links: Map<String, LinkEntry>, mine: Map<String, LinkEntry>, now: Long): Map<String, LinkEntry> =
+        links.mapValues { (pkg, e) -> if (e.updated > 0) e else e.copy(updated = Entry.opened(mine[pkg], now)) }
 
     private fun host(url: String) = Regex("^[a-zA-Z]+://([^/?#:]+)").find(url.trim())?.groupValues?.get(1)?.lowercase()?.removePrefix("www.").orEmpty()
 

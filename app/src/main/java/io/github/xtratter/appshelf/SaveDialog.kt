@@ -70,8 +70,13 @@ object SaveDialog {
     }
 
     internal fun closed(p: Page) {
-        if (page === p) page = null
+        if (page !== p) return
+        page = null
+        if (p.kind == Kind.RESTORE) p.a.localBackupOnLaunch()   // it has waited, see [restoring]
     }
+
+    /** Is the page «Restore» open? Then this phone may be about to get its apps back, and a save would replace the list that has them. */
+    internal fun restoring(a: MainActivity) = page?.let { it.a === a && it.kind == Kind.RESTORE } == true
 
     // ---------- when the screen is recreated ----------
 
@@ -529,10 +534,11 @@ internal class Page(val a: MainActivity, val kind: SaveDialog.Kind) {
         hero(R.string.h_rs_file) {
             addView(text(a.getString(R.string.rs_text), 14.5f, Ui.onHero), top(8f))
             wide(R.drawable.ic_restore, R.string.rs_open_file, true, R.string.h_rs_file, 16f, loaded) { a.openList() }
-            Places.folder(a)?.let { place ->
+            if (Places.folder(a) != null) {
                 val reading = asking == Ask.FOLDER_LISTS
                 wide(R.drawable.ic_folder, if (reading) R.string.fp_reading else R.string.rs_open_folder, false, R.string.h_rs_folder, 10f, loaded && !reading, "folder") {
-                    ask(Ask.FOLDER_LISTS) { ServerLists.open(a, place, it) }
+                    // asked for now: the user may have chosen another folder since the page was drawn
+                    Places.folder(a)?.let { place -> ask(Ask.FOLDER_LISTS) { ServerLists.open(a, place, it) } }
                 }
             }
             // the way to a list from the old phone, so it is there on a new one too, before the server is set up
