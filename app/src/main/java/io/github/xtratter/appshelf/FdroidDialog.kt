@@ -33,7 +33,7 @@ object FdroidDialog {
         val text = a.getString(R.string.fd_text) + if (have.isEmpty()) "" else "\n\n" + a.getString(R.string.fd_have, FdroidCategories.day(a), have.size)
         val b = AlertDialog.Builder(a).setTitle(R.string.fd_title).setMessage(text)
             .setPositiveButton(if (have.isEmpty()) R.string.fd_go else R.string.fd_update) { _, _ -> download(a) }
-            .setNegativeButton(android.R.string.cancel) { _, _ -> back(a) }
+            .setNegativeButton(R.string.cancel) { _, _ -> back(a) }
         if (have.isNotEmpty()) b.setNeutralButton(R.string.fd_remove) { _, _ ->
             FdroidCategories.remove(a)
             a.refresh()
@@ -82,7 +82,7 @@ object FdroidDialog {
                 }
                 if (e != null) Haptics.play(Haptics.Kind.ERROR)
                 if (e != null && waiting) AlertDialog.Builder(host).setTitle(R.string.fd_title).setMessage(text)
-                    .setPositiveButton(android.R.string.ok, null)
+                    .setPositiveButton(R.string.ok, null)
                     .show().also { Ui.glassDialog(it) }
                 else Toast.makeText(host, text, Toast.LENGTH_LONG).show()
                 if (e == null && waiting) back(host)

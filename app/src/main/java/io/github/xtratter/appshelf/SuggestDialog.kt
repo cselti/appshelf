@@ -84,7 +84,7 @@ object SuggestDialog {
         box.addView(rows, kit.gap(6f))
         val dialog = AlertDialog.Builder(a).setView(ScrollView(a).apply { addView(box) })
             .setPositiveButton(R.string.sg_add) { _, _ -> TagDialogs.assign(a, done) { b, now -> Suggest.apply(b, chosen(), now) } }
-            .setNegativeButton(android.R.string.cancel) { _, _ -> done() }
+            .setNegativeButton(R.string.cancel) { _, _ -> done() }
             .create()
 
         fun fill() {

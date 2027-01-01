@@ -76,10 +76,20 @@ class AppSortTest {
     @Test fun savedListsOfferOnlyWhatTheyHave() {
         val apps = listOf(app("a", at("2026-05-02 10:00"), at("2026-06-02 10:00"), 5), app("b"))
         fun offered(f: Format) = AppSort.offered(ListFile.read(ListFile.write(Snapshot(1, "phone", apps), f)).apps)
-        assertEquals(AppOrder.entries, AppSort.offered(apps))
+        assertEquals("only uninstalled apps have the date of the uninstall", AppOrder.entries - AppOrder.UNINSTALLED, AppSort.offered(apps))
         assertEquals(listOf(AppOrder.NAME, AppOrder.INSTALLED, AppOrder.UPDATED), offered(Format.JSON))
         assertEquals(listOf(AppOrder.NAME, AppOrder.INSTALLED), offered(Format.CSV))
         assertEquals(listOf(AppOrder.NAME), AppSort.offered(ListFile.read("package\norg.a\norg.b\n").apps))
         assertEquals(listOf(AppOrder.NAME), AppSort.offered(emptyList()))
+    }
+
+    @Test fun uninstalledAppsHaveAnOrderOfTheirOwn() {
+        val apps = listOf(app("a").copy(uninstalled = at("2026-11-02 10:00")), app("b").copy(uninstalled = at("2026-12-02 10:00"), noticed = true),
+            app("c", at("2026-05-02 10:00")).copy(uninstalled = at("2026-12-02 10:00")))
+        assertEquals("bca", names(apps, AppOrder.UNINSTALLED))
+        assertEquals(listOf(AppOrder.NAME, AppOrder.INSTALLED, AppOrder.UNINSTALLED), AppSort.offered(apps))
+        assertEquals(listOf("December 2026", null, "November 2026"), headings(AppSort.sorted(apps, AppOrder.UNINSTALLED), AppOrder.UNINSTALLED))
+        val odd = AppInfo("a", "a", uninstalled = 5, noticed = true, archived = true)
+        for (f in Format.entries) assertEquals("nothing of it gets into a file", ListFile.write(Snapshot(1, "phone", listOf(AppInfo("a", "a"))), f), ListFile.write(Snapshot(1, "phone", listOf(odd)), f))
     }
 }

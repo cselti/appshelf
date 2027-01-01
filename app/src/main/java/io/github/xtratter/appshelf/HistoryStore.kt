@@ -12,8 +12,8 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -22,12 +22,14 @@ import java.io.File
 /**
  * Where the history is kept: the database history.db, only on this phone. The table «events» has the entries, «apps» every app as
  * the last look saw it. A look compares the phone with «apps» and not with the entries, so deleted entries do not come back.
+ * «forgotten» has the uninstalled apps that the user does not want in the app list; an app leaves it when it is installed again.
+ * «kept» has the uninstalled apps that Android still has without their APK, see [History.kept].
  * What counts as an event is decided in [History].
  *
  * After EventLog.kt of Zero Apps (https://github.com/AbsoluteXYZero/ZeroApps), whose log comes from Installalogs
  * (https://github.com/seoulcodingcafe/Installalogs); both GPL-3.0-or-later.
  *
- * Reading and writing the entries uses the disk: not for the main thread. [has], [watch], [unwatch], [mark] and [ensure] do not.
+ * Reading and writing the entries uses the disk: not for the main thread. [has], [gone], [isForgotten], [watch], [unwatch], [mark] and [ensure] do not.
  */
 object HistoryStore {
     /** The daily look; the other numbers are in [Sync] and [LocalBackup]. */
@@ -37,12 +39,16 @@ object HistoryStore {
     /** When the last look was. */
     private const val LOOKED = "CREATE TABLE looked (id INTEGER PRIMARY KEY, time INTEGER NOT NULL)"
 
+    private const val FORGOTTEN = "CREATE TABLE forgotten (pkg TEXT PRIMARY KEY NOT NULL)"
+
+    private const val KEPT = "CREATE TABLE kept (pkg TEXT PRIMARY KEY NOT NULL)"
+
     private var helper: Helper? = null
     private val main = Handler(Looper.getMainLooper())
 
     private fun oldFile(ctx: Context) = File(ctx.filesDir, "history.json")
 
-    private class Helper(private val ctx: Context) : SQLiteOpenHelper(ctx, "history.db", null, 2) {
+    private class Helper(private val ctx: Context) : SQLiteOpenHelper(ctx, "history.db", null, 4) {
         /** history.json is there but cannot be read. */
         var damaged = false
 
@@ -56,6 +62,8 @@ object HistoryStore {
             db.execSQL("CREATE TABLE apps (pkg TEXT PRIMARY KEY NOT NULL, label TEXT NOT NULL, version TEXT NOT NULL, code INTEGER NOT NULL, " +
                 "installer TEXT NOT NULL, initiator TEXT NOT NULL, installed INTEGER NOT NULL, updated INTEGER NOT NULL)")
             db.execSQL(LOOKED)
+            db.execSQL(FORGOTTEN)
+            db.execSQL(KEPT)
             val file = oldFile(ctx)
             if (!file.exists()) return
             val text = file.readText()
@@ -64,7 +72,11 @@ object HistoryStore {
             for (a in old.known.values) put(db, a)
         }
 
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) { if (oldVersion < 2) db.execSQL(LOOKED) }
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            if (oldVersion < 2) db.execSQL(LOOKED)
+            if (oldVersion < 3) db.execSQL(FORGOTTEN)
+            if (oldVersion < 4) db.execSQL(KEPT)
+        }
     }
 
     private fun db(ctx: Context): SQLiteDatabase {
@@ -128,7 +140,48 @@ object HistoryStore {
     /** Is there anything about the app [pkg]? Does not read the disk; false until the first look after the start. */
     fun has(pkg: String): Boolean = pkgs?.contains(pkg) == true
 
-    private fun remember(db: SQLiteDatabase) { pkgs = db.rawQuery("SELECT DISTINCT pkg FROM events", null).all { it.getString(0) }.toHashSet() }
+    /** The uninstalled apps for the app list ([History.gone]); the same object until something changes. Null — not read yet. */
+    @Volatile var gone: List<AppInfo>? = null
+        private set
+
+    @Volatile private var forgotten: Set<String> = emptySet()
+
+    /** Has the user taken the uninstalled app [pkg] off the app list? */
+    fun isForgotten(pkg: String): Boolean = pkg in forgotten
+
+    /** Keep in memory what the screen asks for. [pkgs] comes last: it says that all of it is there. */
+    private fun remember(ctx: Context, db: SQLiteDatabase) {
+        val all = db.rawQuery("SELECT DISTINCT pkg FROM events", null).all { it.getString(0) }.toHashSet()
+        val without = names(db, "forgotten")
+        // only of apps that were ever uninstalled: the updates of the others can be very many
+        gone = History.gone(db.rawQuery(EVENT + "WHERE pkg IN (SELECT pkg FROM events WHERE kind = ?) ORDER BY time DESC, id DESC",
+            arrayOf(History.Kind.UNINSTALLED.name)).all(::event), without).map { withArchive(ctx, it) }
+        forgotten = without
+        pkgs = all
+    }
+
+    /** [remember] after something was written. That is done then, so a failure here only means to read again the next time. */
+    private fun refresh(ctx: Context, db: SQLiteDatabase, always: Boolean = true) {
+        val old = gone
+        try { remember(ctx, db) } catch (e: Exception) { Log.w("AppShelf", "history: not read again", e); pkgs = null }
+        if (always || gone != old) changed() else gone = old
+    }
+
+    /** The packages in [table], «forgotten» or «kept». */
+    private fun names(db: SQLiteDatabase, table: String): Set<String> = db.rawQuery("SELECT pkg FROM $table", null).all { it.getString(0) }.toHashSet()
+
+    private fun row(pkg: String) = ContentValues().apply { put("pkg", pkg) }
+
+    /** Read what [has] and [gone] tell, unless it is known already: before the first look, which takes longer. */
+    @Synchronized
+    fun prepare(ctx: Context) {
+        if (pkgs == null) try { remember(ctx, db(ctx)) } catch (e: Exception) { Log.w("AppShelf", "history: not read", e) }
+    }
+
+    /** How many entries each app has. */
+    @Synchronized
+    fun counts(ctx: Context): Map<String, Int> =
+        db(ctx).rawQuery("SELECT pkg, COUNT(*) FROM events GROUP BY pkg", null).all { it.getString(0) to it.getInt(1) }.toMap()
 
     // ---------- open windows; only for the main thread ----------
 
@@ -161,23 +214,33 @@ object HistoryStore {
         val byPkg = all.mapTo(HashSet()) { it.pkg }
         // apps on a card that is not there are not uninstalled: nothing is said about them until it is back
         val known = db.rawQuery(APP, null).all(::app).filter { it.pkg in byPkg || !isAway(ctx, it.pkg) }.associateBy { it.pkg }
-        val gone = db.rawQuery("SELECT pkg, MAX(time) FROM events WHERE kind = ? GROUP BY pkg", arrayOf(History.Kind.UNINSTALLED.name))
+        val uninstalls = db.rawQuery("SELECT pkg, MAX(time) FROM events WHERE kind = ? GROUP BY pkg", arrayOf(History.Kind.UNINSTALLED.name))
             .all { it.getString(0) to it.getLong(1) }.toMap()
         val looked = db.rawQuery("SELECT time FROM looked", null).all { it.getLong(0) }.firstOrNull() ?: 0
         val now = System.currentTimeMillis()
-        val found = History.find(known, all, gone, now, looked) { info(ctx, it)?.lastUpdateTime }
-        if (pkgs == null) remember(db)
+        val found = History.find(known, all, uninstalls, now, looked) { info(ctx, it)?.lastUpdateTime }
+        val without = names(db, "forgotten")
+        val back = History.back(without, byPkg) { info(ctx, it) != null }
+        prepare(ctx)
+        val before = names(db, "kept")
+        // one of them may have been installed and archived since the last look: nothing else tells that
+        val uninstalled = (gone.orEmpty() + without.map { AppInfo(it, it, uninstalled = 1) }).map { withArchive(ctx, it) }
+        val kept = History.kept(before, found.missing, uninstalled, byPkg) { isKept(ctx, it) }
         db.beginTransaction()
         try {
             for (e in found.events) insert(db, e)
             for (a in found.changed) put(db, a)
             for (pkg in found.missing) db.delete("apps", "pkg = ?", arrayOf(pkg))
+            for (pkg in back) db.delete("forgotten", "pkg = ?", arrayOf(pkg))
+            for (pkg in before - kept) db.delete("kept", "pkg = ?", arrayOf(pkg))
+            for (pkg in kept - before) db.replaceOrThrow("kept", null, row(pkg))
             db.replaceOrThrow("looked", null, ContentValues().apply { put("id", 1); put("time", now) })
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
-        if (found.events.isNotEmpty()) { remember(db); changed() }
+        // without news an app may still have been archived since, or got back and archived again
+        refresh(ctx, db, always = found.events.isNotEmpty() || back.isNotEmpty())
         Log.d("AppShelf", "history: ${found.events.size} new entries, ${found.waiting} apps left for the next look, ${System.currentTimeMillis() - now} ms")
     }
 
@@ -192,17 +255,23 @@ object HistoryStore {
         val known = db.rawQuery(APP + "WHERE pkg = ?", arrayOf(pkg)).all(::app).firstOrNull()
         if (known == null && isSystem(ctx, pkg)) return
         val last = db.rawQuery(EVENT + "WHERE pkg = ? ORDER BY time DESC, id DESC LIMIT 1", arrayOf(pkg)).all(::event).firstOrNull()
-        val e = History.removed(pkg, known, last, time, back = info(ctx, pkg)?.firstInstallTime ?: 0) ?: return
+        val kept = pkg in names(db, "kept")
+        val e = History.removed(pkg, known, last, time, back = info(ctx, pkg)?.firstInstallTime ?: 0, kept = kept)
+        if (e == null && !kept) return
         db.beginTransaction()
         try {
-            if (e.id > 0) db.update("events", values(e), "id = ?", arrayOf(e.id.toString())) else insert(db, e)
-            db.delete("apps", "pkg = ?", arrayOf(pkg))
+            db.delete("kept", "pkg = ?", arrayOf(pkg))
+            if (e != null && e.id > 0) db.update("events", values(e), "id = ?", arrayOf(e.id.toString()))
+            if (e != null && e.id == 0L) {
+                insert(db, e)
+                db.delete("forgotten", "pkg = ?", arrayOf(pkg))   // it was there again, even if no look has seen it
+            }
+            if (e != null) db.delete("apps", "pkg = ?", arrayOf(pkg))
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
-        remember(db)
-        changed()
+        refresh(ctx, db)
     }
 
     /** What the user has deleted since the app was started: packages, null — everything. */
@@ -230,8 +299,7 @@ object HistoryStore {
         } finally {
             db.endTransaction()
         }
-        remember(db)
-        changed()
+        refresh(ctx, db)
         return events.size
     }
 
@@ -240,11 +308,40 @@ object HistoryStore {
     fun delete(ctx: Context, pkg: String? = null): Boolean = try {
         if (pkg == null) db(ctx).delete("events", null, null) else db(ctx).delete("events", "pkg = ?", arrayOf(pkg))
         deleted += pkg
-        remember(db(ctx))
-        changed()
+        refresh(ctx, db(ctx))
         true
-    } catch (e: SQLiteException) {
+    } catch (e: Exception) {
         Log.w("AppShelf", "history: not deleted", e)
+        false
+    }
+
+    /**
+     * Take the uninstalled apps [pkgs] off the app list until they have been installed again; with [entries] their history is deleted too.
+     * False — it could not be written, and nothing has changed.
+     */
+    @Synchronized
+    fun forget(ctx: Context, pkgs: Collection<String>, entries: Boolean): Boolean = writeForgotten(ctx, pkgs) { db, pkg ->
+        db.replaceOrThrow("forgotten", null, row(pkg))
+        if (entries) db.delete("events", "pkg = ?", arrayOf(pkg))
+    }.also { if (it && entries) deleted += pkgs }
+
+    /** Undo [forget] for the app [pkg]; deleted entries do not come back. */
+    @Synchronized
+    fun recall(ctx: Context, pkg: String): Boolean = writeForgotten(ctx, listOf(pkg)) { db, p -> db.delete("forgotten", "pkg = ?", arrayOf(p)) }
+
+    private fun writeForgotten(ctx: Context, pkgs: Collection<String>, write: (SQLiteDatabase, String) -> Unit): Boolean = try {
+        val db = db(ctx)
+        db.beginTransaction()
+        try {
+            for (pkg in pkgs) write(db, pkg)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        refresh(ctx, db)
+        true
+    } catch (e: Exception) {   // a damaged database is closed in between, and then ending the transaction fails in another way
+        Log.w("AppShelf", "history: not forgotten", e)
         false
     }
 
@@ -265,6 +362,30 @@ object HistoryStore {
         ctx.packageManager.getApplicationInfo(pkg, PackageManager.MATCH_UNINSTALLED_PACKAGES).flags and away == away
     } catch (e: PackageManager.NameNotFoundException) {
         false
+    }
+
+    /** Is the app [pkg] not installed, but Android still has it: archived, or uninstalled without its data? */
+    private fun isKept(ctx: Context, pkg: String): Boolean = info(ctx, pkg) == null && try {
+        ctx.packageManager.getApplicationInfo(pkg, PackageManager.MATCH_UNINSTALLED_PACKAGES)
+        true
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
+    }
+
+    /**
+     * The uninstalled app [a] as it is if Android has only archived it (Android 15 and later): without its APK, but with its data and icon. The history takes that for
+     * an uninstall, and it was not told when it happened, but Android knows.
+     */
+    fun withArchive(ctx: Context, a: AppInfo): AppInfo {
+        if (Build.VERSION.SDK_INT < 35 || a.uninstalled == 0L) return a
+        return try {
+            val p = ctx.packageManager.getPackageInfo(a.pkg, PackageManager.PackageInfoFlags.of(PackageManager.MATCH_ARCHIVED_PACKAGES))
+            if (p.applicationInfo?.isArchived != true) return a
+            val time = p.archiveTimeMillis
+            if (time > 0) a.copy(archived = true, uninstalled = time, noticed = false) else a.copy(archived = true)
+        } catch (e: PackageManager.NameNotFoundException) {
+            a
+        }
     }
 
     /** A system app that was uninstalled for the user, with adb for example, is still in the firmware, and Android still knows it. */

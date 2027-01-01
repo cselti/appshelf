@@ -21,10 +21,8 @@ enum class RowStyle(val title: Int, val about: Int) {
     DETAILED(R.string.rs_detailed, R.string.rs_detailed_about),
 }
 
-/** A value in the strip of a detailed row: what the list can be sorted by, or the version ([order] is null). Empty — not known. */
-class Fact(val order: AppOrder?, val value: String) {
-    val name get() = order?.chip ?: R.string.d_version
-}
+/** A value in the strip of a detailed row: what the list can be sorted by, or the version ([order] is null), and its [name]. Empty — not known. */
+class Fact(val order: AppOrder?, val value: String, val name: Int = order?.chip ?: R.string.d_version)
 
 /**
  * What only a detailed row shows: the [facts], the same ones for all rows of a list; where to download the app ([link], empty — nowhere;
@@ -38,7 +36,7 @@ class Details(val facts: List<Fact>, val link: String, val moreLinks: Int, val b
 class Row(
     val app: AppInfo,
     val source: String,
-    /** What the list is sorted by, a date or the size of the APK files; for the order by name the install date. Empty — not known, or in the [details]. */
+    /** What the list is sorted by, a date or the size of the APK files; for the order by name the install date, or when the app was uninstalled. Empty — not known, or in the [details]. */
     val value: String,
     /** Режим восстановления: null — обычный список, true/false — установлено ли сейчас. */
     val installed: Boolean? = null,
@@ -63,10 +61,13 @@ class Row(
     /** The order of the list. In all but the one by name, the [value] takes the place of the version where the first line has something else. */
     val order: AppOrder = AppOrder.NAME,
     val style: RowStyle = RowStyle.NORMAL,
-    /** Only for the card of an app from the history that is gone: when it was uninstalled. */
-    val uninstalled: String = "",
     details: () -> Details = { Details(emptyList(), "", 0, false) },
 ) {
+    /** An app that is not on the phone any more, in the list of this phone: [installed] is false then. */
+    val gone get() = app.uninstalled > 0
+    /** Does the first line have something else than the [value]: an update, the state in an opened list, or that the app is archived? */
+    val told get() = update != null || app.archived || installed != null && !gone
+
     /** Only for [RowStyle.DETAILED]. Made when the row comes on the screen: dates and links of a long list would slow down every redraw of it. */
     val details by lazy(LazyThreadSafetyMode.NONE) { if (style == RowStyle.DETAILED) details() else null }
 
@@ -78,7 +79,8 @@ class Row(
 /**
  * A list row, a glass card: the icon; name and date or size; package and version; source, tags, note icon, rating and heart. How much of
  * it is shown depends on [Row.style]: a detailed row has all tags, and below them, across the whole card, a strip of facts instead of the
- * values on the right, the text of the note, and a line with the link and the mark of an APK copy.
+ * values on the right, the text of the note, and a line with the link and the mark of an APK copy. An uninstalled app has a letter for
+ * its icon and a muted name, like a missing one of an opened list; if it is only archived, Android still has the icon.
  * Drawn entirely in onDraw, without nested views, so that a long list scrolls smoothly.
  */
 class AppItemView(ctx: Context) : View(ctx) {
@@ -127,9 +129,12 @@ class AppItemView(ctx: Context) : View(ctx) {
             field = v
             // строка рисуется на холсте — без этого TalkBack ничего не прочитает
             contentDescription = v?.let { r ->
-                listOfNotNull(r.app.label, r.installed?.let { context.getString(if (it) R.string.st_installed else R.string.st_not_installed) },
+                // by name, the date of an uninstalled app is that of the uninstall
+                val order = if (r.gone && r.order == AppOrder.NAME) AppOrder.UNINSTALLED else r.order
+                listOfNotNull(r.app.label, if (r.gone) context.getString(if (r.app.archived) R.string.d_archived else R.string.d_uninstalled)
+                    else r.installed?.let { context.getString(if (it) R.string.st_installed else R.string.st_not_installed) },
                     r.app.versionName.takeIf { it.isNotBlank() },
-                    if (r.order != AppOrder.NAME && r.value.isNotEmpty()) context.getString(r.order.spoken) + " " + r.value else null,
+                    if (order != AppOrder.NAME && r.value.isNotEmpty()) context.getString(order.spoken) + " " + r.value else null,
                     if (r.size.isNotEmpty()) context.getString(R.string.d_size) + " " + r.size else null,
                     r.details?.facts?.filter { it.order != null && it.value.isNotEmpty() }?.joinToString(", ") { context.getString(it.order!!.spoken) + " " + it.value }
                         ?.takeIf { it.isNotEmpty() },
@@ -161,10 +166,12 @@ class AppItemView(ctx: Context) : View(ctx) {
     /** Columns must stand at the same place in all rows, so they are made for the widest values and not for those of the row. */
     private val versionW by lazy { factP.measureText("2028.88.8") }
     private val dateW by lazy { DateFormatSymbols.getInstance().shortMonths.maxOf { factP.measureText("28 $it 2028") } }
+    private val goneW by lazy { DateFormatSymbols.getInstance().shortMonths.maxOf { factP.measureText(context.getString(R.string.gn_by, "28 $it 2028")) } }
     private val sizeW by lazy { factP.measureText(Formatter.formatShortFileSize(context, 888_000_000)) }
     private fun widest(f: Fact) = maxOf(factNameP.measureText(context.getString(f.name)), when (f.order) {
         null -> versionW
         AppOrder.SIZE -> sizeW
+        AppOrder.UNINSTALLED -> goneW
         else -> dateW
     })
 
@@ -246,7 +253,7 @@ class AppItemView(ctx: Context) : View(ctx) {
         val mid = if (details == null) card.centerY() else threeLines / 2   // next to the usual three lines, not to what is below
         val left = card.left + dp(14f)
         val top = mid - size / 2f
-        val icon = if (rw.installed == false) null else Icons.get(context, a.pkg, iconSize) { invalidate() }
+        val icon = if (rw.installed == false && !a.archived) null else Icons.get(context, a.pkg, iconSize) { invalidate() }
         if (icon != null) {
             dst.set(left.toInt(), top.toInt(), left.toInt() + size, top.toInt() + size)
             c.drawBitmap(icon, null, dst, bmpP)
@@ -273,14 +280,15 @@ class AppItemView(ctx: Context) : View(ctx) {
         val x = textLeft
         val right = textRight(width)
 
-        // at the top right: the date or size (a detailed row has them below), or an update, or in an opened list whether the app is installed
+        // at the top right: the date or size (a detailed row has them below), or an update, or that the app is archived, or in an opened list whether it is installed
         val status: String
-        when (rw.installed) {
+        when {
+            !rw.told -> { status = rw.value; dateP.color = Ui.TEXT3 }
             // есть обновление на GitHub — «с какой версии → на какую»
-            null -> if (rw.update != null) { status = Ui.versionShort(a.versionName) + " → " + rw.update; dateP.color = Ui.primary }
-                else { status = rw.value; dateP.color = Ui.TEXT3 }
-            true -> { status = context.getString(R.string.st_installed); dateP.color = Ui.OK }
-            false -> { status = rw.link?.let { "$it ›" } ?: context.getString(R.string.st_missing); dateP.color = Ui.primary }
+            rw.installed == null -> { status = Ui.versionShort(a.versionName) + " → " + rw.update; dateP.color = Ui.primary }
+            a.archived -> { status = context.getString(R.string.st_archived); dateP.color = Ui.primary }
+            rw.installed -> { status = context.getString(R.string.st_installed); dateP.color = Ui.OK }
+            else -> { status = rw.link?.let { "$it ›" } ?: context.getString(R.string.st_missing); dateP.color = Ui.primary }
         }
         if (compact) return drawLine(c, rw, left + size + dp(12f), right, status)
         val y1 = card.top + dp(24f) * grow
@@ -295,7 +303,7 @@ class AppItemView(ctx: Context) : View(ctx) {
         val y2 = y1 + dp(19f) * grow
         val last = when {
             details != null -> ""
-            rw.order != AppOrder.NAME && rw.value.isNotEmpty() && (rw.update != null || rw.installed != null) -> rw.value
+            rw.order != AppOrder.NAME && rw.value.isNotEmpty() && rw.told -> rw.value
             rw.update == null || rw.installed != null -> brief
             else -> ""
         }
@@ -369,7 +377,7 @@ class AppItemView(ctx: Context) : View(ctx) {
         val mid = card.centerY()
         val name = x + dp(14f)
         // the name is more important than the version or the value; an update or «install» always stays
-        val plain = rw.installed == null && rw.update == null
+        val plain = !rw.told
         val last = if (plain && (rw.order == AppOrder.NAME || rw.value.isEmpty())) brief else status
         val w = dateP.measureText(last)
         val room = right - w - dp(10f) - marksWidth(rw) - name

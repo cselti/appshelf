@@ -131,6 +131,10 @@ object Links {
         return JSONObject().apply { put("format", MINE); put("version", 1); put("apps", apps) }.toString(2) + "\n"
     }
 
+    /** The apps [pkgs] without own links: an empty entry with the date of now stays, so that no other phone brings them back. */
+    fun clear(m: Map<String, LinkEntry>, pkgs: Collection<String>, now: Long): Map<String, LinkEntry> =
+        m + pkgs.filter { !m[it]?.links.isNullOrEmpty() }.associateWith { LinkEntry(Entry.next(m[it], now), emptyList()) }
+
     /** The objects of the apps in links.json. */
     private fun apps(text: String): Map<String, JSONObject> {
         if (text.isBlank()) return emptyMap()

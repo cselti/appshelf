@@ -41,7 +41,7 @@ object ApkInstaller {
                     a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES))
                 }
             }
-            .setNegativeButton(android.R.string.cancel) { _, _ -> pending = null }
+            .setNegativeButton(R.string.cancel) { _, _ -> pending = null }
             .show().also { Ui.glassDialog(it) }
         return true
     }
@@ -55,7 +55,7 @@ object ApkInstaller {
         val info = progressInfo(a)
         val stop = AtomicBoolean(false)
         val dialog = progressDialog(a, a.getString(R.string.bk_restoring, label),
-            progressBox(a, progressBar(a) to 0, info to 6), android.R.string.cancel) { stop.set(true) }
+            progressBox(a, progressBar(a) to 0, info to 6), R.string.cancel) { stop.set(true) }
         val file = newApkFile(a, name)
         Thread {
             var shown = 0L
@@ -98,7 +98,7 @@ object ApkInstaller {
         val head = TextView(a).apply { text = Links.short(url); textSize = 13f; setTextColor(Ui.TEXT3); maxLines = 2 }
         val stop = AtomicBoolean(false)
         val dialog = progressDialog(a, a.getString(R.string.inst_downloading, label),
-            progressBox(a, head to 0, bar to 12, info to 6), android.R.string.cancel) { stop.set(true) }
+            progressBox(a, head to 0, bar to 12, info to 6), R.string.cancel) { stop.set(true) }
         val file = newApkFile(a, "download.apk")
         Thread {
             val err = try {
@@ -138,7 +138,7 @@ object ApkInstaller {
                     .setTitle(R.string.inst_other_title)
                     .setMessage(h.getString(R.string.inst_other_text, label, pkg, inFile))
                     .setPositiveButton(R.string.inst_anyway) { _, _ -> commit(h, file) }
-                    .setNegativeButton(android.R.string.cancel) { _, _ -> file.delete() }
+                    .setNegativeButton(R.string.cancel) { _, _ -> file.delete() }
                     .show().also { Ui.glassDialog(it) }
             }
             else -> commit(a, file)

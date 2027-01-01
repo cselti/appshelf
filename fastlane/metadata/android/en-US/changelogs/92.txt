@@ -1,0 +1,7 @@
+• History: every install, update and uninstall, with a search
+• Uninstalled apps stay in the list with their note, tags and rating: install them again or forget them
+• Suggested tags by the kind of app
+• Sort by name, install date, last update or APK size
+• Save and Restore as full pages
+• Richer detailed rows, more app stores recognized
+• Fixes: no crash at start when the storage is full

@@ -69,7 +69,7 @@ object LinkEditDialog {
         val b = AlertDialog.Builder(a)
             .setView(box)
             .setPositiveButton(R.string.dav_save, null)
-            .setNegativeButton(android.R.string.cancel) { _, _ -> done() }
+            .setNegativeButton(R.string.cancel) { _, _ -> done() }
         if (old != null) b.setNeutralButton(R.string.lk_delete) { _, _ ->
             LinkStore.set(a, pkg, LinkStore.get(a, pkg).filterNot { it == old })
             done()

@@ -15,6 +15,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.Switch
 import android.widget.TextView
 
 /** Общие кирпичики окон настроек: подписи, карточки, поля, кнопки-«таблетки». [busy] — идёт сетевое действие, кнопки не нажимаются. */
@@ -53,6 +54,16 @@ internal class DialogKit(val a: MainActivity, private val busy: () -> Boolean = 
                 override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
                 override fun afterTextChanged(s: Editable?) = change(s?.toString().orEmpty().trim())
             })
+        }
+        /** A switch over the whole width; [change] gets its new state. */
+        fun switch(text: Int, on: Boolean, change: (Boolean) -> Unit) = Switch(a).apply {
+            setText(text); textSize = 16f; setTextColor(Ui.TEXT)
+            minHeight = px(52f)
+            val checked = intArrayOf(android.R.attr.state_checked)
+            thumbTintList = ColorStateList(arrayOf(checked, intArrayOf()), intArrayOf(Ui.primary, Ui.TEXT3))
+            trackTintList = ColorStateList(arrayOf(checked, intArrayOf()), intArrayOf(Ui.withAlpha(Ui.primary, 0.5f), Ui.ink(0x33)))
+            isChecked = on
+            setOnCheckedChangeListener { _, now -> Haptics.play(Haptics.Kind.TICK); change(now) }
         }
         fun pill(text: String, filled: Boolean = false, onClick: () -> Unit) = TextView(a).apply {
             this.text = text

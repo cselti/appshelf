@@ -131,7 +131,7 @@ object SaveDialog {
         val kit = DialogKit(a)
         val box = TagDialogs.box(kit, a.getString(R.string.sv_export), a.getString(R.string.sv_export_text)).apply { clipToPadding = false }
         val dialog = AlertDialog.Builder(a).setView(ScrollView(a).apply { addView(box) })
-            .setNegativeButton(android.R.string.cancel, null).create()
+            .setNegativeButton(R.string.cancel, null).create()
         fun way(icon: Int, title: Int, sub: Int, act: () -> Unit) = box.addView(inWindow(kit, kit.row(kit.icon(icon, Ui.primary, 24f),
             a.getString(title), a.getString(sub)) { dialog.dismiss(); SaveChoice.orTell(a, act) }
             .apply { Help.attach(this, R.string.sv_export, R.string.h_sv_export) }, if (box.childCount == 2) 6f else 0f))
@@ -163,7 +163,7 @@ object SaveDialog {
         )
         AlertDialog.Builder(a).setTitle(a.selectionTitle(apps.size, tag))
             .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.cancel, null)
             .show().also { Ui.glassDialog(it) }
     }
 }

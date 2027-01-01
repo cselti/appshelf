@@ -158,7 +158,7 @@ object SaveChoice {
                 a.refresh()
                 a.localBackupOnLaunch()
             }
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.cancel, null)
             .setNeutralButton(R.string.select_all, null)
             .create()
         fun refresh() {
@@ -223,7 +223,7 @@ object SaveChoice {
         val n = now(a)
         AlertDialog.Builder(a).setTitle(R.string.tg_m_save)
             .setMessage(a.getString(R.string.tg_limit_now, tags(a).joinToString(", "), n.saved, n.total))
-            .setPositiveButton(android.R.string.ok, null)
+            .setPositiveButton(R.string.ok, null)
             .setNeutralButton(R.string.tg_limit_change) { _, _ -> pickTags(a) }
             .show().also { Ui.glassDialog(it) }
     }

@@ -2,7 +2,11 @@ package io.github.xtratter.appshelf
 
 import io.github.xtratter.uikit.Haptics
 import android.app.AlertDialog
+import android.text.TextUtils
+import android.view.Gravity
+import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.util.concurrent.atomic.AtomicBoolean
@@ -28,6 +32,35 @@ object UpdateAll {
     private var parked = false
 
     private val running get() = upTotal > 0 && !upStop.get()
+
+    /** The installed apps that GitHub has a newer version with an APK of. */
+    fun available(a: MainActivity): List<UpdateItem> = ListFile.sorted(a.installedApps()).mapNotNull { app ->
+        Updates.available(a, app)?.let { rel ->
+            rel.apkUrl?.let { UpdateItem(app.pkg, app.label, it, Ui.versionShort(app.versionName),
+                Updates.numbers(rel.tag).joinToString(".").ifEmpty { rel.tag.removePrefix("v") }) }
+        }
+    }
+
+    /** Before «Update all»: which apps, and from which version to which. */
+    fun confirm(a: MainActivity, items: List<UpdateItem>) {
+        val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(a.dp(24f), a.dp(4f), a.dp(24f), 0) }
+        for (u in items) box.addView(LinearLayout(a).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = a.dp(40f)
+            addView(TextView(a).apply { text = u.label; textSize = 15f; setTextColor(Ui.TEXT); maxLines = 1; ellipsize = TextUtils.TruncateAt.END },
+                LinearLayout.LayoutParams(0, -2, 1f))
+            addView(TextView(a).apply {
+                text = u.from + " → " + u.to; textSize = 14f; typeface = Ui.medium; setTextColor(Ui.primary)
+                setPadding(a.dp(12f), 0, 0, 0)
+            })
+        })
+        AlertDialog.Builder(a)
+            .setTitle(a.getString(R.string.upd_all_confirm, items.size))
+            .setView(ScrollView(a).apply { addView(box) })
+            .setPositiveButton(R.string.upd_all_go) { _, _ -> start(a, items) }
+            .setNegativeButton(R.string.cancel, null)
+            .show().also { Ui.glassDialog(it) }
+    }
 
     /**
      * Обновить приложения одно за другим: скачать APK релиза и поставить. Приложения, которые когда-то поставил сам

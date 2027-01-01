@@ -55,6 +55,10 @@ object Reviews {
         if (changed.isEmpty()) b else b.copy(favorites = b.favorites + changed.map { it to FavoriteEntry(Entry.next(b.favorites[it], now), on) })
     }
 
+    /** The apps [pkgs] without note, rating and mark. As after removing each by hand, their dates stay, so that no other phone brings them back. */
+    fun clear(b: ReviewBook, pkgs: Collection<String>, now: Long): ReviewBook =
+        pkgs.fold(setFavorite(b, pkgs, false, now)) { book, pkg -> setRate(setNote(book, pkg, "", now), pkg, 0, now) }
+
     fun merge(a: ReviewBook, b: ReviewBook) =
         ReviewBook(Entry.merge(a.notes, b.notes), Entry.merge(a.rates, b.rates), Entry.merge(a.favorites, b.favorites))
 

@@ -180,6 +180,10 @@ object Tags {
         return b.copy(apps = apps)
     }
 
+    /** The apps [pkgs] without tags; the tags themselves stay. */
+    fun clear(b: TagBook, pkgs: Collection<String>, now: Long): TagBook =
+        change(b, pkgs, emptySet(), pkgs.flatMapTo(HashSet()) { b.apps[it]?.tags.orEmpty() }, now)
+
     /**
      * Put the tag [name] on the apps [pkgs], which have none, as a guess: without a date, so that in a merge any tags with
      * a date win. An app whose tags were removed keeps the date of that, or an older list would bring them back.

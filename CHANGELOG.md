@@ -2,6 +2,19 @@
 
 [Русский](CHANGELOG.ru.md) · **English**
 
+## 1.40.0 — 2027-01-02
+
+- **History**: every install, update and uninstall by day, also of what happened while AppShelf was closed, with the old and the new version. Search it, filter it, open the app card from it, and add older entries from this phone's lists on the server. It replaces "What changed" in the menu of the button ≡, and the comparison with another phone is there too
+- **Uninstalled apps stay in the list**: the "Uninstalled" chip and the search show them with their note, tags, rating and links, and the card installs them again. "Forget" takes an app off the list; menu ⋮ → Uninstalled apps sets what it deletes, or switches the feature off. Apps that Android 15 or later has archived are marked "archived"
+- **Suggested tags**: tags for the apps that have none yet, by the kind of app (games, music, maps…). It works offline with what Android knows; if you ask for it, AppShelf also downloads a table of F-Droid's categories or asks Google Play with a Google account of your phone. Nothing is tagged before you tap "Add"
+- **Sort the list** by name, install date, last update or APK size, each also in reverse, with the first chip above the list. Saved lists stay sorted by name
+- **APK size** in the app card and in the list
+- **Save and Restore are full pages** now and stay open until you leave them: one button saves the list to a file, and WebDAV, local backup and APK backups show their state and have a button to run them at once. Sharing, Markdown and CSV are in "Share or export"
+- **Detailed rows** show version, dates and size with their names, all tags, the note, where to download the app, and a mark if there is an APK backup of it
+- **More sources**: Komi Store, Accrescent, Epic Games Store, Aptoide, APKPure and APKMirror Installer; F-Droid Classic and Foxy Droid count as F-Droid, and files installed with InstallerX, SAI or App Manager as APK files. The store button opens Amazon Appstore and AppGallery on the page of the app
+- The heart of the app card is now one of its icon buttons
+- Fixes: no crash at every start while the storage is full, or after restoring a settings file with wrong values; the link catalog is downloaded at once when it is turned off and on again; "Cancel" and "OK" are in the language of the app, not of the phone
+
 ## 1.39.0 — 2026-12-30
 
 - **An app of its own**: the package name is now `io.github.cselti.appshelf`, so Android installs this version next to the original AppShelf and it starts without its data. To move: save the app list as JSON and the app settings in the old app, restore the settings and then open the list here, choose the local backup and APK folders again, and uninstall the old app

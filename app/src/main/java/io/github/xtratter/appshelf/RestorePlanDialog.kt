@@ -53,7 +53,7 @@ object RestorePlanDialog {
             .setPositiveButton(R.string.rp_go) { _, _ ->
                 onStart(if (skip.isChecked) apps.filter { it !in manual } else apps)
             }
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.cancel, null)
             .show().also { Ui.glassDialog(it) }
     }
 }

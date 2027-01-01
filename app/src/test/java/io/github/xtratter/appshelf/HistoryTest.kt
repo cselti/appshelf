@@ -148,6 +148,40 @@ class HistoryTest {
 
     // ---------- the window ----------
 
+    @Test fun anAppThatAndroidKeptIsGoneForGood() {
+        val archived = Event(UNINSTALLED, "tg", "Telegram", 300 * hour, noticed = true, version = "1.0", id = 7)
+        // not installed in between: the entry gets the exact time, and no second one hides the dates before it
+        assertEquals(archived.copy(time = now, noticed = false), History.removed("tg", null, archived, now, kept = true))
+        assertNull("the user has deleted its history", History.removed("tg", null, null, now, kept = true))
+        assertEquals("without that it was there again", 0L, History.removed("tg", null, archived, now)!!.id)
+    }
+
+    @Test fun aLookNotesWhatAndroidKeeps() {
+        val phone = setOf("archived", "before", "forgotten")   // what Android still has without the APK
+        fun app(pkg: String, noticed: Boolean) = AppInfo(pkg, pkg, uninstalled = 1, noticed = noticed)
+        fun kept(before: Set<String>, missing: List<String>, gone: List<AppInfo>, onPhone: Set<String> = emptySet()) = History.kept(before, missing, gone, onPhone) { it in phone }
+        assertEquals(setOf("archived"), kept(emptySet(), listOf("archived", "removed"), emptyList()))
+        assertEquals("it stays noted", setOf("before"), kept(setOf("before"), emptyList(), emptyList()))
+        assertEquals("until it is installed again", emptySet<String>(), kept(setOf("before"), emptyList(), emptyList(), setOf("before")))
+        assertEquals("or gone for good", emptySet<String>(), kept(setOf("removed"), emptyList(), emptyList()))
+        // from before there was this note: only an uninstall that Android has not reported can be one of these
+        assertEquals(setOf("archived"), kept(emptySet(), emptyList(), listOf(app("archived", true), app("before", false))))
+    }
+
+    @Test fun aForgottenAppReturnsOnlyWhenItIsInstalled() {
+        assertEquals(listOf("tg"), History.back(listOf("tg", "zoom", "late"), setOf("tg", "late", "other")) { it != "late" })
+    }
+
+    @Test fun anUninstallComesAfterDatesFromAWrongClock() {
+        val ahead = app(installed = 5000 * hour)
+        for (e in listOf(look(known(ahead)).single(), History.removed("tg", ahead, null, now)!!, History.removed("tg", null, Event(INSTALLED, "tg", "Telegram", 5000 * hour), now)!!)) {
+            assertEquals(5000 * hour + 1 to true, e.time to e.noticed)
+            assertEquals(listOf("tg"), History.gone(listOf(e, Event(INSTALLED, "tg", "Telegram", 5000 * hour)).sortedByDescending { it.time }, emptySet()).map { it.pkg })
+        }
+        // but before the next install
+        assertEquals(900 * hour - 1, History.removed("tg", ahead.copy(firstInstall = 1), null, now, back = 900 * hour)!!.time)
+    }
+
     @Test fun searchFindsNamePackageAndVersions() {
         val e = Event(UPDATED, "org.telegram", "Телеграм", now, version = "11.3-Beta", oldVersion = "10.9")
         for (q in listOf("", "теле", "org.tel", "beta", "10.9")) assertEquals(q, true, History.matches(e, q))
@@ -169,14 +203,30 @@ class HistoryTest {
     @Test fun theCardOfAnUninstalledApp() {
         fun e(kind: History.Kind, at: Int, version: String = "", installer: String = "") = Event(kind, "tg", "Telegram", at * hour, version = version, installer = installer)
         val past = listOf(e(UNINSTALLED, 9, "1.2", play), e(UPDATED, 8, "1.2", play), e(INSTALLED, 7), e(UNINSTALLED, 5, "1.0"), e(INSTALLED, 3, "1.0"))
-        assertEquals(AppInfo("Telegram", "tg", "1.2", installer = play, firstInstall = 7 * hour, lastUpdate = 8 * hour), History.lastKnown(past))
+        assertEquals(AppInfo("Telegram", "tg", "1.2", installer = play, firstInstall = 7 * hour, lastUpdate = 8 * hour, uninstalled = 9 * hour), History.lastKnown(past))
         // tried out again without a look: the dates belong to the time before
+        // never updated: the last update is the install, as for installed apps; one that was only noticed stays unknown
+        val plain = listOf(e(UNINSTALLED, 9), e(INSTALLED, 7))
+        assertEquals(7 * hour to 7 * hour, History.lastKnown(plain).let { it.firstInstall to it.lastUpdate })
+        assertEquals(false, History.lastKnown(plain).updated)
+        assertEquals(7 * hour to 0L, History.lastKnown(listOf(e(UNINSTALLED, 9), e(UPDATED, 8).copy(noticed = true), e(INSTALLED, 7))).let { it.firstInstall to it.lastUpdate })
         val again = listOf(e(UNINSTALLED, 20)) + past
-        assertEquals(AppInfo("Telegram", "tg", "1.2", installer = play), History.lastKnown(again))
+        assertEquals(AppInfo("Telegram", "tg", "1.2", installer = play, uninstalled = 20 * hour), History.lastKnown(again))
         // a time that was only noticed is not the date of the install
         assertEquals(0L, History.lastKnown(listOf(e(UNINSTALLED, 9, "1.2"), e(INSTALLED, 7).copy(noticed = true))).firstInstall)
         assertEquals("the real store", play, History.lastKnown(listOf(e(UNINSTALLED, 9, "1.2", Source.SOME_STORE), e(UPDATED, 8, "1.2", play))).installer)
-        assertEquals(AppInfo("org.tried", "org.tried"), History.lastKnown(listOf(Event(UNINSTALLED, "org.tried", "org.tried", now))))
+        assertEquals(AppInfo("org.tried", "org.tried", uninstalled = now, noticed = true), History.lastKnown(listOf(Event(UNINSTALLED, "org.tried", "org.tried", now, noticed = true))))
+        assertEquals("the uninstall is not recorded yet", 0L, History.lastKnown(past.drop(1)).uninstalled)
+    }
+
+    @Test fun uninstalledAppsTheLastOneFirst() {
+        fun e(pkg: String, kind: History.Kind, at: Int, noticed: Boolean = false) = Event(kind, pkg, pkg, at * hour, noticed)
+        val log = listOf(e("back", INSTALLED, 9), e("zoom", UNINSTALLED, 8, noticed = true), e("back", UNINSTALLED, 7), e("tg", UNINSTALLED, 6), e("here", UPDATED, 5),
+            e("zoom", INSTALLED, 4), e("zoom", UNINSTALLED, 3), e("here", INSTALLED, 2), e("tg", INSTALLED, 1))
+        assertEquals(listOf("zoom" to true, "tg" to false), History.gone(log, emptySet()).map { it.pkg to it.noticed })
+        assertEquals(listOf(8 * hour, 6 * hour), History.gone(log, emptySet()).map { it.uninstalled })
+        assertEquals(listOf("tg"), History.gone(log, setOf("zoom", "here", "other")).map { it.pkg })
+        assertEquals(emptyList<AppInfo>(), History.gone(emptyList(), setOf("tg")))
     }
 
     // ---------- history.json ----------
@@ -337,11 +387,19 @@ class HistoryTest {
             var known = emptyMap<String, AppInfo>()
             var looked = 0L
             var log = emptyList<Event>()
+            var archived = false
+            var kept = emptySet<String>(); var forgotten = emptySet<String>()   // as the store keeps them
+            var hidden = false   // forgotten by the user, and not installed since
             val lists = ArrayList<Snapshot>()
             fun write(e: Event) { log = log.filter { it.id != e.id || e.id == 0L } + if (e.id > 0) e else e.copy(id = (log.maxOfOrNull { it.id } ?: 0) + 1) }
             fun look(now: Long) {
                 val gone = log.filter { it.kind == UNINSTALLED }.maxOfOrNull { it.time }?.let { mapOf("tg" to it) }.orEmpty()
+                val here = listOfNotNull(app).mapTo(HashSet()) { it.pkg }
+                val before = known.keys
                 for (e in History.look(known, listOfNotNull(app), gone, now, looked)) write(e)
+                forgotten = forgotten - History.back(forgotten, here) { true }.toSet()
+                kept = History.kept(kept, before - here, History.gone(log.sortedByDescending { it.time }, emptySet()).map { it.copy(archived = archived) } +
+                    forgotten.map { AppInfo(it, it, archived = archived) }, here) { archived }
                 known = listOfNotNull(app).associateBy { it.pkg }; looked = now
             }
             var at = 0L
@@ -349,14 +407,19 @@ class HistoryTest {
             repeat(r.nextInt(3, 25)) {
                 at += r.nextLong(1, 30) * hour
                 val a = app
-                when (r.nextInt(6)) {
-                    0 -> if (a == null) app = app("$version", version.toLong(), installed = at) else {
+                fun reported() {
+                    val e = History.removed("tg", known["tg"], log.maxByOrNull { it.time }, at, kept = "tg" in kept)
+                    if (e != null) { write(e); if (e.id == 0L) forgotten = emptySet() }
+                    kept = emptySet(); known = emptyMap()
+                }
+                when (r.nextInt(8)) {
+                    0 -> if (a == null) { app = app("$version", version.toLong(), installed = at); archived = false; hidden = false } else {
                         app = null
-                        if (r.nextInt(3) > 0) {
-                            History.removed("tg", known["tg"], log.maxByOrNull { it.time }, at)?.let { write(it) }
-                            known = emptyMap()
-                        }
+                        if (r.nextInt(3) > 0) reported()
                     }
+                    // Android reports only the final removal
+                    6 -> if (a != null) { app = null; archived = true } else if (archived) { archived = false; reported() }
+                    7 -> if (a == null && log.maxByOrNull { it.time }?.kind == UNINSTALLED) { look(at); forgotten = setOf("tg"); hidden = true; if (r.nextBoolean()) log = emptyList() }
                     1 -> if (a != null) { version++; app = a.copy(versionName = "$version", versionCode = version.toLong(), lastUpdate = at) }
                     2, 3 -> {
                         look(at)
@@ -377,6 +440,11 @@ class HistoryTest {
             for (e in log) assertEquals("$seed: moved", e.time to e.noticed, once.first { it.id == e.id }.let { it.time to it.noticed })
             val newest = once.maxWithOrNull(compareBy({ it.time }, { it.id }))
             if (newest != null && (app != null || once.size > log.size)) assertEquals("$seed: ${once.short()}", app == null, newest.kind == UNINSTALLED)
+            // the app list tells the same as the log: when it was uninstalled, or that it is there
+            val sorted = once.sortedWith(compareByDescending<Event> { it.time }.thenByDescending { it.id })
+            val gone = History.gone(sorted, emptySet())
+            if (hidden) assertEquals("$seed: forgotten", emptyList<AppInfo>(), History.gone(sorted, forgotten))
+            assertEquals("$seed: the app list", listOfNotNull(newest?.takeIf { it.kind == UNINSTALLED }?.let { it.time to it.noticed }), gone.map { it.uninstalled to it.noticed })
         }
     }
 

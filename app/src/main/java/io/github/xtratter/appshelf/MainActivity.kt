@@ -27,7 +27,6 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.text.SimpleDateFormat
@@ -73,7 +72,7 @@ class MainActivity : Activity() {
     internal lateinit var reviewsRow: HorizontalScrollView
 
     /** Открыт поиск: сводка и фильтры скрыты, найденное — сразу под строкой поиска. */
-    private val searching get() = searchOpen
+    internal val searching get() = searchOpen
     private val adapter = Adapter()
     internal val io = Executors.newSingleThreadExecutor()
     internal val main = Handler(Looper.getMainLooper())
@@ -81,7 +80,8 @@ class MainActivity : Activity() {
     /** Все установленные приложения (null — ещё загружаются). */
     internal var installed: List<AppInfo>? = null
         private set
-    private var installedPkgs = emptySet<String>()
+    internal var installedPkgs = emptySet<String>()
+        private set
     /** Открытый сохранённый список — режим восстановления. */
     internal var restore: Snapshot? = null
         private set
@@ -93,7 +93,8 @@ class MainActivity : Activity() {
     /** When it was opened: later changes of tags are meant for it too. */
     internal var restoreOpened = 0L
         private set
-    private var missingOnly = false
+    internal var missingOnly = false
+        private set
     /** Show system apps of the opened list even if they are hidden otherwise; the setting itself does not change. */
     private var restoreSystem = false
     internal var filter: Source? = null
@@ -108,8 +109,17 @@ class MainActivity : Activity() {
     internal var onlyFavorites = false
     /** Filter «Left out»: apps marked as left out of the saved list. */
     internal var onlyLeftOut = false
+    /** Filter «Uninstalled»: the apps that are not on the phone any more, in place of those that are. */
+    internal var onlyGone = false
+        set(on) {
+            // each of the two lists has its own ticks: they come back with it
+            if (on != field) selected.toList().let { mine -> selected.clear(); selected += parked; parked.clear(); parked += mine }
+            field = on
+        }
     /** Выбор нескольких приложений (долгое нажатие на строку): отмеченные пакеты. */
-    private val selected = LinkedHashSet<String>()
+    internal val selected = LinkedHashSet<String>()
+    /** Those of the list that is not shown, see [onlyGone]. */
+    private val parked = LinkedHashSet<String>()
     /** The selection was started from the menu ≡: it stays while nothing is ticked, until the user ends it. */
     private var selectMode = false
     private val selecting get() = selectMode || selected.isNotEmpty()
@@ -123,6 +133,7 @@ class MainActivity : Activity() {
     private lateinit var selRow: LinearLayout
     private lateinit var selRestoreRow: LinearLayout
     private lateinit var selInstall: TextView
+    private lateinit var selForget: TextView
     /** Строки, видимые сейчас (для «Все»). */
     private var shownApps: List<AppInfo> = emptyList()
 
@@ -131,7 +142,8 @@ class MainActivity : Activity() {
 
     /** Фильтр «APK без ссылки»: приложения из APK-файлов, для которых нет ни своей ссылки, ни ссылки из каталога. */
     internal var noLink = false
-    private var query = ""
+    internal var query = ""
+        private set
     /** What is being saved while the system file picker is open: the format and, for a selection, its apps and tag. */
     internal var pendingFormat = Format.JSON
     internal var pendingOnly: Set<String>? = null
@@ -155,6 +167,7 @@ class MainActivity : Activity() {
         // opened from the notification about updates; with a saved state it is an old intent that the system sends again
         if (savedInstanceState == null) showUpdatesFilter(intent)
         buildUi()
+        HistoryStore.watch(historyChanged)
         savedInstanceState?.let { HistoryDialog.restore(this, it) }
         savedInstanceState?.let { SaveDialog.restoreState(this, it) }
     }
@@ -174,10 +187,12 @@ class MainActivity : Activity() {
         outState.putBoolean("onlyNotes", onlyNotes)
         outState.putBoolean("onlyFavorites", onlyFavorites)
         outState.putBoolean("onlyLeftOut", onlyLeftOut)
+        outState.putBoolean("onlyGone", onlyGone)
         outState.putBoolean("noLink", noLink)
         outState.putBoolean("onlyUpdates", onlyUpdates)
         outState.putBoolean("missingOnly", missingOnly)
         outState.putStringArrayList("selected", ArrayList(selected))
+        outState.putStringArrayList("parked", ArrayList(parked))
         outState.putBoolean("selectMode", selectMode)
         outState.putString("format", pendingFormat.name)
         outState.putString("pendingTag", pendingTag)
@@ -212,10 +227,12 @@ class MainActivity : Activity() {
         onlyNotes = b.getBoolean("onlyNotes")
         onlyFavorites = b.getBoolean("onlyFavorites")
         onlyLeftOut = b.getBoolean("onlyLeftOut")
+        onlyGone = b.getBoolean("onlyGone")
         noLink = b.getBoolean("noLink")
         onlyUpdates = b.getBoolean("onlyUpdates")
         missingOnly = b.getBoolean("missingOnly")
         selected.addAll(b.getStringArrayList("selected").orEmpty())
+        parked.addAll(b.getStringArrayList("parked").orEmpty())
         selectMode = b.getBoolean("selectMode")
         Format.entries.firstOrNull { it.name == b.getString("format") }?.let { pendingFormat = it }
         pendingOnly = b.getStringArrayList("pendingOnly")?.toSet()
@@ -271,7 +288,11 @@ class MainActivity : Activity() {
         // долгое нажатие — выбор нескольких приложений (не в режиме восстановления)
         list.setOnItemLongClickListener { parent, _, pos, _ ->
             val r = parent.getItemAtPosition(pos) as? Row ?: return@setOnItemLongClickListener false
+            // the first tick says which of the two lists it is about: a search shows both
+            val first = restore == null && !selecting
+            if (first) onlyGone = r.app.uninstalled > 0
             if (!selectable(r.app)) return@setOnItemLongClickListener false
+            if (first) selected -= r.app.pkg   // it may be among the ticks that have come back with the list
             toggleSelected(r.app.pkg)
             true
         }
@@ -334,6 +355,7 @@ class MainActivity : Activity() {
         PlayDialog.detach(this)
         FdroidDialog.detach(this)
         HistoryDialog.detach(this)
+        HistoryStore.unwatch(historyChanged)
         SaveDialog.detach(this)
         io.shutdown()   // фоновый поток этого экрана не должен жить после него
         super.onDestroy()
@@ -344,6 +366,8 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        started = true
+        backupsRead = false   // copies may have been made meanwhile, or the server can be reached again
         reload()
         refreshLinks()
         askCatalog()
@@ -352,6 +376,8 @@ class MainActivity : Activity() {
         LocalBackup.ensure(this)
         HistoryStore.ensure(this)
     }
+
+    override fun onStop() { started = false; super.onStop() }
 
     // ---------- окно и панель ----------
 
@@ -413,7 +439,7 @@ class MainActivity : Activity() {
         edges.bottomBand = insetBottom + dp(64f)
         edges.bottomRamp = 0
         // by size there are no headings: in a search the first row would stand in the blur below the bar
-        val top = topBar.height + dp(if (searching && model.order == AppOrder.SIZE) 40f else 10f)
+        val top = topBar.height + dp(if (searching && adapter.startsWithRow) 40f else 10f)
         val bottom = insetBottom + dp(16f) + (if (::selBar.isInitialized && selBar.visibility == View.VISIBLE) selBar.height + dp(12f) else 0) +
             (if (::qBar.isInitialized && qBar.visibility == View.VISIBLE) qBar.height + dp(12f) else 0) +
             (if (fab.visible) dp(72f) else 0)
@@ -526,6 +552,7 @@ class MainActivity : Activity() {
         // первый показ — сразу список с прошлого запуска (сохранять и записывать журнал будем только по свежему)
         if (installed == null) Thread {
             val old = Apps.cached(this) ?: return@Thread
+            HistoryStore.prepare(this)   // so that the uninstalled apps come with the first list
             main.post {
                 if (isDestroyed || installed != null) return@post
                 installed = old
@@ -534,17 +561,20 @@ class MainActivity : Activity() {
                 loaded()
             }
         }.start()
+        loads++
         io.execute {
             val apps = Apps.load(this, reuse = true)
             Apps.saveCache(this, apps)
             HistoryStore.look(this, apps)
+            HistoryStore.prepare(this)   // if the look failed
             main.post {
+                loads--
                 if (isDestroyed) return@post
                 val missingBefore = missingCount()
                 installed = apps
                 installedPkgs = apps.mapTo(HashSet()) { it.pkg }
                 labels.clear()
-                Icons.forgetMissing()
+                Icons.forgetMissing(HistoryStore.gone.orEmpty().filter { it.archived }.mapTo(HashSet()) { it.pkg })
                 render()
                 loaded()
                 localBackupOnLaunch()
@@ -560,7 +590,7 @@ class MainActivity : Activity() {
 
     // ---------- резервные копии APK ----------
 
-    /** Has this screen asked which copies there are? That may be a request to the server, so only an opened list and detailed rows do it. */
+    /** Has this screen asked which copies there are? That may be a request to the server, so only an opened list, detailed rows and uninstalled apps do it. */
     private var backupsRead = false
 
     fun backupFor(pkg: String): String? = backups[pkg]
@@ -574,9 +604,12 @@ class MainActivity : Activity() {
         val app = applicationContext
         Thread {
             val b = runCatching { ApkBackup.index(app) }
-            main.post { if (!isDestroyed) { backups = b.getOrDefault(backups); render(); done(b.isSuccess) } }
+            main.post { if (!isDestroyed) { backups = b.getOrDefault(backups); render(); DetailsDialog.backupsRead(); done(b.isSuccess) } }
         }.start()
     }
+
+    /** There is another place for the copies: ask again when they are needed. */
+    internal fun backupsChanged() { backupsRead = false; refresh() }
 
     /** Выбрать папку на телефоне для копий APK. */
     fun pickApkFolder() {
@@ -697,7 +730,7 @@ class MainActivity : Activity() {
     // ---------- выбор нескольких приложений ----------
 
     /** Что можно отметить: в обычном списке — любое приложение, в режиме восстановления — только недостающие (их и ставим). */
-    private fun selectable(a: AppInfo) = if (restore == null) true else queue.isEmpty() && a.pkg !in installedPkgs
+    private fun selectable(a: AppInfo) = if (restore == null) (a.uninstalled > 0) == onlyGone else queue.isEmpty() && a.pkg !in installedPkgs
 
     private fun toggleSelected(pkg: String) {
         if (!selected.remove(pkg)) selected += pkg
@@ -712,9 +745,9 @@ class MainActivity : Activity() {
         render()
     }
 
-    private fun forgetSelection() { selected.clear(); selectMode = false }
+    private fun forgetSelection() { selected.clear(); parked.clear(); selectMode = false }
 
-    private fun clearSelection() {
+    internal fun clearSelection() {
         forgetSelection()
         render()
     }
@@ -737,7 +770,7 @@ class MainActivity : Activity() {
             setAutoSizeTextTypeUniformWithConfiguration(12, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }
         head.addView(selTitle, LinearLayout.LayoutParams(0, dp(40f), 1f).apply { rightMargin = dp(4f) })
-        selAll = button(getString(R.string.sel_all), false) { selected.addAll(ListFile.markAll(shownApps, prefs.excluded)); render() }
+        selAll = button(getString(R.string.sel_all), false) { selected.addAll(ListFile.markAll(shownApps, if (onlyGone) emptySet() else prefs.excluded)); render() }
         selTags = button(getString(R.string.tg_title), false) { TagDialogs.pick(this, selected.toSet(), getString(R.string.sel_count, selected.size)) }
         for (b in listOf(selTags, selAll)) b.setPadding(dp(6f), 0, dp(6f), 0)
         selHeart = Heart.button(this) { selected.toSet() }
@@ -777,6 +810,10 @@ class MainActivity : Activity() {
         selRestoreRow.addView(selInstall, LinearLayout.LayoutParams(0, dp(42f), 1f).apply { leftMargin = dp(8f) })
         selBar.addView(selRestoreRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8f) })
         this.selRow = row
+        // of uninstalled apps
+        selForget = button(getString(R.string.gn_forget), true) { UninstalledDialog.forget(this, HistoryStore.gone.orEmpty().filter { it.pkg in selected }) { clearSelection() } }
+        Help.attach(selForget, R.string.gn_forget, R.string.h_forget)
+        selBar.addView(selForget, LinearLayout.LayoutParams(-1, dp(42f)).apply { topMargin = dp(8f) })
         root.addView(selBar, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         placeBar(selBar)
         selBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateListPadding() }
@@ -791,9 +828,10 @@ class MainActivity : Activity() {
             val none = selected.isEmpty()
             selHint.visibility = if (none) View.VISIBLE else View.GONE
             selAll.visibility = if (restoring) View.GONE else View.VISIBLE
-            selRow.visibility = if (restoring || none) View.GONE else View.VISIBLE
-            selTags.visibility = selRow.visibility
-            selHeart.visibility = selRow.visibility
+            selTags.visibility = if (restoring || none) View.GONE else View.VISIBLE
+            selHeart.visibility = selTags.visibility
+            selRow.visibility = if (onlyGone) View.GONE else selTags.visibility   // all about installed apps
+            selForget.visibility = if (onlyGone) selTags.visibility else View.GONE
             Heart.update(this, selHeart, selected)
             selRestoreRow.visibility = if (restoring) View.VISIBLE else View.GONE
             Ui.fitText(selTitle, getString(R.string.sel_count, selected.size), selected.size.toString())
@@ -819,7 +857,7 @@ class MainActivity : Activity() {
                 Uninstaller.all(this, apps.map { it.pkg to it.label })
                 clearSelection()
             }
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.cancel, null)
             .show().also { Ui.glassDialog(it) }
     }
 
@@ -863,10 +901,10 @@ class MainActivity : Activity() {
         renderSummary()
     }
 
-    internal fun clearFilters() { filter = null; tagFilter = emptySet(); untagged = false; rateFilter = emptySet(); onlyNotes = false; onlyFavorites = false; onlyLeftOut = false; noLink = false; onlyUpdates = false }
+    internal fun clearFilters() { filter = null; tagFilter = emptySet(); untagged = false; rateFilter = emptySet(); onlyNotes = false; onlyFavorites = false; onlyLeftOut = false; onlyGone = false; noLink = false; onlyUpdates = false }
 
     /** Is any filter on? */
-    internal val filtered get() = filter != null || tagFilter.isNotEmpty() || untagged || rateFilter.isNotEmpty() || onlyNotes || onlyFavorites || onlyLeftOut || noLink || onlyUpdates
+    internal val filtered get() = filter != null || tagFilter.isNotEmpty() || untagged || rateFilter.isNotEmpty() || onlyNotes || onlyFavorites || onlyLeftOut || onlyGone || noLink || onlyUpdates
 
     private fun closeRestore() = leaving {
         stopQueue()
@@ -923,54 +961,38 @@ class MainActivity : Activity() {
         (restore?.apps ?: installed)?.let { visible(model.sorted(it, prefs.appOrder, prefs.appOrderReversed)) }
 
     internal val model = ListModel()
+    internal val goneModel = ListModel()
+
+    /** The uninstalled apps in their own order; none if they are switched off or a saved list is open. */
+    private fun goneSorted(): List<AppInfo> = if (restore != null || !prefs.showUninstalled) emptyList()
+        else goneModel.sorted(HistoryStore.gone.orEmpty(), prefs.goneOrder, prefs.goneOrderReversed).filter { it.pkg !in installedPkgs }
+
+    private var started = false
+    /** How many times the apps are being read just now ([reload]). */
+    private var loads = 0
+
+    /** Something was installed or uninstalled, maybe beside this screen: then the list of apps is old too, unless this comes from reading it. */
+    private val historyChanged = { refresh(); if (started && loads == 0 && queue.isEmpty()) reload() }
 
     internal fun render() {
         renderSummary()
-        val apps = currentSorted() ?: run { adapter.update(emptyList()); renderChips(emptyList(), memo()); return }
+        val apps = currentSorted() ?: run { adapter.update(emptyList()); renderChips(emptyList(), emptyList(), memo()); return }
+        val gone = goneSorted()
         val memo = memo()
-        val tags = TagStore.book(this)
-        val reviews = ReviewStore.book(this)
         if (ReviewStore.tellDamaged(this)) NoteDialog.damaged(this)
-        renderChips(apps, memo)
-        val restoring = restore != null
-        val excl = prefs.excluded
-        var shown = apps
-        // при поиске фильтры не видны — ищем среди всех
-        if (!searching) {
-            filter?.let { f -> shown = shown.filter { it.source == f } }
-            shown = shown.filter { tags.matches(it.pkg, tagFilter, untagged) }
-            shown = shown.filter { reviews.matches(it.pkg, rateFilter, onlyNotes, onlyFavorites) }
-            if (!restoring && onlyLeftOut) shown = shown.filter { it.pkg in excl }
-            if (!restoring && noLink) shown = shown.filter { memo.needsLink(it) }
-            if (!restoring && onlyUpdates) shown = shown.filter { memo.update(it) != null }
-        }
-        if (restoring && missingOnly && !searching) shown = shown.filter { it.pkg !in installedPkgs }
-        if (query.isNotEmpty()) {
-            val q = query.lowercase()
-            // ищем и по названию, и по пакету, и по своим заметкам
-            shown = shown.filter { model.matches(it, q) { reviews.note(it.pkg) } }
-        }
-        shownApps = shown
+        renderChips(apps, gone, memo)   // may take a filter off
         // отмеченные, которых больше нет, из выбора убираем (в режиме восстановления — которых нет в открытом списке)
-        val have = (restore?.apps ?: installed)?.mapTo(HashSet()) { it.pkg }
-        if (have != null) selected.retainAll(have)
+        (if (onlyGone) gone else restore?.apps ?: installed)?.let { have -> selected.retainAll(have.mapTo(HashSet()) { it.pkg }) }
+        // a search finds both, the uninstalled ones below; while selecting, only those that can be ticked
+        val both = query.isNotEmpty() && !selecting
+        val shown = if (onlyGone && !both) emptyList() else found(apps, model, memo)
+        val shownGone = if (onlyGone || both) found(gone, goneModel, memo) else emptyList()
+        shownApps = if (onlyGone) shownGone else shown
         updateSelectionBar()
-        updateListPadding()
-        val items = ArrayList<Any>()
-        val style = prefs.rowStyle
-        if (style == RowStyle.DETAILED && !backupsRead) refreshBackups()
-        val headings = AppSort.headings(shown, model.order, getString(R.string.so_unknown))
-        for ((n, a) in shown.withIndex()) {
-            headings[n]?.let { items += it }
-            val missing = restoring && a.pkg !in installedPkgs
-            items += Row(a, sourceText(a), if (style == RowStyle.DETAILED) "" else orderText(a), if (restoring) !missing else null,
-                excluded = !restoring && a.pkg in excl, selected = a.pkg in selected,
-                update = if (restoring) null else memo.update(a)?.let { Updates.numbers(it.tag).joinToString(".").ifEmpty { it.tag } },
-                link = if (missing) LinkStore.forApp(this, a.pkg).firstOrNull()?.let { getString(Links.kind(it.first.url).title) }
-                    ?: backupToRestore(a)?.let { getString(R.string.bk_row) } else null,
-                note = reviews.note(a.pkg), tags = tags.of(a.pkg), rate = reviews.rate(a.pkg), favorite = reviews.favorite(a.pkg),
-                size = if (style == RowStyle.NORMAL && model.order != AppOrder.SIZE) Ui.apkSize(this, a) else "", order = model.order, style = style) { details(a) }
-        }
+        if ((prefs.rowStyle == RowStyle.DETAILED || shownGone.isNotEmpty()) && !backupsRead) refreshBackups()
+        val items = ArrayList(rows(shown, model, memo))
+        if (both && shownGone.isNotEmpty()) items += getString(R.string.hi_removed)
+        items.addAll(rows(shownGone, goneModel, memo, headings = !both))
         // Expressive: строки одной буквы — общая группа (первая и последняя — с крупными углами)
         for (i in items.indices) {
             val r = items[i] as? Row ?: continue
@@ -978,39 +1000,9 @@ class MainActivity : Activity() {
             r.groupBottom = items.getOrNull(i + 1) !is Row
         }
         if (items.isEmpty()) items += getString(
-            if (restoring && missingOnly && query.isEmpty() && !filtered) R.string.all_installed else R.string.nothing_found)
+            if (restore != null && missingOnly && query.isEmpty() && !filtered) R.string.all_installed else R.string.nothing_found)
         adapter.update(items)
-    }
-
-    /** Установленные приложения, для которых на GitHub есть версия новее с APK: пакет, название, ссылка. */
-    private fun updatable(): List<UpdateItem> = ListFile.sorted(installed ?: emptyList()).mapNotNull { a ->
-        Updates.available(this, a)?.let { rel ->
-            rel.apkUrl?.let { UpdateItem(a.pkg, a.label, it, Ui.versionShort(a.versionName),
-                Updates.numbers(rel.tag).joinToString(".").ifEmpty { rel.tag.removePrefix("v") }) }
-        }
-    }
-
-    /** Перед «Обновить все» — что и до какой версии обновится. */
-    private fun confirmUpdates(items: List<UpdateItem>) {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24f), dp(4f), dp(24f), 0) }
-        for (u in items) box.addView(LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(40f)
-            addView(TextView(this@MainActivity).apply {
-                text = u.label; textSize = 15f; setTextColor(Ui.TEXT); maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(TextView(this@MainActivity).apply {
-                text = u.from + " → " + u.to; textSize = 14f; typeface = Ui.medium; setTextColor(Ui.primary)
-                setPadding(dp(12f), 0, 0, 0)
-            })
-        })
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.upd_all_confirm, items.size))
-            .setView(android.widget.ScrollView(this).apply { addView(box) })
-            .setPositiveButton(R.string.upd_all_go) { _, _ -> UpdateAll.start(this, items) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show().also { Ui.glassDialog(it) }
+        updateListPadding()
     }
 
     /** Источник словами: «Google Play», «APK · через Telegram», название чужого установщика. */
@@ -1081,9 +1073,9 @@ class MainActivity : Activity() {
                 }
             }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(if (syncInfo != null || localInfo != null) 6f else 14f) })
             // обновления с GitHub, для которых есть APK, — одной кнопкой
-            val upd = updatable()
+            val upd = UpdateAll.available(this)
             if (upd.isNotEmpty()) summary.addView(button(getString(R.string.upd_all, upd.size), true) {
-                confirmUpdates(upd)
+                UpdateAll.confirm(this, upd)
             }, LinearLayout.LayoutParams(-1, dp(Ui.buttonDp)).apply { bottomMargin = dp(14f) })
             syncInfo?.let { (line, bad) ->
                 summary.addView(text(13.5f, if (bad) Ui.heroWarn else Ui.onHero2).apply {
@@ -1221,6 +1213,8 @@ class MainActivity : Activity() {
         private var items: List<Any> = emptyList()
 
         fun update(newItems: List<Any>) { items = newItems; notifyDataSetChanged() }
+
+        val startsWithRow get() = items.firstOrNull() is Row
 
         override fun getCount() = items.size
         override fun getItem(position: Int) = items[position]

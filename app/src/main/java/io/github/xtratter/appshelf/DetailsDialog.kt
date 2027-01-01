@@ -15,13 +15,20 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.lang.ref.WeakReference
 
 /**
  * The app card: the details, the user's rating, tags, note and links, and what can be done with the app. It is compact, so
  * that all of this fits on the screen at once.
  */
 object DetailsDialog {
-    fun show(a: MainActivity, r: Row, source: String): AlertDialog = AppCard(a, r, source).show()
+    /** The card opened last, if it is still there. */
+    private var last = WeakReference<AppCard>(null)
+
+    fun show(a: MainActivity, r: Row, source: String) = AppCard(a, r, source).let { last = WeakReference(it); it.show() }
+
+    /** It is known now which copies there are: the card of an app that is not there has to offer its copy, even if it was opened before. */
+    fun backupsRead() { last.get()?.backupsRead() }
 }
 
 private class AppCard(private val a: MainActivity, private val r: Row, private val source: String) {
@@ -35,6 +42,8 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
     /** The history of the app stands beside its dates, if there is room, or is one of the buttons. */
     private val history = HistoryStore.has(app.pkg)
     private var historyShown = false
+    /** The copy of its APK, as far as it was known when the card was opened. */
+    private val backup = a.backupFor(app.pkg)
     private val updateTo = update?.let { rel -> Updates.numbers(rel.tag).joinToString(".").ifEmpty { rel.tag } }
 
     private val kit = DialogKit(a)
@@ -49,7 +58,7 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
         .setNegativeButton(R.string.close, null)
         .create()
 
-    fun show(): AlertDialog {
+    fun show() {
         val note = ReviewStore.book(a).note(app.pkg)
         head()
         details()
@@ -62,7 +71,10 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
         dialog.show()
         Ui.glassDialog(dialog)
         Ui.opaqueWithoutBlur(dialog)
-        return dialog
+    }
+
+    fun backupsRead() {
+        if (!installed && dialog.isShowing && a.backupFor(app.pkg) != backup) { dialog.dismiss(); DetailsDialog.show(a, r, source) }
     }
 
     /** Open the card again after something of the app was changed in another window. */
@@ -73,7 +85,7 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
     /** Icon, name and package; below these the stars. */
     private fun head() {
         val head = LinearLayout(a).apply { gravity = Gravity.CENTER_VERTICAL }
-        val icon = if (installed) Icons.get(a, app.pkg, px(56f)) {} else null
+        val icon = if (installed || app.archived) Icons.get(a, app.pkg, px(56f)) {} else null
         head.addView(if (icon != null) ImageView(a).apply { setImageBitmap(icon) } else TextView(a).apply {
             text = ListFile.initial(app.label)
             gravity = Gravity.CENTER
@@ -123,10 +135,10 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
         val dates = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         line(R.string.d_installed, a.dateText(app.firstInstall), dates)
         if (app.updated) line(R.string.d_updated, a.dateText(app.lastUpdate), dates)
-        line(R.string.d_uninstalled, r.uninstalled, dates)
+        if (app.uninstalled > 0) line(if (app.archived) R.string.d_archived else R.string.d_uninstalled, a.dateText(app.uninstalled).let { if (app.noticed) a.getString(R.string.hi_noticed_on, it) else it }, dates)
         dates(dates)
         if (app.system) line(R.string.d_type, a.getString(R.string.d_system))
-        if (r.installed != null && r.uninstalled.isEmpty()) line(R.string.d_status, a.getString(if (installed) R.string.st_installed else R.string.st_missing))
+        if (r.installed != null && app.uninstalled == 0L) line(R.string.d_status, a.getString(if (installed) R.string.st_installed else R.string.st_missing))
 
         val tags = TagStore.book(a).of(app.pkg)
         box.addView(kit.wide(LinearLayout(a).apply {
@@ -251,8 +263,8 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
         val b = if (installed) CardActions.installed(ownList = r.installed == null, launchable = a.packageManager.getLaunchIntentForPackage(app.pkg) != null,
                 leftOut = a.isExcluded(app.pkg), update = update != null, system = app.system, self = app.pkg == a.packageName,
                 history = history && !historyShown)
-            else CardActions.missing(link = links.isNotEmpty(), backup = a.backupFor(app.pkg) != null, fresh = a.backupToRestore(app) != null,
-                history = history && !historyShown)
+            else CardActions.missing(link = links.isNotEmpty(), backup = backup != null, fresh = a.backupToRestore(app) != null,
+                history = history && !historyShown, gone = app.uninstalled > 0 && a.restore == null && a.prefs.showUninstalled, forgotten = HistoryStore.isForgotten(app.pkg))
         b.main?.let { main(button(it)) }
         val beside = kit.roomy && b.icons.isNotEmpty()
         if (beside) {
@@ -265,7 +277,7 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
             box.addView(kit.divider())
         }
         for (action in if (beside) b.lines else b.icons + b.lines) button(action).let { t ->
-            box.addView(kit.line(t.icon, t.text, danger = action == CardAction.UNINSTALL) { dialog.dismiss(); t.run() }.apply { finish(action, t) })
+            box.addView(kit.line(t.icon, t.text, danger = action == CardAction.UNINSTALL || action == CardAction.FORGET && a.prefs.forgetScope != ForgetScope.LIST) { dialog.dismiss(); t.run() }.apply { finish(action, t) })
         }
     }
 
@@ -329,6 +341,8 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
             Toast.makeText(a, R.string.copied, Toast.LENGTH_SHORT).show()
         }
         CardAction.UNINSTALL -> Button(R.drawable.ic_delete, a.getString(R.string.uninstall), R.string.h_uninstall) { Uninstaller.one(a, app.pkg, app.label) }
+        CardAction.FORGET -> Button(R.drawable.ic_leave_out, a.getString(R.string.gn_forget), R.string.h_forget) { UninstalledDialog.forget(a, listOf(app)) }
+        CardAction.RECALL -> Button(R.drawable.ic_put_back, a.getString(R.string.gn_recall), R.string.h_recall) { UninstalledDialog.recall(a, app.pkg) }
     }
 
     /** Where «Install from …» leads. */
@@ -345,6 +359,6 @@ private class AppCard(private val a: MainActivity, private val r: Row, private v
         const val TILES_WIDER = 14f
         /** The names in the details. */
         val NAMES = listOf(R.string.d_source, R.string.d_installer, R.string.d_version, R.string.d_installed, R.string.d_updated,
-            R.string.d_uninstalled, R.string.d_type, R.string.d_status, R.string.tg_title)
+            R.string.d_uninstalled, R.string.d_archived, R.string.d_type, R.string.d_status, R.string.tg_title)
     }
 }

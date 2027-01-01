@@ -16,7 +16,9 @@ enum class AppOrder(val title: Int, val reversed: Int, val chip: Int, val spoken
     NAME(R.string.so_name, R.string.so_name_rev, R.string.so_name_chip, R.string.so_name_chip),
     INSTALLED(R.string.so_installed, R.string.so_installed_rev, R.string.d_installed, R.string.so_installed_on),
     UPDATED(R.string.so_updated, R.string.so_updated_rev, R.string.d_updated, R.string.so_updated_on),
-    SIZE(R.string.so_size, R.string.so_size_rev, R.string.so_size_chip, R.string.d_size);
+    SIZE(R.string.so_size, R.string.so_size_rev, R.string.so_size_chip, R.string.d_size),
+    /** Only for the uninstalled apps: no other list has this date. */
+    UNINSTALLED(R.string.so_uninstalled, R.string.so_uninstalled_rev, R.string.so_uninstalled_on, R.string.so_uninstalled_on);
 
     /** What the list is sorted by, the largest first: a date or a size; 0 — not known, and always for the name. */
     fun of(a: AppInfo): Long = when (this) {
@@ -24,6 +26,7 @@ enum class AppOrder(val title: Int, val reversed: Int, val chip: Int, val spoken
         INSTALLED -> a.firstInstall
         UPDATED -> a.lastUpdate
         SIZE -> a.size
+        UNINSTALLED -> a.uninstalled
     }.coerceAtLeast(0)
 }
 

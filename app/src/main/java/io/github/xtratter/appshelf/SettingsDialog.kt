@@ -32,7 +32,7 @@ object SettingsDialog {
         }
         box.addView(pass); box.addView(warn)
         val b = AlertDialog.Builder(a).setView(box)
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.st_to_file) { _, _ ->
                 if (pass.isChecked) PassphraseDialog.askNew(a) { a.saveSettingsFile(it) } else a.saveSettingsFile(null)
             }
@@ -75,7 +75,7 @@ object SettingsDialog {
                             }
                         }.start()
                     }
-                    .setNegativeButton(android.R.string.cancel, null)
+                    .setNegativeButton(R.string.cancel, null)
                     .show().also { Ui.glassDialog(it) }
             }
         }.start()

@@ -42,4 +42,12 @@ class CardActionsTest {
         // an outdated copy is offered, but not first
         assertEquals(buttons(INSTALL_STORE, INSTALL_BACKUP, FAVORITE, COPY), CardActions.missing(link = false, backup = true, fresh = false, history = false))
     }
+
+    @Test fun anUninstalledAppCanBeForgottenAndShownAgain() {
+        fun missing(gone: Boolean, forgotten: Boolean) = CardActions.missing(link = false, backup = false, fresh = false, history = true, gone = gone, forgotten = forgotten)
+        assertEquals(listOf(FAVORITE, HISTORY, COPY, FORGET), missing(gone = true, forgotten = false).lines)
+        assertEquals(listOf(FAVORITE, HISTORY, COPY, RECALL), missing(gone = true, forgotten = true).lines)
+        // a missing app of an opened list, or the uninstalled apps are switched off
+        assertEquals(listOf(FAVORITE, HISTORY, COPY), missing(gone = false, forgotten = true).lines)
+    }
 }

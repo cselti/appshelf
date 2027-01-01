@@ -48,7 +48,7 @@ internal fun MainActivity.saveToFile(only: Set<String>, tag: String? = null) {
         .setItems(names) { _, i ->
             pickSavePlace(formats[i], only, tag)
         }
-        .setNegativeButton(android.R.string.cancel, null)
+        .setNegativeButton(R.string.cancel, null)
         .show().also { Ui.glassDialog(it) }
 }
 
@@ -122,7 +122,7 @@ internal fun MainActivity.exportLinks() {
     AlertDialog.Builder(this).setTitle(R.string.links_export)
         .setMessage(getString(R.string.links_export_text, LinkStore.exported(this).size, kinds))
         .setPositiveButton(R.string.dav_save) { _, _ -> pickLinksFile() }
-        .setNegativeButton(android.R.string.cancel, null)
+        .setNegativeButton(R.string.cancel, null)
         .show().also { Ui.glassDialog(it) }
 }
 
@@ -207,7 +207,7 @@ private fun MainActivity.askOverBackup(uri: Uri, name: String, f: Format, only: 
         .setMessage(getString(R.string.sel_over_backup, name))
         .setPositiveButton(R.string.sel_other_file) { _, _ -> pickSavePlace(f, only, tag) }
         .setNeutralButton(R.string.sel_save_anyway) { _, _ -> writeTo(uri, f, only, tag, sure = true) }
-        .setNegativeButton(android.R.string.cancel, null)
+        .setNegativeButton(R.string.cancel, null)
         .show().also { Ui.glassDialog(it) }
 }
 
@@ -298,6 +298,7 @@ internal fun MainActivity.handleFileResult(requestCode: Int, uri: Uri) {
             } catch (e: SecurityException) {}
             prefs.apkFolderUri = uri.toString()
             prefs.apkDest = ApkBackup.Dest.FOLDER.name
+            backupsChanged()
             ApkBackupDialog.show(this)
         }
         MainActivity.REQ_EDIT_SAVE -> ListEditDialog.saveCopy(this, uri)

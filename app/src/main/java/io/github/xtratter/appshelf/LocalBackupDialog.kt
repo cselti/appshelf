@@ -278,7 +278,7 @@ object LocalBackupDialog {
             val builder = AlertDialog.Builder(a)
                 .setView(ScrollView(a).apply { addView(box) })
                 .setPositiveButton(R.string.dav_save, null)
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.cancel, null)
             if (isConfigured) {
                 builder.setNeutralButton(R.string.autosave_disable) { _, _ ->
                     LocalBackup.turnOff(a)

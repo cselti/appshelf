@@ -64,6 +64,7 @@ internal fun MainActivity.showMenu(anchor: View) {
     item(R.string.haptics, R.string.h_haptics) { hapticsDialog() }
     toggle(R.string.show_system, prefs.showSystem) { prefs.showSystem = it; render() }
     Help.attach(box.getChildAt(box.childCount - 1), R.string.show_system, R.string.h_system)
+    item(R.string.gn_title, R.string.h_gone) { UninstalledDialog.settings(this) }
     item(R.string.about, R.string.h_about) { about() }
     dialog.show()
     Ui.glassDialog(dialog)
@@ -263,5 +264,5 @@ private fun MainActivity.about() {
         textSize = 15f
     }
     AlertDialog.Builder(this).setTitle(R.string.app_name).setView(tv)
-        .setPositiveButton(android.R.string.ok, null).show().also { Ui.glassDialog(it) }
+        .setPositiveButton(R.string.ok, null).show().also { Ui.glassDialog(it) }
 }

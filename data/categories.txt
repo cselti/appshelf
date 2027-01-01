@@ -1,5 +1,5 @@
 # AppShelf-categories 1
-# index: 2026-12-28
+# index: 2027-01-01
 # The categories of apps, made by tools/fdroid_categories.py from the index of F-Droid of that day.
 # Which app is in which category of F-Droid is data of F-Droid (https://f-droid.org, fdroiddata),
 # licensed under the GNU Affero General Public License, version 3. This file, derived from it, is under
@@ -492,6 +492,7 @@ org.moire.opensudoku
 org.mupen64plusae.v3.alpha
 org.og8.a1tox
 org.olgsoft.apipepanic
+org.openbanners.app
 org.openbanners.overlay
 org.opensgolf.game
 org.opensurge2d.surgeengine
@@ -568,6 +569,7 @@ studio.coldstream.waste_works
 today.notfeelingit.lcdpet
 uk.co.busydoingnothing.anagrams
 v4lpt.vpt.f005.rsd
+win.razepunk.thefog
 x653.all_in_gold
 x653.bullseye
 xyz.deepdaikon.quinb
@@ -615,6 +617,7 @@ com.github.gschwind.fiddle_assistant
 com.github.soundpod
 com.gnethomelinux.midistrum
 com.grooveforge.grooveforge
+com.hifi.music
 com.illusionman1212.lyricsgrabbr
 com.jayc180.rhythmengine
 com.jbgsoft.ambio
@@ -623,6 +626,7 @@ com.k1.pitcher
 com.kanedias.vanilla.lyrics
 com.kwasow.musekit
 com.lalumo.app
+com.leonidshutov.purga.app
 com.metalshard.projectwave
 com.mustupid.pitch_pipe
 com.nevar.nzik.foss
@@ -806,12 +810,14 @@ troop.com.freedcam
 ua.com.radiokot.photoprism
 [social]
 allen.town.focus.mastodon
+am.cyberhayq.chat
 app.fedilab.fediplan
 app.getknit.knit
 app.gridlink
 app.justyo.android.floss
 app.kite
 app.kotowski.keepsimalive.vanilla
+app.kotowski.sms2email.vanilla
 app.kryfo
 app.nightdrop
 app.pachli
@@ -1087,6 +1093,7 @@ xyz.blorpblorp.app
 [news]
 be.bhasher.mobileinpact
 bou.amine.apps.readerforselfossv2.android
+cn.titlecan.chinatv
 com.aerotoad.thud
 com.byterdevs.rsswidget
 com.capyreader.app
@@ -1199,6 +1206,7 @@ com.outerworldapps.wairtonow
 com.palliser.nztides
 com.peaknav.fdroid
 com.pebblentn.app
+com.plhery.scootradar
 com.pluscubed.am2geo.foss
 com.quantum_prof.phantalandwaittimes
 com.rareventure.gps2
@@ -1309,6 +1317,7 @@ org.mindshub.insigno
 org.navitproject.navit
 org.nitri.opentopo
 org.osmdroid
+org.osmlocal.plans
 org.owntracks.android
 org.pinpoint
 org.projectmaxs.module.locationfine
@@ -1354,6 +1363,7 @@ xyz.ptgms.tosdr
 [productivity]
 SVS.pdfinspector
 ai.agent1c.hitomi.open
+andromedvn.heuristic.activity.tracker
 app.auriel.nocean
 app.auriel.realm.nekochat
 app.cleartray
@@ -1433,6 +1443,7 @@ com.debojitsantra.backlogtracker
 com.deehem.gpawhiz
 com.deelabs.untisplus
 com.denser.june
+com.desarrollodroide.adventurelog
 com.designlife.setwork
 com.dessalines.rankmyfavs
 com.dev.xavier.tempusromanum
@@ -1451,6 +1462,7 @@ com.etesync.syncadapter
 com.example.journal
 com.ezpnix.writeon
 com.farmerbb.notepad
+com.fearmikey.projectreporter
 com.filestech.agenda_tech
 com.filestech.notes_tech
 com.flux
@@ -1521,6 +1533,7 @@ com.module.notelycompose.android
 com.mshdabiola.playnotepad.foss
 com.musheer360.swiftslate
 com.myclosetx
+com.mycorrhizal.crm
 com.nbossard.packlist
 com.neddy.nnotes
 com.newoether.agora
@@ -1546,6 +1559,7 @@ com.qq7te.totalrecall
 com.rafapps.simplenotes
 com.rastislavkish.vscan
 com.razeeman.util.simpletimetracker
+com.rescripto.rescripto
 com.rk.xededitor
 com.robertmengual.open_pros_cons
 com.rrajath.grove
@@ -1588,6 +1602,7 @@ com.xmission.trevin.android.notes
 com.xmission.trevin.android.todo
 com.xnotes
 com.yugahashimoto.andcode
+cool.jiyue.jiyue_mobile
 cz.vitSkalicky.klavesnice
 de.andicodes.vergissnix
 de.asmw.flindex
@@ -1624,6 +1639,7 @@ dev.cipher.notes
 dev.dettmer.simplenotes
 dev.fabik.bluetoothhid
 dev.henriquecouto.calsync
+dev.heyari.ari
 dev.librenotes.app
 dev.micr0.localmathy
 dev.notechat
@@ -1642,6 +1658,7 @@ futuristicgoo.emotic
 git.gay.gloocannon.forgetmenot
 github.rikodot.kardi_notes
 hu.vmiklos.plees_tracker
+imbored.luna.station
 info.metadude.android.bitsundbaeume.schedule
 info.metadude.android.cccamp.schedule
 info.metadude.android.clt.schedule
@@ -1671,11 +1688,15 @@ io.github.karino2.texttl
 io.github.markovcd.capynib
 io.github.mohamedref.pdfcraft
 io.github.muntashirakon.AppManager
+io.github.munzzyy.blot
+io.github.munzzyy.recourse
 io.github.patricksmill.quicknotes
 io.github.quillpad
 io.github.r0x4nk.nexnote
 io.github.ronynn.karui
+io.github.sigmasd.llamachat
 io.github.silinote
+io.github.simon123h.jotter
 io.github.starboardhome.nomaddays
 io.github.stardomains3.oxproxion
 io.github.toolicious.labler
@@ -1713,6 +1734,7 @@ net.gsantner.markor
 net.moasdawiki.app
 net.moonbaseone.kinetic.kids
 net.moonbaseone.kinetic.link
+net.pixelpen.journal
 net.redsolver.noteless
 net.stargw.contactsimport
 net.stuckless.wishday
@@ -1741,6 +1763,7 @@ org.gnu.emacs
 org.gonbei774.pocketcheck
 org.grating.styncynotes
 org.hyperstarit.keepitapp
+org.hyperstarit.twentyfourseven
 org.jpi59.ethicnotes
 org.kore.kolabnotes.android
 org.ocsinventoryng.android.agent
@@ -1790,7 +1813,6 @@ android.jonas.fakestandby
 app.alextran.immich
 app.buddy.assistant
 app.canapestudio.webmote
-app.cliphistory
 app.flicky
 app.fluffy
 app.klipino
@@ -1800,6 +1822,7 @@ app.marmalade.stt
 app.marmalade.tts
 app.nasmanager
 app.pagedrop
+app.parley
 app.pomodorot
 app.pwhs.universalantisplit
 app.pwhs.universalinstaller
@@ -1991,6 +2014,8 @@ com.covertwogames.dozeoff.foss
 com.craxiom.networksurvey
 com.crequency.kitx.mobile
 com.crest247.flickarraykeyboard
+com.crest247.flickbopomofo
+com.crystalclock.app
 com.curryplayer.quicksettingssoundprofile
 com.cyb3rko.flashdim
 com.daemon.ssh
@@ -2015,6 +2040,7 @@ com.dosse.speedtest
 com.dp.logcatapp
 com.drnoob.datamonitor
 com.droidrooter.virtualnet
+com.droidspaces.app
 com.dumberkit.calculator
 com.dynamite.heaterrc
 com.eanema.graph89
@@ -2110,6 +2136,7 @@ com.iboalali.sysnotifsnooze
 com.imi.smartedge.sidebar.panel
 com.infomaniak.drive
 com.inod.screenofftimer
+com.inputleaf.android
 com.ivarna.finalbenchmark2
 com.iwadjp.pixeltagdrawer
 com.iwadjp.wollight
@@ -2214,6 +2241,7 @@ com.odiousapps.z2mdash
 com.olaf.rereminder
 com.omelan.cofi
 com.ominous.batterynotification
+com.orbiscreen.android
 com.orpheusdroid.sqliteviewer
 com.osfans.trime
 com.owncloud.android
@@ -2256,6 +2284,7 @@ com.rosan.dhizuku
 com.rr.numio
 com.rr.numio.decibel
 com.rr.numio.ezhuthola
+com.rr.numio.widgets
 com.rtneg.foxappmemo
 com.rtneg.kyuubimask
 com.sadellie.unitto
@@ -2276,6 +2305,7 @@ com.shiyu.sime
 com.shubhang.loophole
 com.siarheikuchuk.ftpsserver
 com.siddarthkay.syncup
+com.sidhant.hume
 com.sidhant.wallet
 com.signalsense.app
 com.simonimal.minimalcurconv
@@ -2327,6 +2357,7 @@ com.urik.keyboard
 com.vadhod.apkextractor
 com.vadimfrolov.duorem
 com.vagujhelyigergely.calculatorm3
+com.valhalla.thor
 com.vanaccess.bms
 com.vayunmathur.clock
 com.ventoid.app
@@ -2336,6 +2367,7 @@ com.vishaltelangre.nerdcalci
 com.vishnu.remindme
 com.vishnu.whatsappcleaner
 com.vocahq.vocaphone
+com.vortessence.arithmeticus
 com.voyagerfiles
 com.vrem.wifianalyzer
 com.vsmartcard.remotesmartcardreader.app
@@ -2402,6 +2434,7 @@ de.t_dankworth.secscanqr
 de.toshsoft.tsvnc
 de.viatorus.neo2externalkeyboard
 de.yazo_games.mensaguthaben
+dedeadend.killmyapps
 dev.alcini.cprbeat
 dev.argus
 dev.bg.bikebridge
@@ -2421,6 +2454,7 @@ dev.maartje.hetsaldo
 dev.marchello.sharik
 dev.midnightbeam
 dev.mlm.wifi_exporter
+dev.notune.transcribe
 dev.otaj.zelp
 dev.patri9ck.a2ln
 dev.patrickgold.florisboard
@@ -2505,6 +2539,7 @@ io.dahliaos.calculator
 io.github.RealEarthling.epoch
 io.github.anka1981.weckmich
 io.github.aoc_normal
+io.github.ar3ac.c4rds
 io.github.austriancanvassociety.firehoseremote
 io.github.barqallayl.burkan
 io.github.chayanforyou.quickball
@@ -2543,6 +2578,7 @@ io.github.mouse233.localsendkotlin
 io.github.muntashirakon.captiveportalcontroller
 io.github.muntashirakon.unapkm
 io.github.munzzyy.tern
+io.github.nevesz.onehz
 io.github.nofuturekid.nova
 io.github.omegadestroyer.pairfree
 io.github.padconnect
@@ -2643,6 +2679,7 @@ net.chlup.myshare
 net.christianbeier.droidvnc_ng
 net.dcnnt
 net.diffengine.romandigitalclock
+net.gokturka.xhermes
 net.ibbaa.keepitup
 net.kaltner.LoanPro
 net.markuspetermann.roamingguard
@@ -2686,6 +2723,7 @@ org.androidlabs.applistbackup
 org.androidlabs.filewall
 org.anothermonitor
 org.archivekeep.ArchiveKeep
+org.asplora
 org.asteroidos.sync
 org.basic.lg
 org.bitanon.studfinder
@@ -2721,6 +2759,8 @@ org.gdroid.gdroid
 org.ghostsinthelab.app.rakurakuime
 org.ghostsinthelab.apps.guilelessbopomofo
 org.glpi.inventory.agent
+org.hddq.dotfilter
+org.hddq.launcher3.quicklaunch
 org.herrlado.ask.languagepack.czech
 org.herrlado.ask.languagepack.lithuanian
 org.herrlado.ask.languagepack.slovak
@@ -2829,6 +2869,7 @@ sithakuru.sinhala.keyboard
 slowscript.warpinator
 space.bm835.pb
 space.neothefox.laytray
+st.misa.menzomat
 superfreeze.tool.android
 systems.sieber.fsclock
 systems.sieber.remotespotlight
@@ -2892,6 +2933,7 @@ com.brentpanther.bitcoinwidget
 com.brentpanther.ethereumwidget
 com.brentpanther.litecoinwidget
 com.cairnlabworks.okanzo
+com.cashpilot.android
 com.codesail.market_monk
 com.coinerella.peercoin
 com.cointrend
@@ -3043,6 +3085,7 @@ org.secuso.privacyfriendlyfinancemanager
 org.totschnig.myexpenses
 org.veilproject.wallet
 org.woheller69.spritpreise
+ru.glockapps.whereismymoney
 tmendes.com.analyticalbalancedroid
 ua.com.radiokot.lnaddr2invoice
 wtf.chihuahua.huallet
@@ -3090,6 +3133,7 @@ br.com.gualandi.dailypill
 ca.chancehorizon.paseo
 ca.momi.lift
 cc.fishese.divelog
+cc.screenguard.mobile
 cc.zachy.pulse
 ch.abertschi.waterme.water_me
 ch.famoser.mensa
@@ -3174,6 +3218,7 @@ com.jithware.brethap
 com.johanpy.drivesoberly
 com.k2040.escaagnellis
 com.kbul.spicycrab
+com.kim.oraclelettres
 com.kim.oraclemarie
 com.ktprograms.watertracker
 com.landerlab.lplanner.fdroid
@@ -3210,6 +3255,7 @@ com.owen282000.lifedashboard
 com.persoack.cablesnap
 com.pleaseinconvenienceme.pim
 com.portio
+com.prashantsachan.postureguard
 com.presley.fit_book
 com.presley.flexify
 com.procrastilearn.app
@@ -3265,6 +3311,7 @@ de.csicar.mensaplan
 de.dennisguse.opentracks
 de.dennisguse.opentracks.playstore
 de.godisch.potillus
+de.gymmane.scanner
 de.hexenwoche.audiolex
 de.live.gdev.timetracker
 de.markusfisch.android.libra
@@ -3299,6 +3346,8 @@ eu.berdosi.app.heartbeat
 eu.frigo.dispensa
 eu.quelltext.mundraub
 eu.ziclaud.iremibreathingapp
+fi.nikosavola.sofabell
+fi.nikosavola.sofabell.tv
 fr.cooplib.util
 fr.ibdjournal.app
 fr.kooksession.app
@@ -3327,6 +3376,7 @@ io.github.jherforth.plungetracker
 io.github.maocypher.dogsportsdiary
 io.github.mgdx.potable
 io.github.munzzyy.liftmath
+io.github.munzzyy.regimen
 io.github.nyxar77.pulse
 io.github.steve_linux.tsm
 io.github.wildebeast2521.kalimory
@@ -3364,6 +3414,7 @@ org.ojrandom.paiesque
 org.openpetfoodfacts.scanner
 org.paladyn.mediclog
 org.pichove.scorecounter
+org.pocketnutrition
 org.runnerup.free
 org.sbv.pockettracker
 org.secuso.aktivpause
@@ -3618,6 +3669,7 @@ at.tomtasche.reader
 bilalsul.rzr
 br.com.jotdown
 ca.fuwafuwa.kaku
+ca.michaelmaguire.languages.dialett.rogn
 ca.rmen.android.poetassistant
 ch.seto.kanjirecog
 ch.tiim.markdown_widget
@@ -3675,6 +3727,7 @@ com.njerahouse.tafsiri
 com.omiyawaki.osrswiki
 com.paperknifeplus.app
 com.pilcrowmd
+com.qomarhsn.pdfshelf
 com.quinncasey.paperless_share
 com.readwide.manager
 com.rogeriodocarmo.morse
@@ -3740,6 +3793,7 @@ io.gitlab.coolreader_ng.lxreader.fdroid
 io.gitlab.libre_librivox_listener
 io.gresse.hugo.anecdote
 io.theficos.quire
+it.rfmariano.stet
 italian.said.fran.theitaliansaid
 itkach.aard2
 krillefear.funwithkanji
@@ -3939,6 +3993,7 @@ xyz.labunix.dlectio
 xyz.yeikoff.librebible
 [design]
 S.N.A.K.E
+am.norayr.chromatika
 anupam.acrylic
 app.cbdm.qrcodedisplayer
 ardash.doodledudette
@@ -3972,6 +4027,7 @@ com.trebuchetdynamics.fractal.forge
 com.unmark.app
 com.vayunmathur.notes
 com.vincentengelsoftware.vesandroidimagecompare
+com.wasimaster.wmchroma
 com.wian.inkorb
 com.wian.kidorb
 com.wrmndfzzy.atomize
@@ -4072,9 +4128,11 @@ com.katsuyamaki.DroidOSFOSSLauncher
 com.kn.paper_foss_theme
 com.libbin.wavewall
 com.luncher.launcher
+com.mesmerverse.gantry
 com.milki.launcher
 com.mookie.circo
 com.mrmannwood.hexlauncher
+com.notayan.wallwidgy
 com.odiousapps.mx3launcher
 com.phstudio.darktheme
 com.pierspad.betterlauncher
@@ -4098,6 +4156,7 @@ com.szchoiceway.aios.bridge
 com.tinnamchoi.tmtlauncher
 com.tk.quicksearch
 com.tvlauncher
+com.tzii.magicthemer
 com.vincent_falzon.discreetlauncher
 cu.axel.smartdock
 cxa.gridwallpaper
@@ -4232,6 +4291,7 @@ com.blackbox.app
 com.blankdev.sidestep
 com.breakthebarriers.unbar
 com.bringyour.network
+com.casthor
 com.catalin.rivia
 com.celzero.bravedns
 com.chesire.pushie
@@ -4302,6 +4362,7 @@ com.passpony.android
 com.password.monitor
 com.personx.cryptx
 com.pgpony.android
+com.prateekmahendrakar.metadatawiper
 com.privateinternetaccess.android
 com.quad9.aegis
 com.quantum_prof.vtscansuite
@@ -4491,6 +4552,7 @@ org.sufficientlysecure.keychain
 org.supersane.wgcontrol
 org.torproject.torservices
 org.torproject.vpn
+org.veil.app
 org.vi_server.androidudpbus
 org.wbftw.weil.passwordgenerator
 org.xapek.andiodine
@@ -4607,6 +4669,7 @@ io.github.fm_elpac.azi_demo
 io.github.ismywebsiteup
 io.github.jeffin_v.apiflow
 io.github.nongfsq.usbdebugguard
+io.github.professorengineergit.tentako
 io.github.randomfilemaker
 io.github.wh201906.serialpipe
 marto.rtl_tcp_andro
@@ -4666,6 +4729,7 @@ com.cocode.linkqrwallet
 com.cookiegames.smartcookie
 com.deniscerri.ytdl
 com.desarrollodroide.pagekeeper
+com.deutsia.pinfold
 com.dimtion.shaarlier
 com.dnfapps.arrmatey
 com.ensoft.imgurviewer
@@ -4685,6 +4749,7 @@ com.hazel.android
 com.hfut.schedule
 com.in.my.district
 com.infomaniak.sync
+com.jestk.browser
 com.juliansparber.captiveportallogin
 com.julij.arsovreme
 com.junkfood.seal
@@ -4695,6 +4760,7 @@ com.maazm7d.termuxhub
 com.manimarank.websitemonitor
 com.marv42.ebt.newnote
 com.matrix.synapse.manager
+com.mediasave
 com.meow.lnctattendance
 com.mirfatif.mylocation
 com.mremiyum.ridmapp
@@ -4728,6 +4794,7 @@ com.torrents_csv_android
 com.trianguloy.continuousDataUsage
 com.trianguloy.urlchecker
 com.vakarux.instadownload
+com.valghora.shrimpl
 com.vinithreddybanda.whatsapstatus
 com.viper.simplert
 com.vitexsoftware.zabb
@@ -4739,6 +4806,7 @@ corewala.gemini.buran
 de.adminforge.app.fdroid
 de.baumann.browser
 de.ciluvien.mensen
+de.froehlichmedia.fetchling
 de.hirtenstrasse.michael.lnkshortener
 de.idiomreplacex.browser_app
 de.jugendhacker.xmppadmin
@@ -4776,6 +4844,7 @@ io.github.cheesymoon.drausible
 io.github.denis201git.tgspyglass
 io.github.gurov.brevier
 io.github.jica98
+io.github.jqssun.helium
 io.github.revocx35.npmmobile
 io.github.rumcajs.offlinewebsearch
 io.github.sak.read.it.later
@@ -4821,6 +4890,7 @@ org.droidtr.termbin
 org.equeim.tremotesf
 org.evsyukov.shareding
 org.forthecommunity.torrentsdigger
+org.foss.downmuxer
 org.framasoft.app
 org.galexander.sshd
 org.gnosco.share2archivetoday
@@ -4828,6 +4898,7 @@ org.grating.recolldroid
 org.handmadeideas.floccus
 org.ietf.ietfsched
 org.jpi59.ethicqrscanner
+org.kost.nmap.android.networkmapper
 org.mazhuang.guanggoo
 org.mozilla.fennec_fdroid
 org.opendataensemble.formulus
@@ -4895,7 +4966,6 @@ chromahub.rhythm.app
 cn.a10miaomiao.bilidown
 code.alimiracle.image_meta_cleaner
 code.name.monkey.retromusic
-com.Arturo254.opentune
 com.a10miaomiao.bilimiao
 com.abhinavxt.debforge
 com.acszo.redomi.repo
@@ -4903,6 +4973,7 @@ com.adeeteya.classipod
 com.agatamessina.quandointv
 com.agateau.catgenerator
 com.alexkang.loopboard
+com.ali3nated0.rateme
 com.anant.gecko
 com.anisync.android
 com.arslandaim.omegaplayer
@@ -4920,6 +4991,7 @@ com.bluefirestudios.memeboard
 com.bosun.app
 com.bri1.soundbored2
 com.brouken.player
+com.castbridge
 com.caydey.ffshare
 com.certified.audionote
 com.cocode.babakplayer
@@ -4961,6 +5033,7 @@ com.hhst.litube
 com.ismartcoding.plain
 com.jemcik.jemrec
 com.jim.sharetocomputer
+com.jms1717.eightmblocal
 com.kanedias.vanilla.audiotag
 com.kanedias.vanilla.coverfetch
 com.kanedias.vanilla.metadata
@@ -4968,6 +5041,7 @@ com.kasette.app
 com.kingalexgilbert.kingpost
 com.kitsumed.shizucallrecorder
 com.kounex.obsBlade
+com.kuromusic
 com.laert.qrscanner
 com.learntube.app
 com.listen1.app
@@ -4986,10 +5060,12 @@ com.mendhak.sheepyhorn
 com.metromusic
 com.mhdni.euphony
 com.miroir
+com.mounsokdara.video_player
 com.mpx.player
 com.mrsep.musicrecognizer
 com.mskd.flux
 com.musicremover.app
+com.myuverr.codecobo
 com.nima.demomusix
 com.nkls.nekovideo
 com.noxplay.noxplayer
@@ -5016,6 +5092,7 @@ com.rohit2810.spotit
 com.sakayori.music
 com.sakethh.otic
 com.samyak.iptvminepro
+com.samyak.neotube
 com.secuso.privacyFriendlyCodeScanner
 com.serwylo.babydots
 com.shalenmathew.movieflix
@@ -5033,6 +5110,7 @@ com.technicjelle.simple_audio_converter
 com.tharunbirla.librecuts
 com.tioui.opensound
 com.tistory.deque.previewmaker
+com.tiwee.media
 com.tomcooks.reccoon
 com.trapplab.nfc_radio
 com.tunefriend.app
@@ -5119,6 +5197,7 @@ io.github.juliusd.ueberboese.app
 io.github.leonidius20.recorder.lite
 io.github.lydavid.musicsearch
 io.github.marvinbaudach.reprise
+io.github.massiveadam.massiveeq
 io.github.micw.openphotoframe
 io.github.mkckr0.audio_share_app
 io.github.mlm_games.musicore
@@ -5203,6 +5282,7 @@ org.musicbrainz.picard.barcodescanner
 org.musicpd
 org.nqmgaming.aneko
 org.nuclearfog.apollo
+org.opentubex.app
 org.oxycblt.auxio
 org.phramusca.jamuz
 org.residuum.alligator
@@ -5240,6 +5320,7 @@ space.ring0.airheadwaves
 swati4star.createpdf
 tn.creativeteam.newyoutubelistingapp
 ua.gardenapple.trylbry
+uk.gleissner.c64commander
 uk.org.retallack.onvifcamera
 us.materialio.app
 v4lpt.vpt.f006.yxn

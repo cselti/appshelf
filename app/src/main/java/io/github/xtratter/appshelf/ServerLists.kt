@@ -37,7 +37,7 @@ object ServerLists {
         AlertDialog.Builder(a)
             .setTitle(R.string.dav_pick_device)
             .setItems(items) { _, i -> pickFile(a, p, groups[i], fmt, opened) }
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.cancel, null)
             .show().also { Ui.glassDialog(it) }
     }
 
@@ -92,7 +92,7 @@ object ServerLists {
                 val newest = (files.firstOrNull { !ListFile.isSelection(it.name) } ?: files.first()).name
                 PhoneCompare.fromServer(a, g.folder.ifEmpty { a.getString(R.string.dav_root_files) }, if (g.folder.isEmpty()) newest else g.folder + "/" + newest)
             }
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.cancel, null)
             .show().also { Ui.glassDialog(it) }
     }
 }

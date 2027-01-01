@@ -91,7 +91,7 @@ object CatalogDialog {
         val dialog = AlertDialog.Builder(a)
             .setView(ScrollView(a).apply { addView(box) })
             .setPositiveButton(R.string.dav_save, null)
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.cancel, null)
             .create()
         dialog.show()
         Ui.glassDialog(dialog)

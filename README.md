@@ -31,9 +31,10 @@ which apps are missing and opens each one in the right store.
   a missed send is made up as soon as possible;
   on a new phone open the list straight from the server
 - **History** (button ≡): every install, update (with the old and the new version) and uninstall by day, also of what happened while AppShelf was closed. Search by name, package or version, choose the kind and the period; tap an entry for the app card, where an uninstalled app can be installed again, with its tags, note and rating still there. If Android did not report an uninstall, the entry says when AppShelf noticed it. Hold an entry to delete the history of that app, or delete all of it. System apps are left out. "History" beside the dates in the app card shows only that app. Older entries, also updates, can be added from the lists of this phone on the server, and this phone can be compared with another one from the server
+- **Uninstalled apps** stay in the app list: the "Uninstalled" chip shows them in place of the installed ones, together with the filters for sources, tags, favourites, ratings and notes and with an order of their own, and the search finds them too. The app card has their note, tags, rating and links and installs them again. Their icon is gone with the app, so they have a letter; an app that Android 15 or later has only archived keeps its icon and is marked "archived". "by" before a date means that Android did not tell when the app was uninstalled, only that it was gone by then. They never get into saved lists. "Forget", in the card or for several selected apps, takes them off the list; menu ⋮ → Uninstalled apps sets whether that also deletes the history, or the note, tags, rating, favourite mark and links too (all but the tags then also on your other phones that share them), and can switch all of it off. Forgotten by mistake? As long as the app is in the history, its card there puts it back. Deleting the history of an app takes it off this list too
 - **Updates from GitHub**: for apps with a GitHub link AppShelf checks the latest release (every 6 hours) — "1.11 → 1.12" in the list, an "Updates" chip and "Update to …" in the app card, which downloads the APK for this phone's processor and installs it; "Update all (N)" in the summary updates them in a row — apps installed by AppShelf itself update without a confirmation window (Android 12+)
 - **APK backups**: copies of apps you cannot get anywhere else (installed from APK files, or all apps) on the WebDAV server or in a folder; split apps are packed into one .apks; only changed versions are uploaded, optionally with every scheduled send; on a new phone "Install from the backup" (also in "Install all one by one")
-- **Select several apps** (long-press a row, or button ≡ → Select apps): save only them (a list file or APK copies), mark them as favourites, tag them, uninstall them one after another, leave out of / put back into the list, share
+- **Select several apps** (long-press a row, or button ≡ → Select apps): save only them (a list file or APK copies), mark them as favourites, tag them, uninstall them one after another, leave out of / put back into the list, share. With the "Uninstalled" chip on, uninstalled apps can be tagged, marked and forgotten
 - **App settings backup**: save all AppShelf settings to a file or to this phone's folder on the WebDAV server (with or without the WebDAV password) and restore them — on this phone or another
 - **Favourites**: one tap on the heart in the app card marks the apps you care about most, and the "Favourites" chip shows only them; they have a small heart in the list, are saved with it (JSON, CSV, Markdown) and shared by your phones via WebDAV. Nothing else changes for these apps
 - **Notes** in the app card — why you need the app, which account, what to set up; they travel with the list and via WebDAV to a new phone and are searchable; an icon in the list marks the apps that have one
@@ -82,7 +83,7 @@ app/src/main/java/io/github/xtratter/appshelf/
 ├── ListFile.kt       ← sorting by name and JSON / CSV / Markdown files
 ├── AppSort.kt        ← the other orders of the list on the screen and its headings
 ├── ListEdit.kt, ListEditDialog.kt ← editing an opened saved list
-├── Tags.kt, TagStore.kt, TagDialogs.kt ← tags: logic, storage, windows; Chips.kt — order and filter chips
+├── Tags.kt, TagStore.kt, TagDialogs.kt ← tags: logic, storage, windows; Chips.kt — order and filter chips; ListRows.kt — filtering and the rows
 ├── Suggest.kt, SuggestDialog.kt ← suggesting tags by the kind of app: rules, window
 ├── PlayCategory.kt, PlayRun.kt, PlayCategories.kt, PlayDialog.kt ← the kinds of apps from Google Play: mapping, answers, windows
 ├── PlayApi.kt, PlayAccount.kt, PlayDevice.kt, Proto.kt ← the requests to Google Play, from Zero Apps
@@ -96,6 +97,7 @@ app/src/main/java/io/github/xtratter/appshelf/
 ├── LocalBackup.kt    ← offline scheduled & on-launch local backup (folder with versions or single file); LocalBackupDialog.kt — settings
 ├── Store.kt          ← opening an app in its store
 ├── History.kt, HistoryStore.kt ← the history: what counts as an event, the database; HistoryDialog.kt — its window
+├── Forget.kt, UninstalledDialog.kt ← uninstalled apps in the list: what "Forget" deletes, their settings
 ├── MainActivity.kt   ← list, summary, filters, saving and restore mode
 ├── FabMenu.kt        ← the button ≡ and its menu; SaveDialog.kt — the Save and Restore pages; SaveRows.kt — what their rows show
 ├── AppItemView.kt    ← a list row (drawn by hand for smooth scrolling); RowLayout.kt — where its tags and facts stand

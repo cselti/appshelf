@@ -66,6 +66,18 @@ object LinkStore {
         changed(ctx)
     }
 
+    /** Remove the user's own links of the apps [pkgs]; the caller sends it ([changed]). False — it could not be saved. */
+    @Synchronized
+    internal fun clear(ctx: Context, pkgs: Collection<String>): Boolean {
+        val old = mine(ctx)
+        val new = Links.clear(old, pkgs, System.currentTimeMillis())
+        if (new == old) return true
+        return try { save(ctx, new); true } catch (e: IOException) { false }
+    }
+
+    /** Do other phones get what is changed here? */
+    fun shared(ctx: Context): Boolean = Prefs(ctx).davUrl.isNotBlank()
+
     /** Links, a note, a rating or a favourite were changed on this phone: send them to WebDAV in the background. */
     internal fun changed(ctx: Context) {
         Prefs(ctx).linksDirty = true
@@ -86,12 +98,9 @@ object LinkStore {
     }
 
     private fun save(ctx: Context, m: Map<String, LinkEntry>) {
-        mine = m
-        val f = mineFile(ctx)
-        val tmp = File(f.path + ".tmp")
         // the notes were here before reviews.json: they stay until they are there
-        tmp.writeText(Links.writeMine(m, ReviewStore.notMoved(ctx)))
-        tmp.renameTo(f)
+        if (!writeSafely(mineFile(ctx), Links.writeMine(m, ReviewStore.notMoved(ctx)))) throw NotSaved("links.json")
+        mine = m
     }
 
     // ---------- WebDAV ----------
@@ -211,7 +220,7 @@ object LinkStore {
                         else -> view(ctx, "obtainium://add/" + link.url.trim(), obt)
                     }
                 }
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.cancel, null)
                 .show().also { Ui.glassDialog(it) }
             return
         }
@@ -222,7 +231,7 @@ object LinkStore {
                 if (i == 0) view(ctx, Links.installUrl(link.url))
                 else view(ctx, "obtainium://add/" + link.url.trim(), obt)
             }
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.cancel, null)
             .show().also { Ui.glassDialog(it) }
     }
 

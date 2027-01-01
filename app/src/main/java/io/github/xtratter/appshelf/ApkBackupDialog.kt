@@ -52,11 +52,11 @@ object ApkBackupDialog {
         val where = RadioGroup(a)
         val davOk = p.davUrl.isNotEmpty()
         where.addView(radio(a.getString(R.string.bk_webdav) + if (davOk) "" else " — " + a.getString(R.string.bk_webdav_off),
-            p.apkDest == ApkBackup.Dest.WEBDAV.name && davOk, davOk) { p.apkDest = ApkBackup.Dest.WEBDAV.name })
+            p.apkDest == ApkBackup.Dest.WEBDAV.name && davOk, davOk) { p.apkDest = ApkBackup.Dest.WEBDAV.name; a.backupsChanged() })
         val folderName = p.apkFolderUri.takeIf { it.isNotEmpty() }?.let { Uri.parse(it).lastPathSegment?.substringAfterLast(':') }
         where.addView(radio(a.getString(R.string.bk_folder) + (folderName?.let { " — $it" } ?: ""),
             p.apkDest == ApkBackup.Dest.FOLDER.name && p.apkFolderUri.isNotEmpty()) {
-            if (p.apkFolderUri.isEmpty()) { dialog.dismiss(); a.pickApkFolder() } else p.apkDest = ApkBackup.Dest.FOLDER.name
+            if (p.apkFolderUri.isEmpty()) { dialog.dismiss(); a.pickApkFolder() } else { p.apkDest = ApkBackup.Dest.FOLDER.name; a.backupsChanged() }
         })
         box.addView(where)
         box.addView(label(a.getString(R.string.bk_folder_other), 13f, Ui.primary).apply {

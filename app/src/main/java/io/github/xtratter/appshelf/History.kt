@@ -79,9 +79,15 @@ object History {
             out += if (k == null) installed(a, maxOf(gone[a.pkg] ?: 0, looked - LATE), now) else changed(k, a, now)
         }
         val have = apps.mapTo(HashSet()) { it.pkg }
-        for ((pkg, k) in known) if (pkg !in have) out += event(Kind.UNINSTALLED, k, now, noticed = true)
+        for ((pkg, k) in known) if (pkg !in have) out += event(Kind.UNINSTALLED, k, after(now, k.firstInstall, k.lastUpdate), noticed = true)
         return out.sortedBy { it.time }
     }
+
+    /**
+     * When an uninstall is told [now] and the app has entries of these [times]: after them, even if the clock was ahead then. Otherwise the newest
+     * entry would say that the app is still there.
+     */
+    private fun after(now: Long, vararg times: Long): Long = maxOf(now, times.max() + 1)
 
     /** What a look has to write: the [events], the apps to keep as they are now ([changed]) and those to forget ([missing]). [waiting] is how many wait for the next look. */
     data class Found(val events: List<Event>, val changed: List<AppInfo>, val missing: List<String>, val waiting: Int)
@@ -108,17 +114,41 @@ object History {
      * What to write when Android says at [now] that the app [pkg] was uninstalled; null — nothing. [known] is the app as the last look
      * saw it, [last] the newest entry about it: if a look has noticed the same uninstall, a moment before or after, that entry, with its id, now
      * counts as exact. [back] is the install date of the app if it is on the phone again already, else 0.
+     * [kept] — Android still had the app without its APK (see [kept]), and only now it is gone for good. It was not installed in between, so this is
+     * no uninstall of its own: the entry from then gets the exact time. If the user has deleted it, there is nothing to write.
      */
-    fun removed(pkg: String, known: AppInfo?, last: Event?, now: Long, back: Long = 0): Event? {
+    fun removed(pkg: String, known: AppInfo?, last: Event?, now: Long, back: Long = 0, kept: Boolean = false): Event? {
         val time = if (back > 0) minOf(now, back - 1) else now
         return when {
-            known != null -> if (back > 0 && known.firstInstall >= back) null else event(Kind.UNINSTALLED, known, time)
+            known != null -> if (back > 0 && known.firstInstall >= back) null else {
+                val late = if (back > 0) time else after(time, known.firstInstall, known.lastUpdate)
+                event(Kind.UNINSTALLED, known, late, noticed = late > time)
+            }
+            kept -> last?.takeIf { it.kind == Kind.UNINSTALLED && it.noticed }?.let { it.copy(time = maxOf(it.time, time), noticed = false) }
             last != null && last.kind == Kind.UNINSTALLED && last.noticed && kotlin.math.abs(now - last.time) < LATE ->
                 last.copy(time = minOf(last.time, time), noticed = false)
             // no look has seen it: installed and uninstalled in between. Its name is gone with it
-            else -> Event(Kind.UNINSTALLED, pkg, last?.label ?: pkg, time)
+            else -> {
+                val late = if (back > 0) time else after(time, last?.time ?: 0)
+                Event(Kind.UNINSTALLED, pkg, last?.label ?: pkg, late, noticed = late > time)
+            }
         }
     }
+
+    /**
+     * The apps that Android still has without their APK, because they were archived or uninstalled without their data: a look takes that for an
+     * uninstall, and Android says nothing. But when such an app is removed for good, it does, although the app was not there again. So a look notes them:
+     * [before] are those of the last look, [missing] the apps that this one has not found any more, [gone] all uninstalled apps, also the forgotten ones, [onPhone] those that are
+     * there, and [keeps] says whether Android has an app in this way now.
+     */
+    fun kept(before: Set<String>, missing: Collection<String>, gone: List<AppInfo>, onPhone: Set<String>, keeps: (String) -> Boolean): Set<String> =
+        (before + missing + gone.filter { it.noticed || it.archived }.map { it.pkg }).filterTo(HashSet()) { it !in onPhone && keeps(it) }
+
+    /**
+     * Those of the [forgotten] apps that are installed again, so that their next uninstall counts like any other. The list [onPhone] may be older than what the user
+     * has done meanwhile, so [isThere] asks Android once more.
+     */
+    fun back(forgotten: Collection<String>, onPhone: Set<String>, isThere: (String) -> Boolean): List<String> = forgotten.filter { it in onPhone && isThere(it) }
 
     // ---------- for the window ----------
 
@@ -144,7 +174,9 @@ object History {
 
     /**
      * An uninstalled app as its card shows it, from all its [events], the newest first: the last known version and source, and the dates
-     * of its last time on the phone, if they are known: a time that was only noticed is not the date.
+     * of its last time on the phone, if they are known: a time that was only noticed is not the date. Without an update, the last one is the
+     * install, as Android says it for installed apps. When it was uninstalled is only said
+     * if that is the newest entry.
      */
     fun lastKnown(events: List<Event>): AppInfo {
         val stay = events.drop(if (events.first().kind == Kind.UNINSTALLED) 1 else 0).takeWhile { it.kind != Kind.UNINSTALLED }
@@ -153,8 +185,17 @@ object History {
         val origin = origins.firstOrNull { it.installer != Source.SOME_STORE } ?: origins.firstOrNull()
         fun time(kind: Kind) = stay.firstOrNull { it.kind == kind }?.takeUnless { it.noticed }?.time ?: 0
         return AppInfo(events.first().label, events.first().pkg, version?.version.orEmpty(), version?.code ?: 0, origin?.installer.orEmpty(), origin?.initiator.orEmpty(),
-            firstInstall = time(Kind.INSTALLED), lastUpdate = time(Kind.UPDATED))
+            firstInstall = time(Kind.INSTALLED), lastUpdate = time(if (stay.any { it.kind == Kind.UPDATED }) Kind.UPDATED else Kind.INSTALLED),
+            uninstalled = events.first().takeIf { it.kind == Kind.UNINSTALLED }?.time ?: 0, noticed = events.first().let { it.kind == Kind.UNINSTALLED && it.noticed })
     }
+
+    /**
+     * The uninstalled apps for the app list, the last one first: those whose newest entry is an uninstall, without the [forgotten] ones.
+     * [events] are the entries, the newest first, at least all those of every app that was ever uninstalled. An app that the phone has again and no look has
+     * seen yet is still among them.
+     */
+    fun gone(events: List<Event>, forgotten: Set<String>): List<AppInfo> =
+        events.groupBy { it.pkg }.filter { (pkg, own) -> own.first().kind == Kind.UNINSTALLED && pkg !in forgotten }.map { lastKnown(it.value) }
 
     // ---------- history.json ----------
 

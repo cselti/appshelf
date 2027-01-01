@@ -75,7 +75,7 @@ object ListEditDialog {
                 a.getString(R.string.ed_save_count, a.visible(s.apps).size),
                 warning?.let { a.getString(it) },
             ).joinToString("\n\n"))
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.cancel, null)
         if (target != null) b.setPositiveButton(R.string.sv_save) { _, _ -> write(a, s, target) }
             .setNeutralButton(R.string.ed_save_new) { _, _ -> pickCopy(a) }
         else b.setPositiveButton(R.string.ed_save_new) { _, _ -> pickCopy(a) }
@@ -89,7 +89,7 @@ object ListEditDialog {
             .setMessage(R.string.ed_leave_text)
             .setPositiveButton(R.string.ed_save) { _, _ -> save(a) }
             .setNeutralButton(R.string.ed_discard) { _, _ -> then() }
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.cancel, null)
             .show().also { Ui.glassDialog(it) }
     }
 

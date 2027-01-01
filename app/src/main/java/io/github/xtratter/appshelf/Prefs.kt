@@ -33,6 +33,7 @@ class Prefs(ctx: Context) {
      */
     private val kinds = hashMapOf(
         "theme" to PrefKind.TEXT, "row_style" to PrefKind.TEXT, "app_order" to PrefKind.TEXT, "app_order_reversed" to PrefKind.BOOL,
+        "gone_order" to PrefKind.TEXT, "gone_order_reversed" to PrefKind.BOOL,
         "translucent" to PrefKind.BOOL, "excluded" to PrefKind.SET, "save_skipped" to PrefKind.SET, "save_by_tags" to PrefKind.BOOL,
         "save_tags" to PrefKind.SET, "local_on_launch" to PrefKind.BOOL, "dav_pass" to PrefKind.TEXT, "upd_notified" to PrefKind.SET)
 
@@ -95,9 +96,24 @@ class Prefs(ctx: Context) {
     var appOrderReversed: Boolean
         get() = ui.getBoolean("app_order_reversed", false)
         set(v) = ui.edit().putBoolean("app_order_reversed", v).apply()
+    /** The same for the uninstalled apps: their list has an order of its own. */
+    var goneOrder: AppOrder
+        get() = runCatching { AppOrder.valueOf(ui.getString("gone_order", null)!!) }.getOrDefault(AppOrder.UNINSTALLED)
+        set(v) = ui.edit().putString("gone_order", v.name).apply()
+    var goneOrderReversed: Boolean
+        get() = ui.getBoolean("gone_order_reversed", false)
+        set(v) = ui.edit().putBoolean("gone_order_reversed", v).apply()
 
     /** Показывать системные приложения (предустановленные, без обновлений из магазина — тоже). */
     var showSystem by bool("show_system", false)
+
+    /** Are uninstalled apps in the app list: a filter of their own, and in the search? The history records them either way. */
+    var showUninstalled by bool("show_uninstalled", true)
+    private var forget by str("forget_scope", ForgetScope.LIST.name)
+    /** What «Forget» deletes of an uninstalled app. */
+    var forgetScope: ForgetScope
+        get() = runCatching { ForgetScope.valueOf(forget) }.getOrDefault(ForgetScope.LIST)
+        set(v) { forget = v.name }
 
     /** Резервные копии APK: куда ([ApkBackup.Dest]), папка на телефоне, что копировать, обновлять ли при отправке. */
     var apkDest by str("apk_dest", "")

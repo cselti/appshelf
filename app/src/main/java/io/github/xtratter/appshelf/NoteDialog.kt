@@ -36,7 +36,7 @@ object NoteDialog {
         val b = AlertDialog.Builder(a)
             .setView(box)
             .setPositiveButton(R.string.dav_save) { _, _ -> save(field.text.toString()) }
-            .setNegativeButton(android.R.string.cancel) { _, _ -> done() }
+            .setNegativeButton(R.string.cancel) { _, _ -> done() }
         if (old.isNotEmpty()) b.setNeutralButton(R.string.lk_delete) { _, _ -> save("") }
         val d = b.create()
         d.show()
@@ -53,7 +53,7 @@ object NoteDialog {
     /** The file with the notes and ratings cannot be read: how to get them back. */
     fun damaged(a: MainActivity) {
         AlertDialog.Builder(a).setTitle(R.string.rv_title).setMessage(R.string.rv_damaged)
-            .setPositiveButton(android.R.string.ok, null)
+            .setPositiveButton(R.string.ok, null)
             .show().also { Ui.glassDialog(it) }
     }
 }

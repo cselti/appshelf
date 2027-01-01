@@ -42,7 +42,7 @@ object PlayDialog {
         val text = (if (n > 0) a.getString(R.string.pl_text, n) else a.getString(R.string.pl_nothing)) +
             if (name.isEmpty()) "" else "\n\n" + a.getString(R.string.pl_account, name)
         val b = AlertDialog.Builder(a).setTitle(R.string.pl_title).setMessage(text)
-            .setNegativeButton(if (n > 0) android.R.string.cancel else R.string.close) { _, _ -> back(a) }
+            .setNegativeButton(if (n > 0) R.string.cancel else R.string.close) { _, _ -> back(a) }
         if (n > 0) b.setPositiveButton(R.string.pl_go) { _, _ -> start(a) }
         if (name.isNotEmpty()) b.setNeutralButton(R.string.pl_sign_out) { _, _ ->
             PlayCategories.signOut(a)
@@ -173,7 +173,7 @@ object PlayDialog {
 
     private fun message(a: MainActivity, text: String, then: () -> Unit = {}) {
         AlertDialog.Builder(a).setTitle(R.string.pl_title).setMessage(text)
-            .setPositiveButton(android.R.string.ok) { _, _ -> then() }
+            .setPositiveButton(R.string.ok) { _, _ -> then() }
             .show().also { Ui.glassDialog(it) }
     }
 }

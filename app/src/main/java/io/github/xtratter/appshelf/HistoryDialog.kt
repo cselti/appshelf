@@ -129,7 +129,7 @@ object HistoryDialog {
                 if (phones.isEmpty()) { Toast.makeText(a, R.string.hi_no_phones, Toast.LENGTH_LONG).show(); return@ui }
                 AlertDialog.Builder(a).setTitle(R.string.hi_compare)
                     .setItems(phones.map { it.first }.toTypedArray()) { _, i -> compare(a, phones[i].first, phones[i].second) }
-                    .setNegativeButton(android.R.string.cancel, null)
+                    .setNegativeButton(R.string.cancel, null)
                     .show().also { Ui.glassDialog(it) }
             }
         }.start()
@@ -152,8 +152,6 @@ private class HistoryWindow(val a: MainActivity, val state: HistoryDialog.State)
     /** They could not be read. */
     private var failed = false
     private var backupsAsked = false
-    /** The card of an app that is not on the phone, and how to open it again. */
-    private var goneCard: Pair<AlertDialog, () -> Unit>? = null
     private var dialog: AlertDialog? = null
     private val changed: () -> Unit = { load() }
 
@@ -245,11 +243,7 @@ private class HistoryWindow(val a: MainActivity, val state: HistoryDialog.State)
         val here = a.installed?.mapTo(HashSet()) { it.pkg } ?: return
         if (state.pkg != null || backupsAsked || events.orEmpty().all { it.pkg in here }) return
         backupsAsked = true
-        a.refreshBackups { ok ->
-            if (!ok) backupsAsked = false   // the next time the entries are read
-            // a card opened meanwhile does not know the copies yet
-            goneCard?.let { (card, again) -> if (ok && dialog != null && card.isShowing) { card.dismiss(); again() } }
-        }
+        a.refreshBackups { ok -> if (!ok) backupsAsked = false }   // the next time the entries are read
     }
 
     /** Show the entries that fit the search and the chosen kind, with a heading for each day. */
@@ -313,7 +307,8 @@ private class HistoryWindow(val a: MainActivity, val state: HistoryDialog.State)
         list.firstOrNull { here && it.pkg == e.pkg }?.let { return card(it) }
         Thread {
             val app = if (here) runCatching { Apps.load(a, reuse = true) }.getOrDefault(emptyList()).firstOrNull { it.pkg == e.pkg } else null
-            val past = runCatching { HistoryStore.of(a, e.pkg) }.getOrDefault(emptyList()).ifEmpty { listOf(e) }
+            // if its newest entry is not its uninstall, the card says nothing about when that was
+            val past = HistoryStore.withArchive(a, History.lastKnown(runCatching { HistoryStore.of(a, e.pkg) }.getOrDefault(emptyList()).ifEmpty { listOf(e) }))
             a.ui { if (dialog != null) { if (app != null) card(app) else if (!here) gone(past) } }
         }.start()
     }
@@ -322,26 +317,25 @@ private class HistoryWindow(val a: MainActivity, val state: HistoryDialog.State)
         DetailsDialog.show(a, Row(app, a.sourceText(app), a.dateText(app.firstInstall), installed = if (a.restore != null) true else null), a.sourceText(app))
     }
 
-    /** The card of an app that is not on the phone, from its entries [past]. If the newest one is not its uninstall, the card says nothing about when that was. */
-    private fun gone(past: List<History.Event>) {
-        val app = History.lastKnown(past)
-        val e = past.first().takeIf { it.kind == Kind.UNINSTALLED }
-        val date = e?.let { a.dateText(it.time) }.orEmpty()
-        val text = if (e?.noticed == true) a.getString(R.string.hi_noticed_on, date) else date
-        goneCard = DetailsDialog.show(a, Row(app, a.sourceText(app), a.dateText(app.firstInstall), installed = false, uninstalled = text), a.sourceText(app)) to { gone(past) }
+    /** The card of an [app] that is not on the phone, as its entries know it. */
+    private fun gone(app: AppInfo) {
+        DetailsDialog.show(a, Row(app, a.sourceText(app), a.dateText(app.firstInstall), installed = false), a.sourceText(app))
     }
 
     /** Ask, then delete the entries of the app [pkg] with the name [label], or all. */
     private fun delete(pkg: String?, label: String) {
+        val text = a.getString(if (pkg == null) R.string.hi_delete_all_text else R.string.hi_delete_app_text)
+        // the app list knows the uninstalled apps only from their entries
+        val listed = a.prefs.showUninstalled && HistoryStore.gone.orEmpty().any { pkg == null || it.pkg == pkg }
         AlertDialog.Builder(a)
             .setTitle(if (pkg == null) a.getString(R.string.hi_delete_all) else a.getString(R.string.hi_delete_app, label))
-            .setMessage(if (pkg == null) R.string.hi_delete_all_text else R.string.hi_delete_app_text)
+            .setMessage(if (listed) text + " " + a.getString(if (pkg == null) R.string.hi_delete_all_gone else R.string.hi_delete_app_gone) else text)
             .setPositiveButton(R.string.lk_delete) { _, _ ->
                 Thread {
                     if (!HistoryStore.delete(a, pkg)) a.ui { Haptics.play(Haptics.Kind.ERROR); Toast.makeText(a, R.string.hi_e_delete, Toast.LENGTH_LONG).show() }
                 }.start()
             }
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.cancel, null)
             .show().also { Ui.glassDialog(it) }
     }
 

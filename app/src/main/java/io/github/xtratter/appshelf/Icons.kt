@@ -5,6 +5,8 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
@@ -16,6 +18,8 @@ object Icons {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
     private val missing = HashSet<String>()
+    /** Apps whose icon in the [cache] is the one that Android shows for an archived app. */
+    private val archived = HashSet<String>()
     private val pending = HashSet<String>()
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -26,8 +30,9 @@ object Icons {
         if (pkg in missing || !pending.add(pkg)) return null
         val app = ctx.applicationContext
         worker.execute {
+            var kept = false
             val b = try {
-                val d = app.packageManager.getApplicationIcon(pkg)
+                val d = try { app.packageManager.getApplicationIcon(pkg) } catch (e: PackageManager.NameNotFoundException) { archivedIcon(app.packageManager, pkg).also { kept = true } }
                 Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888).also {
                     d.setBounds(0, 0, sizePx, sizePx)
                     d.draw(Canvas(it))
@@ -38,10 +43,17 @@ object Icons {
             main.post {
                 pending.remove(pkg)
                 if (b != null) cache.put(pkg, b) else missing += pkg
+                if (kept && b != null) archived += pkg
                 ready()
             }
         }
         return null
+    }
+
+    /** Of an archived app, Android has kept the icon and marks it. */
+    private fun archivedIcon(pm: PackageManager, pkg: String): Drawable {
+        if (Build.VERSION.SDK_INT < 35) throw PackageManager.NameNotFoundException(pkg)
+        return pm.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(PackageManager.MATCH_ARCHIVED_PACKAGES)).loadIcon(pm)
     }
 
     /** Letter on a coloured circle, for apps that are not on this phone (and while an icon is loading). */
@@ -58,6 +70,9 @@ object Icons {
         }
     }
 
-    /** Список приложений изменился: заново проверяем те, которых раньше не было. */
-    fun forgetMissing() = missing.clear()
+    /** The list of apps has changed: look again for those that were not there, and for those that are not archived any more; [stillArchived] are. */
+    fun forgetMissing(stillArchived: Set<String>) {
+        missing.clear()
+        for (pkg in archived - stillArchived) { cache.remove(pkg); archived -= pkg }
+    }
 }

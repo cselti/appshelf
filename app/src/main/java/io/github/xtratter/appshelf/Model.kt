@@ -8,6 +8,8 @@ package io.github.xtratter.appshelf
  * [category] is what kind of app Android says it is, for suggesting tags. Only an installed app has one: it is read on
  * every load and never written to saved lists.
  * [size] is the size of its APK files in bytes, without the data of the app (0 — not known). It is not in saved lists either.
+ * [uninstalled] is when it was uninstalled: only an app that the history knows and the phone does not have any more has it, see [History.gone].
+ * [noticed] — that is only when AppShelf noticed it; [archived] — Android has archived it and can get it back. Such an app never gets into a saved list or the cache.
  */
 data class AppInfo(
     val label: String,
@@ -21,6 +23,9 @@ data class AppInfo(
     val system: Boolean = false,
     val category: Category? = null,
     val size: Long = 0,
+    val uninstalled: Long = 0,
+    val noticed: Boolean = false,
+    val archived: Boolean = false,
 ) {
     val source: Source get() = Source.of(installer, initiator, system)
 

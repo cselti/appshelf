@@ -74,7 +74,7 @@ object SelectDialog {
         val dialog = AlertDialog.Builder(a)
             .setView(box)
             .setPositiveButton(R.string.done) { _, _ -> done(excl) }
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.cancel, null)
             .setNeutralButton(R.string.select_all, null)
             .create()
 

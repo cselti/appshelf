@@ -102,7 +102,7 @@ object Updates {
     private fun save(ctx: Context) {
         val o = JSONObject()
         for ((k, v) in cache(ctx)) o.put(k, v)
-        file(ctx).writeText(o.toString())
+        writeSafely(file(ctx), o.toString())   // if the storage is full, the releases are asked for again the next time
     }
 
     private fun repoFor(ctx: Context, pkg: String): String? =

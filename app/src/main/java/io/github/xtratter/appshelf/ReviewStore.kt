@@ -71,6 +71,10 @@ object ReviewStore {
     fun setFavorite(ctx: Context, pkgs: Collection<String>, on: Boolean): Boolean =
         change(ctx) { Reviews.setFavorite(it, pkgs, on, System.currentTimeMillis()) }.also { if (it) LinkStore.changed(ctx) }
 
+    /** Remove the notes, ratings and marks of the apps [pkgs], all in one step. False — it could not be saved. */
+    fun clear(ctx: Context, pkgs: Collection<String>): Boolean =
+        change(ctx) { Reviews.clear(it, pkgs, System.currentTimeMillis()) }.also { if (it) LinkStore.changed(ctx) }
+
     /** What an opened list or the server has: the newer entries win. False — they could not be saved. */
     fun import(ctx: Context, other: ReviewBook): Boolean = change(ctx) { Reviews.merge(it, other) }
 }

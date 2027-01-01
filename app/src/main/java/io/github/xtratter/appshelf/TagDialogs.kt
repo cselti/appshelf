@@ -47,11 +47,13 @@ object TagDialogs {
         val kit = DialogKit(a)
         val tags = TagStore.book(a).tags
         val counts = a.tagCounts(a.current().orEmpty())
+        val goneCounts = a.tagCounts(listedGone(a))
         val box = box(kit, a.getString(R.string.tg_title), if (tags.isEmpty()) a.getString(R.string.tg_none) else null)
         val dialog = AlertDialog.Builder(a).setView(ScrollView(a).apply { addView(box) })
             .setNegativeButton(R.string.close, null).create()
         for (t in tags) box.addView(row(kit, t.name, t.color) { dialog.dismiss(); menu(a, t.name) { manage(a) } }.apply {
-            addView(kit.label((counts[t] ?: 0).toString(), 15f).apply { setPadding(kit.px(12f), 0, 0, 0) })
+            val n = counts[t] ?: 0
+            addView(kit.label(goneCounts[t]?.let { a.getString(R.string.tg_count_gone, n, it) } ?: n.toString(), 15f).apply { setPadding(kit.px(12f), 0, 0, 0) })
         })
         box.addView(row(kit, a.getString(R.string.tg_new), null) { dialog.dismiss(); edit(a, null) { manage(a) } })
         // only while there is something to suggest: a row that leads nowhere would be worse than none
@@ -67,6 +69,9 @@ object TagDialogs {
         Ui.glassDialog(dialog)
     }
 
+    /** The uninstalled apps whose tags the user can see: none while they are switched off or a saved list is open. */
+    private fun listedGone(a: MainActivity) = if (a.restore != null || !a.prefs.showUninstalled) emptyList() else HistoryStore.gone.orEmpty().filter { it.pkg !in a.installedPkgs }
+
     /** What can be done with the tag [name]; [done] is called after a change. Its apps are those of this phone, so not for an opened list. */
     fun menu(a: MainActivity, name: String, done: () -> Unit = {}) {
         val items = ArrayList<Pair<String, () -> Unit>>()
@@ -79,7 +84,7 @@ object TagDialogs {
         items += a.getString(R.string.lk_delete) to { delete(a, name, done) }
         AlertDialog.Builder(a).setTitle(name)
             .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.cancel, null)
             .show().also { Ui.glassDialog(it) }
     }
 
@@ -126,7 +131,7 @@ object TagDialogs {
 
         val dialog = AlertDialog.Builder(a).setView(ScrollView(a).apply { addView(box) })
             .setPositiveButton(R.string.dav_save, null)
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.cancel, null)
             .create()
         dialog.show()
         Ui.glassDialog(dialog)
@@ -182,7 +187,7 @@ object TagDialogs {
     /** The file with the tags cannot be read: how to get them back. */
     fun damaged(a: MainActivity) {
         AlertDialog.Builder(a).setTitle(R.string.tg_title).setMessage(R.string.tg_damaged)
-            .setPositiveButton(android.R.string.ok, null)
+            .setPositiveButton(R.string.ok, null)
             .show().also { Ui.glassDialog(it) }
     }
 
@@ -194,7 +199,8 @@ object TagDialogs {
     private fun delete(a: MainActivity, name: String, done: () -> Unit) {
         val ticked = SaveChoice.tags(a)
         val left = ticked.filterNot { Tags.same(it, name) }
-        val text = listOfNotNull(a.getString(R.string.tg_delete_text), when {
+        val gone = listedGone(a).count { TagStore.book(a).has(it.pkg, name) }
+        val text = listOfNotNull(a.getString(R.string.tg_delete_text), if (gone > 0) a.getString(R.string.tg_delete_gone, gone) else null, when {
             left.size == ticked.size -> null
             left.isEmpty() -> a.getString(R.string.tg_delete_limit_off)
             else -> a.getString(R.string.tg_delete_limit_left, left.joinToString(", "))
@@ -211,7 +217,7 @@ object TagDialogs {
                 a.refresh()
                 done()
             }
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.cancel, null)
             .show().also { Ui.glassDialog(it) }
     }
 
@@ -281,7 +287,7 @@ object TagDialogs {
                     Tags.change(with, pkgs, want.filterValues { it }.keys, want.filterValues { !it }.keys, now)
                 }
             }
-            .setNegativeButton(android.R.string.cancel) { _, _ -> done() }
+            .setNegativeButton(R.string.cancel) { _, _ -> done() }
             .show().also { Ui.glassDialog(it) }
     }
 
