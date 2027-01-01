@@ -23,6 +23,8 @@ class ListFileTest {
         for (client in listOf("com.aurora.adroid", "eu.bubu1.fdroidclassic", "nya.kitsunyan.foxydroid", "org.fdroid.fdroid.privileged"))
             assertEquals(client, Source.FDROID, AppInfo("x", "x", installer = client).source)
         assertEquals(Source.ACCRESCENT, AppInfo("x", "x", installer = "app.accrescent.client").source)
+        assertEquals(Source.APPGALLERY, AppInfo("x", "x", installer = "com.huawei.appmarket").source)
+        assertEquals(Source.AMAZON, AppInfo("x", "x", installer = "com.amazon.venezia").source)
         for (build in listOf("com.aurora.store.nightly", "com.aurora.store.tv")) assertEquals(build, Source.AURORA, AppInfo("x", "x", installer = build).source)
         assertEquals(Source.AURORA, apps[3].source)
         assertEquals(Source.PREINSTALLED, apps[4].source)

@@ -31,7 +31,7 @@ class RestorePlanTest {
         assertEquals(Way.STORE, RestorePlan.wayOf(app("a", "org.fdroid.fdroid"), false, none))
         assertEquals(Way.STORE, RestorePlan.wayOf(app("a", "com.aurora.adroid"), false, none))
         assertEquals(Way.STORE, RestorePlan.wayOf(app("a", "ru.vk.store"), false, none))
-        for (store in listOf("app.accrescent.client", "com.epicgames.portal", "cm.aptoide.pt", "com.apkpure.aegon", "com.apkmirror.helper.prod"))
+        for (store in listOf("com.huawei.appmarket", "com.amazon.venezia", "app.accrescent.client", "com.epicgames.portal", "cm.aptoide.pt", "com.apkpure.aegon", "com.apkmirror.helper.prod"))
             assertEquals(store, Way.STORE, RestorePlan.wayOf(app("a", store), false, none))
         assertEquals(Way.STORE, RestorePlan.wayOf(app("a", "com.some.market"), false, none))        // чужой установщик
         assertEquals(Way.SEARCH, RestorePlan.wayOf(app("a", "com.android.packageinstaller"), false, none))   // APK-файл

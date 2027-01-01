@@ -25,6 +25,21 @@ object Store {
                 tries += view("market://details?id=$pkg", a.installer)
                 tries += view("https://play.google.com/store/apps/details?id=$pkg")
             }
+            Source.APPGALLERY -> {
+                for (app in Source.APPGALLERY.stores) {
+                    tries += view("appmarket://details?id=$pkg", app)
+                    tries += view("market://details?id=$pkg", app)
+                }
+                // finds the page by the package name; appgallery.huawei.com/app/detail?id= has only apps for HarmonyOS
+                tries += view("https://appgallery.cloud.huawei.com/appDetail?pkgName=$pkg")
+            }
+            Source.AMAZON -> {
+                for (app in Source.AMAZON.stores) {
+                    tries += view("amzn://apps/android?p=$pkg", app)
+                    tries += view("market://details?id=$pkg", app)
+                }
+                tries += view("https://www.amazon.com/gp/mas/dl/android?p=$pkg")
+            }
             Source.ACCRESCENT -> {
                 for (app in Source.ACCRESCENT.stores) tries += view("https://accrescent.app/app/$pkg", app)
                 tries += view("https://accrescent.app/app/$pkg")   // without the store: where to get it
