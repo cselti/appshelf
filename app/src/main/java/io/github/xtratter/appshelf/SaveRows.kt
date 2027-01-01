@@ -1,7 +1,7 @@
 package io.github.xtratter.appshelf
 
 /** The rows of the pages «Save» and «Restore» below their main card. */
-enum class SaveItem { WEBDAV, LOCAL, APK, SETTINGS, LINKS, SETTINGS_FILE, SETTINGS_SERVER }
+enum class SaveItem { WEBDAV, LOCAL, APK, SETTINGS, LINKS, SETTINGS_FILE, SETTINGS_FOLDER, SETTINGS_SERVER }
 
 /**
  * What a row has at its end. [SET_UP]: the place is off, and the whole row leads to its settings. [NOW]: a button that does it
@@ -106,9 +106,13 @@ object SaveRows {
         else -> result.takeIf { it.row == row }
     }
 
-    /** The rows of «Restore» for the settings: a file can always be opened, the server only once it is set up here. */
-    fun restore(server: Boolean): List<SaveRow> = listOf(
+    /**
+     * The rows of «Restore» for the settings: a file can always be opened, the server only once it is set up here. The [folder] of the
+     * local backup is there only if it is set up: on a new phone its files can be opened as files.
+     */
+    fun restore(server: Boolean, folder: Boolean): List<SaveRow> = listOfNotNull(
         SaveRow(SaveItem.SETTINGS_FILE, SaveLine.Choose, SaveButton.OPEN),
+        SaveRow(SaveItem.SETTINGS_FOLDER, SaveLine.Choose, SaveButton.OPEN).takeIf { folder },
         if (server) SaveRow(SaveItem.SETTINGS_SERVER, SaveLine.Choose, SaveButton.OPEN)
         else SaveRow(SaveItem.SETTINGS_SERVER, SaveLine.NeedsServer, SaveButton.SET_UP),
     )

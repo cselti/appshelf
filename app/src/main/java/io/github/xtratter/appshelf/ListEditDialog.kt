@@ -63,6 +63,7 @@ object ListEditDialog {
             // the same file may have another address when picked through another provider
             origin is ListOrigin.File && origin.name == LocalBackup.rewrittenFileName(a, a.prefs) -> R.string.ed_warn_autosave_name
             origin is ListOrigin.File && LocalBackup.mayBePruned(a, a.prefs, origin.name) -> R.string.ed_warn_local_version
+            origin is ListOrigin.File && LocalBackup.isOfOtherPhone(a, a.prefs, origin.name) -> R.string.ed_warn_other_phone
             origin is ListOrigin.Server && (origin.name == Sync.FILE || ListFile.isVersionOf(origin.name, Sync.FILE)) -> R.string.ed_warn_sent
             else -> null
         }

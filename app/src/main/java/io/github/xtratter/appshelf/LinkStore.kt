@@ -14,13 +14,12 @@ import java.net.URL
 /**
  * Where links to sources are kept:
  * the user's own — links.json on the phone and a copy in every saved list. The file with the same name in the main WebDAV
- * folder is shared by all phones; it also has the notes, ratings and favourites ([ReviewStore]), because older versions look for notes there;
+ * folder and, if the user wants it, in the folder of the local backup is shared by all phones ([Place]); it also has the notes, ratings and favourites ([ReviewStore]), because older versions look for notes there;
  * the catalog — sources.json from GitHub (the address can be changed in the settings), with a copy on the phone.
  * Own links always come before the catalog.
  */
 object LinkStore {
     const val DEFAULT_CATALOG = "https://raw.githubusercontent.com/Xtratter/appshelf-sources/main/sources.json"
-    private const val DAV_FILE = "links.json"
     private const val DAY = 24 * 60 * 60 * 1000L
 
     /** One sync at a time: otherwise an older one could overwrite what a newer one has sent. Not the lock of the store, which the screen needs. */
@@ -60,7 +59,7 @@ object LinkStore {
     /** What a link is called: its label, or what kind of link it is. */
     fun name(ctx: Context, l: Link): String = l.label.ifBlank { ctx.getString(Links.kind(l.url).title) }
 
-    /** Заменить свои ссылки приложения; затем — отправить на WebDAV в фоне. */
+    /** Replace the user's own links of the app, then share them in the background. */
     fun set(ctx: Context, pkg: String, links: List<Link>) {
         synchronized(this) { mine(ctx).let { m -> save(ctx, m + (pkg to LinkEntry(Entry.next(m[pkg], System.currentTimeMillis()), links))) } }
         changed(ctx)
@@ -76,9 +75,9 @@ object LinkStore {
     }
 
     /** Do other phones get what is changed here? */
-    fun shared(ctx: Context): Boolean = Prefs(ctx).davUrl.isNotBlank()
+    fun shared(ctx: Context): Boolean = Places.shared(ctx).isNotEmpty()
 
-    /** Links, a note, a rating or a favourite were changed on this phone: send them to WebDAV in the background. */
+    /** Links, a note, a rating or a favourite were changed on this phone: share them in the background. */
     internal fun changed(ctx: Context) {
         Prefs(ctx).linksDirty = true
         syncSoon(ctx)
@@ -103,39 +102,54 @@ object LinkStore {
         mine = m
     }
 
-    // ---------- WebDAV ----------
+    // ---------- the server and the folder of the local backup ----------
 
-    /** Merge own links, notes, ratings and favourites with links.json on the server and write the result to both sides. Only in the background. */
-    fun syncDav(ctx: Context) {
+    /**
+     * Merge own links, notes, ratings and favourites with links.json in all [places] and write the result to both sides. Only in the
+     * background. A place that cannot be read or written is left out until the next time.
+     */
+    internal fun sync(ctx: Context, places: List<Place>) {
         synchronized(syncing) {
             val p = Prefs(ctx)
-            if (p.davUrl.isBlank()) return
-            val dav = Sync.dav(p)
-            val text = try {
-                dav.get(DAV_FILE).toString(Charsets.UTF_8)
-            } catch (e: WebDav.HttpError) {
-                if (e.code == 404) "" else throw e
+            val before = mine(ctx) to ReviewStore.book(ctx)
+            // everything is read first, so that what one place brings gets to the others at once
+            val found = places.mapNotNull { place ->
+                val text = runCatching { place.links() }.getOrElse { return@mapNotNull null }
+                place to runCatching { Links.parseMine(text) to Links.parseReviews(text) }.getOrDefault(emptyMap<String, LinkEntry>() to ReviewBook())
             }
-            val (links, reviews) = runCatching { Links.parseMine(text) to Links.parseReviews(text) }.getOrDefault(emptyMap<String, LinkEntry>() to ReviewBook())
+            if (found.isEmpty()) return
             val fresh = synchronized(this) { opened }
-            import(ctx, Entry.merge(links, fresh.links))
-            // not saved here (the storage is full): then they must not disappear from the server either
-            if (!ReviewStore.import(ctx, Reviews.merge(reviews, fresh.reviews))) throw IOException("reviews.json")
+            for ((_, theirs) in found) {
+                import(ctx, Entry.merge(theirs.first, fresh.links))
+                // not saved here (the storage is full): then they must not disappear from the other places either
+                if (!ReviewStore.import(ctx, Reviews.merge(theirs.second, fresh.reviews))) throw IOException("reviews.json")
+            }
             val myLinks = mine(ctx)
             val myReviews = ReviewStore.book(ctx)
-            if (myLinks != links || myReviews != reviews)
-                dav.put(DAV_FILE, Links.writeMine(myLinks, myReviews).toByteArray(Charsets.UTF_8), Format.JSON.mime)
-            synchronized(this) { if (opened == fresh) opened = Opened() }
-            // what was changed meanwhile has not been sent yet
-            if (mine(ctx) == myLinks && ReviewStore.book(ctx) == myReviews) p.linksDirty = false
-            p.linksSynced = System.currentTimeMillis()
+            val done = found.filter { (place, theirs) ->
+                theirs == myLinks to myReviews || runCatching { place.saveLinks(Links.writeMine(myLinks, myReviews)) }.isSuccess
+            }.map { it.first }
+            if (done.size == Places.shared(ctx).size) synchronized(this) { if (opened == fresh) opened = Opened() }
+            if (done.any { it is ServerPlace }) {
+                // what was changed meanwhile has not been sent yet
+                if (mine(ctx) == myLinks && ReviewStore.book(ctx) == myReviews) p.linksDirty = false
+                p.linksSynced = System.currentTimeMillis()
+            } else if (before != myLinks to myReviews) p.linksDirty = true   // from the folder: the server does not have it yet
+            if (before != myLinks to myReviews) refreshList()
         }
+    }
+
+    /** When the screen opens: the folder always, because it costs nothing; the server if there is something to send, now and then, or if [force]. */
+    internal fun syncDue(ctx: Context, force: Boolean) {
+        val p = Prefs(ctx)
+        val server = Places.server(ctx)?.takeIf { force || p.linksDirty || System.currentTimeMillis() - p.linksSynced > 6 * 60 * 60 * 1000L }
+        sync(ctx, listOfNotNull(server, Places.sharedFolder(ctx)))
     }
 
     private fun syncSoon(ctx: Context) {
         val app = ctx.applicationContext
-        if (Prefs(app).davUrl.isBlank()) return
-        Thread { runCatching { syncDav(app) } }.start()   // не вышло — попробуем при следующем запуске
+        if (Places.shared(app).isEmpty()) return
+        Thread { runCatching { sync(app, Places.shared(app)) } }.start()   // не вышло — попробуем при следующем запуске
     }
 
     // ---------- каталог ----------

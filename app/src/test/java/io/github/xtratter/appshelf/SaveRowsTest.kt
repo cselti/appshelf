@@ -85,9 +85,15 @@ class SaveRowsTest {
         assertEquals(setOf(WEBDAV, LOCAL), SaveRows.AUTOMATIC)
     }
 
-    @Test fun settingsComeBackFromAFileOrFromAServerThatIsSetUp() {
-        assertEquals(listOf(SaveRow(SETTINGS_FILE, SaveLine.Choose, OPEN), SaveRow(SETTINGS_SERVER, SaveLine.Choose, OPEN)), SaveRows.restore(server = true))
-        assertEquals(listOf(SaveRow(SETTINGS_FILE, SaveLine.Choose, OPEN), SaveRow(SETTINGS_SERVER, SaveLine.NeedsServer, SET_UP)), SaveRows.restore(server = false))
+    @Test fun settingsComeBackFromAFileOrFromAPlaceThatIsSetUp() {
+        val file = SaveRow(SETTINGS_FILE, SaveLine.Choose, OPEN)
+        val folder = SaveRow(SETTINGS_FOLDER, SaveLine.Choose, OPEN)
+        val server = SaveRow(SETTINGS_SERVER, SaveLine.Choose, OPEN)
+        val setUp = SaveRow(SETTINGS_SERVER, SaveLine.NeedsServer, SET_UP)
+        assertEquals(listOf(file, folder, server), SaveRows.restore(server = true, folder = true))
+        assertEquals(listOf(file, server), SaveRows.restore(server = true, folder = false))
+        assertEquals(listOf(file, folder, setUp), SaveRows.restore(server = false, folder = true))
+        assertEquals(listOf(file, setUp), SaveRows.restore(server = false, folder = false))
     }
 
     @Test fun whichAppsGoIntoTheList() {

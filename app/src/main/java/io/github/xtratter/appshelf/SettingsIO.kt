@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Перенос настроек AppShelf: в файл или на WebDAV (в папку этого телефона, settings.json).
+ * Moving the settings of AppShelf: to a file, the WebDAV server (settings.json in the folder of this phone) or the folder of the local backup.
  * Пароль WebDAV — только если выбрали, и только зашифрованный парольной фразой ([Passphrase]). Старые файлы с паролем
  * открытым текстом (до 1.37.2) по-прежнему читаются.
  */
@@ -75,21 +75,7 @@ object SettingsIO {
         return Applied(false, tagsOk)
     }
 
-    /** На сервер, в папку этого телефона. Только в фоне. */
-    fun upload(ctx: Context, passphrase: String?) {
-        val p = Prefs(ctx)
-        Sync.dav(p).put(Sync.deviceFolder(ctx, p) + "/" + DAV_FILE, write(ctx, passphrase).toByteArray(), "application/json")
-        p.settingsSaved = System.currentTimeMillis()
-    }
-
-    /** Телефоны на сервере, у которых есть сохранённые настройки. Только в фоне. */
-    fun phones(ctx: Context): List<String> {
-        val dav = Sync.dav(Prefs(ctx))
-        return dav.list().filter { it.dir }.map { it.name }.filter { d ->
-            runCatching { dav.list(d).any { !it.dir && it.name == DAV_FILE } }.getOrDefault(false)
-        }
-    }
-
-    fun download(ctx: Context, phone: String): String =
-        Sync.dav(Prefs(ctx)).get("$phone/$DAV_FILE").toString(Charsets.UTF_8)
+    /** Save the settings of this phone in the [place]; returns the message for the user. Only in the background. */
+    internal fun save(ctx: Context, place: Place, passphrase: String?): String =
+        place.saveSettings(write(ctx, passphrase)).also { Prefs(ctx).settingsSaved = System.currentTimeMillis() }
 }

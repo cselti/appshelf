@@ -866,15 +866,13 @@ class MainActivity : Activity() {
     /** Обновить список и сводку (например, после изменения ссылок). */
     fun refresh() { if (!isDestroyed) render() }
 
-    /** В фоне: каталог ссылок (раз в день или [catalogAge]) и свои ссылки с WebDAV; потом — перерисовать. */
-    private fun refreshLinks(catalogAge: Long = 24 * 60 * 60 * 1000L, forceDav: Boolean = false) {
+    /** In the background: the link catalog (once a day or [catalogAge]) and the user's own links from the other places; then draw the list again. */
+    internal fun refreshLinks(catalogAge: Long = 24 * 60 * 60 * 1000L, forceDav: Boolean = false) {
         val app = applicationContext
         Thread {
             val a = runCatching { LinkStore.refreshCatalog(app, catalogAge) }.getOrDefault(false)
-            val p = Prefs(app)
-            val b = if (p.davUrl.isNotEmpty() && (forceDav || p.linksDirty || System.currentTimeMillis() - p.linksSynced > 6 * 60 * 60 * 1000L))
-                runCatching { LinkStore.syncDav(app); true }.getOrDefault(false) else false
-            if (a || b) main.post { refresh() }
+            if (a) main.post { refresh() }
+            runCatching { LinkStore.syncDue(app, forceDav) }
         }.start()
     }
 

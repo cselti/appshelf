@@ -153,6 +153,14 @@ class LocalBackupTest {
     }
 
     @Test
+    fun aFolderOfAnotherAppThatIsNotFoundIsTriedAgain() {
+        assertTrue("the phone may be offline", LocalBackup.shouldRetry(FileNotFoundException("gone"), elsewhere = true))
+        assertFalse(LocalBackup.shouldRetry(SecurityException("revoked"), elsewhere = true))
+        for (a in listOf("com.android.externalstorage.documents", "com.android.providers.downloads.documents", null)) assertFalse(LocalBackup.isElsewhere(a))
+        for (a in listOf("com.chiller3.rsaf.documents", "org.nextcloud.documents", "com.google.android.apps.docs.storage")) assertTrue(LocalBackup.isElsewhere(a))
+    }
+
+    @Test
     fun isDueCatchUpEvaluatesEnabledNextAndPending() {
         val now = ts("2026-10-20 22:00:00")
         val past = ts("2026-10-20 21:00:00")
@@ -219,7 +227,7 @@ class LocalBackupTest {
     @Test
     fun deviceLocalAndRuntimeKeysAreExcludedFromSettingsExport() {
         val notExported = Prefs.NOT_EXPORTED
-        for (k in listOf("autosave_uri", "local_folder_uri", "local_target", "local_on_launch", "local_next", "local_last", "local_ok", "local_msg", "local_pending", "local_last_hash",
+        for (k in listOf("autosave_uri", "local_folder_uri", "local_target", "local_on_launch", "local_share", "local_next", "local_last", "local_ok", "local_msg", "local_pending", "local_last_hash",
             "local_last_doc", "local_launch_at", "local_launch_doc")) {
             assertTrue("Expected $k in NOT_EXPORTED", k in notExported)
         }

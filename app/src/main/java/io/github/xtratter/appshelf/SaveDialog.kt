@@ -180,8 +180,10 @@ internal class Page(val a: MainActivity, val kind: SaveDialog.Kind) {
     private val scroll = ScrollView(a).apply { clipToPadding = false; addView(body) }
     private val timeFmt = SimpleDateFormat("d MMM, HH:mm", Locale.getDefault())
 
-    /** What the server is being asked for, for the page «Restore»; null — nothing. The reply belongs to this screen, so it is not kept with [SaveDialog.running]. */
-    private enum class Ask { LISTS, SETTINGS }
+    /** What the server or the folder of the local backup is being asked for, for the page «Restore»; null — nothing. The reply belongs to this screen, so it is not kept with [SaveDialog.running]. */
+    private enum class Ask(val text: Int) {
+        LISTS(R.string.dav_connecting), SETTINGS(R.string.dav_connecting), FOLDER_LISTS(R.string.fp_reading), FOLDER_SETTINGS(R.string.fp_reading)
+    }
     private var asking: Ask? = null
     /** Counts the questions: the reply to an earlier one is not waited for any more. */
     private var asked = 0
@@ -274,7 +276,7 @@ internal class Page(val a: MainActivity, val kind: SaveDialog.Kind) {
     private fun fill() {
         val p = a.prefs
         val loaded = a.installed != null
-        val rows = (if (kind == SaveDialog.Kind.SAVE) SaveRows.save(state()) else SaveRows.restore(p.davUrl.isNotEmpty())).map(::shown)
+        val rows = (if (kind == SaveDialog.Kind.SAVE) SaveRows.save(state()) else SaveRows.restore(p.davUrl.isNotEmpty(), Places.folder(a) != null)).map(::shown)
         val scope = if (kind == SaveDialog.Kind.SAVE) SaveChoice.scope(a) else null
         val now = listOf(loaded, rows, scope, asking, p.lastSaved, p.lastSavedName)
         if (now == drawn) return
@@ -318,7 +320,7 @@ internal class Page(val a: MainActivity, val kind: SaveDialog.Kind) {
      * A button of the main card over its whole width: the [icon] and its text, together in the middle. [filled] is the one that the page
      * is for. A text too long for one line is made smaller, down to 12 sp; with a large font it then takes two lines, and the button grows.
      */
-    private fun LinearLayout.wide(icon: Int, label: Int, filled: Boolean, help: Int, topDp: Float, enabled: Boolean = true, onClick: () -> Unit) {
+    private fun LinearLayout.wide(icon: Int, label: Int, filled: Boolean, help: Int, topDp: Float, enabled: Boolean = true, id: String = "second", onClick: () -> Unit) {
         val color = if (filled) Ui.ON_ACCENT else Ui.onHero
         val name = text(a.getString(label), 15f, color, Ui.medium).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
         val full = Ui.sp(a, 15f)
@@ -336,7 +338,7 @@ internal class Page(val a: MainActivity, val kind: SaveDialog.Kind) {
             background = if (filled) Ui.pill(a, Ui.primary) else Ui.pill(a, Ui.withAlpha(Ui.primary, 0.12f), Ui.withAlpha(Ui.primary, 0.35f))
             foreground = Ui.ripple(a, 100f)
             isEnabled = enabled; alpha = if (enabled) 1f else 0.6f
-            tag = if (filled) "main" else "second"   // for the focus, see fill
+            tag = if (filled) "main" else id   // for the focus, see fill
             addView(kit.icon(icon, color, 20f))
             // not centred in itself: in two lines it is as wide as the room, and its text must begin at the icon
             addView(name, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8f) })
@@ -365,7 +367,8 @@ internal class Page(val a: MainActivity, val kind: SaveDialog.Kind) {
     /** What the row [r] says now: that it is being done, how that ended, or its state. */
     private fun shown(r: SaveRow): Shown {
         if (r.item in SaveDialog.running) return Shown(r, a.getString(if (r.item == SaveItem.LOCAL) R.string.lb_saving else R.string.dav_connecting), Ui.TEXT2, true)
-        if (r.item == SaveItem.SETTINGS_SERVER && asking == Ask.SETTINGS) return Shown(r, a.getString(R.string.dav_connecting), Ui.TEXT2, true)
+        asking?.takeIf { r.item == SaveItem.SETTINGS_SERVER && it == Ask.SETTINGS || r.item == SaveItem.SETTINGS_FOLDER && it == Ask.FOLDER_SETTINGS }
+            ?.let { return Shown(r, a.getString(it.text), Ui.TEXT2, true) }
         val result = SaveRows.current(SaveDialog.results[r.item], r, SaveDialog.lastRun(a.prefs, r.item))
         if (result == null) {
             SaveDialog.results -= r.item
@@ -384,6 +387,7 @@ internal class Page(val a: MainActivity, val kind: SaveDialog.Kind) {
             SaveItem.SETTINGS -> Triple(R.drawable.ic_settings, R.string.sec_settings, R.string.h_sv_settings)
             SaveItem.LINKS -> Triple(R.drawable.ic_link, R.string.links_export, R.string.h_sv_links)
             SaveItem.SETTINGS_FILE -> Triple(R.drawable.ic_file, R.string.open_from_file, R.string.h_rs_settings)
+            SaveItem.SETTINGS_FOLDER -> Triple(R.drawable.ic_folder, R.string.open_from_folder, R.string.h_rs_settings)
             SaveItem.SETTINGS_SERVER -> Triple(R.drawable.ic_cloud, R.string.open_from_server, R.string.h_rs_settings)
         }
         val button = when (r.button) {
@@ -491,12 +495,16 @@ internal class Page(val a: MainActivity, val kind: SaveDialog.Kind) {
             SaveItem.SETTINGS -> SettingsDialog.save(a)
             SaveItem.LINKS -> a.exportLinks()
             SaveItem.SETTINGS_FILE -> a.openSettingsFile()
-            SaveItem.SETTINGS_SERVER -> if (a.prefs.davUrl.isEmpty()) SyncDialog.show(a) else ask(Ask.SETTINGS) { SettingsDialog.fromServer(a, it) }
+            SaveItem.SETTINGS_FOLDER -> Places.folder(a)?.let { place -> ask(Ask.FOLDER_SETTINGS) { SettingsDialog.from(a, place, it) } }
+            SaveItem.SETTINGS_SERVER -> when (val place = Places.server(a)) {
+                null -> SyncDialog.show(a)
+                else -> ask(Ask.SETTINGS) { SettingsDialog.from(a, place, it) }
+            }
         }
     }
 
     /**
-     * Ask the server with [send], which gets what to call when the reply is there. That says whether the reply is still wanted: not if the
+     * Ask the server or the folder with [send], which gets what to call when the reply is there. That says whether the reply is still wanted: not if the
      * page has been left, a list has been opened from a file, or something else has been asked for since.
      */
     private fun ask(what: Ask, send: (() -> Boolean) -> Unit) {
@@ -504,7 +512,7 @@ internal class Page(val a: MainActivity, val kind: SaveDialog.Kind) {
         asking = what
         val mine = ++asked
         render()
-        say(a.getString(R.string.dav_connecting))
+        say(a.getString(what.text))
         send {
             if (asked == mine) asking = null
             render()
@@ -521,11 +529,18 @@ internal class Page(val a: MainActivity, val kind: SaveDialog.Kind) {
         hero(R.string.h_rs_file) {
             addView(text(a.getString(R.string.rs_text), 14.5f, Ui.onHero), top(8f))
             wide(R.drawable.ic_restore, R.string.rs_open_file, true, R.string.h_rs_file, 16f, loaded) { a.openList() }
+            Places.folder(a)?.let { place ->
+                val reading = asking == Ask.FOLDER_LISTS
+                wide(R.drawable.ic_folder, if (reading) R.string.fp_reading else R.string.rs_open_folder, false, R.string.h_rs_folder, 10f, loaded && !reading, "folder") {
+                    ask(Ask.FOLDER_LISTS) { ServerLists.open(a, place, it) }
+                }
+            }
             // the way to a list from the old phone, so it is there on a new one too, before the server is set up
+            val server = Places.server(a)
             when {
-                a.prefs.davUrl.isEmpty() -> wide(R.drawable.ic_cloud, R.string.rs_setup_server, false, R.string.h_rs_server, 10f) { SyncDialog.show(a) }
+                server == null -> wide(R.drawable.ic_cloud, R.string.rs_setup_server, false, R.string.h_rs_server, 10f) { SyncDialog.show(a) }
                 asking == Ask.LISTS -> wide(R.drawable.ic_cloud, R.string.dav_connecting, false, R.string.h_rs_server, 10f, enabled = false) {}
-                else -> wide(R.drawable.ic_cloud, R.string.rs_open_server, false, R.string.h_rs_server, 10f, loaded) { ask(Ask.LISTS) { ServerLists.open(a, it) } }
+                else -> wide(R.drawable.ic_cloud, R.string.rs_open_server, false, R.string.h_rs_server, 10f, loaded) { ask(Ask.LISTS) { ServerLists.open(a, server, it) } }
             }
         }
         card(R.string.sec_settings, rows)

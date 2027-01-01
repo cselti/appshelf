@@ -4,8 +4,8 @@ import android.content.Context
 import java.io.File
 
 /**
- * Where notes, ratings and favourites are kept: reviews.json on the phone. On the WebDAV server they are in links.json, together with
- * the links, see [LinkStore.syncDav]. Older versions had the notes in links.json on the phone too: they are moved from there.
+ * Where notes, ratings and favourites are kept: reviews.json on the phone. In the places that phones share they are in links.json,
+ * together with the links, see [LinkStore.sync]. Older versions had the notes in links.json on the phone too: they are moved from there.
  */
 object ReviewStore {
     private var book: ReviewBook? = null

@@ -63,8 +63,8 @@ object Sync {
                 for (old in ListFile.oldVersions(dav.list(device).map { it.name }, FILE, keep)) dav.delete("$device/$old")
             } catch (e: Exception) {
             }
-            // свои ссылки на источники — общий файл для всех телефонов
-            runCatching { LinkStore.syncDav(ctx) }
+            // links, notes, ratings and favourites: a file that all phones share
+            runCatching { LinkStore.sync(ctx, Places.shared(ctx)) }
             p.lastSaved = snap.created
             p.lastSavedName = "WebDAV · $device/$name"
             p.syncPending = false

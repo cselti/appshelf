@@ -1,6 +1,7 @@
 package io.github.xtratter.appshelf
 
 import io.github.xtratter.uikit.Haptics
+import io.github.xtratter.uikit.Help
 import android.app.AlertDialog
 import android.content.res.ColorStateList
 import android.content.Intent
@@ -32,6 +33,7 @@ object LocalBackupDialog {
         val keep: Int,
         val onLaunch: Boolean,
         val schedule: Schedule,
+        val share: Boolean,
     ) {
         fun toBundle() = Bundle().apply {
             putString("target", target?.name)
@@ -45,10 +47,11 @@ object LocalBackupDialog {
             putInt("days", schedule.days)
             putInt("every", schedule.every)
             putLong("anchor", schedule.anchor)
+            putBoolean("share", share)
         }
 
         companion object {
-            fun of(p: Prefs) = Draft(LocalBackup.target(p), p.autosaveUri, p.localFolderUri, p.localKeep, p.localOnLaunch, p.localSchedule())
+            fun of(p: Prefs) = Draft(LocalBackup.target(p), p.autosaveUri, p.localFolderUri, p.localKeep, p.localOnLaunch, p.localSchedule(), p.localShare)
 
             fun of(b: Bundle) = Draft(
                 LocalBackup.Target.entries.firstOrNull { it.name == b.getString("target") },
@@ -56,7 +59,7 @@ object LocalBackupDialog {
                 Schedule(
                     Repeat.entries.firstOrNull { it.name == b.getString("repeat") } ?: Repeat.OFF,
                     b.getInt("hour"), b.getInt("minute"), b.getInt("days"), b.getInt("every"), b.getLong("anchor"),
-                ),
+                ), b.getBoolean("share"),
             )
         }
     }
@@ -113,9 +116,10 @@ object LocalBackupDialog {
             box.addView(label(a.getString(R.string.lb_explain), top = 4f))
 
             lateinit var onLaunch: CheckBox
+            lateinit var share: CheckBox
             lateinit var dialog: AlertDialog
             fun saveDraft() {
-                a.localBackupDraft = Draft(target, fileUri, folderUri, keep, onLaunch.isChecked, plan.sched)
+                a.localBackupDraft = Draft(target, fileUri, folderUri, keep, onLaunch.isChecked, plan.sched, share.isChecked)
             }
 
             // ---------- destination card ----------
@@ -154,7 +158,7 @@ object LocalBackupDialog {
             }
             dest.addView(pickLink)
 
-            // Version retention stepper (visible only in Folder mode)
+            // Version retention stepper and sharing (visible only in Folder mode)
             val keepBox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
             val keepRow = LinearLayout(a).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(8f), 0, 0) }
             val keepText = TextView(a).apply { textSize = 15f; setTextColor(Ui.TEXT) }
@@ -176,6 +180,14 @@ object LocalBackupDialog {
             keepBox.addView(keepRow)
             keepBox.addView(keepHint)
             showKeep()
+            // links.json in the folder: several phones have the same notes and so on
+            share = CheckBox(a).apply {
+                setText(R.string.lb_share); textSize = 15f; setTextColor(Ui.TEXT); buttonTintList = tint
+                isChecked = init.share; minHeight = px(44f)
+                Help.attach(this, R.string.lb_title, R.string.h_lb_share)
+            }
+            keepBox.addView(share, gap(6f))
+            keepBox.addView(label(a.getString(R.string.lb_share_hint, LocalBackup.phoneName(Apps.shortName(a))), 12f, Ui.TEXT3))
             dest.addView(keepBox)
             box.addView(dest, gap(12f))
 
@@ -314,11 +326,12 @@ object LocalBackupDialog {
                     status.setTextColor(Ui.WARN); status.setText(R.string.dav_no_days)
                     return@setOnClickListener
                 }
-                LocalBackup.saveDest(a, p, t, fileUri, folderUri, keep)
+                LocalBackup.saveDest(a, p, t, fileUri, folderUri, keep, share.isChecked)
                 p.localOnLaunch = onLaunch.isChecked
                 p.setLocalSchedule(plan.forSaving())
                 LocalBackup.schedule(a)
                 if (onLaunch.isChecked && t != null && p.localLast == 0L) a.localBackupOnLaunch()
+                if (p.localShare) a.refreshLinks()   // the other phones may already be there
                 Haptics.play(Haptics.Kind.SUCCESS)
                 dialog.dismiss()
                 a.refreshSummary()

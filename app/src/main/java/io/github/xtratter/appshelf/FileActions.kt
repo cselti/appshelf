@@ -76,7 +76,7 @@ internal fun MainActivity.saveSettingsFile(passphrase: String?) {
     pick(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
         addCategory(Intent.CATEGORY_OPENABLE)
         type = "application/json"
-        putExtra(Intent.EXTRA_TITLE, "AppShelf-settings-" + Apps.shortName(this@saveSettingsFile) + ".json")
+        putExtra(Intent.EXTRA_TITLE, FolderFiles.settingsName(Apps.shortName(this@saveSettingsFile)))
     }, MainActivity.REQ_SETTINGS_SAVE)
 }
 

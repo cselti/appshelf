@@ -58,8 +58,11 @@ object LocalBackup {
     fun resolveOnLaunch(hasExplicitPref: Boolean, storedValue: Boolean, fileUri: String): Boolean =
         if (hasExplicitPref) storedValue else fileUri.isNotEmpty()
 
+    /** What the phone [device] is called in the names of its files. */
+    fun phoneName(device: String): String = device.take(60).trim()
+
     /** Folder-mode filename for this phone: phones sharing a folder must not overwrite or prune each other's lists. */
-    fun baseName(device: String): String = "AppShelf-${device.take(60).trim()}.json"
+    fun baseName(device: String): String = "AppShelf-${phoneName(device)}.json"
 
     /** Safety copy that exists only while the single kept file [base] is being overwritten. */
     fun safetyName(base: String): String = base.removeSuffix(".json") + "_new.json"
@@ -110,9 +113,15 @@ object LocalBackup {
     fun shouldSkipLaunchSave(target: Target, keep: Int, hash: String, lastHash: String, lastOk: Boolean): Boolean =
         lastOk && target == Target.FOLDER && keep > 1 && lastHash.isNotEmpty() && hash == lastHash
 
-    /** Retries only transient I/O errors; revoked permissions and missing targets require user action. */
-    fun shouldRetry(e: Throwable): Boolean =
-        e is IOException && e !is FileNotFoundException
+    /**
+     * Retries only transient I/O errors; revoked permissions and missing targets require user action. If another app has the files
+     * ([elsewhere]), «not found» may only mean that the phone is offline.
+     */
+    fun shouldRetry(e: Throwable, elsewhere: Boolean = false): Boolean =
+        e is IOException && (elsewhere || e !is FileNotFoundException)
+
+    /** Are the files of the storage provider [authority] not (only) on this phone? Those of Android itself are. */
+    fun isElsewhere(authority: String?): Boolean = authority != null && !authority.startsWith("com.android.")
 
     /** Whether a scheduled backup was missed or is still pending catch-up. */
     fun isDueCatchUp(enabled: Boolean, nextMs: Long, pending: Boolean, nowMs: Long): Boolean =
@@ -146,8 +155,11 @@ object LocalBackup {
     /** The saved destination; null when none is configured. */
     fun dest(p: Prefs): Dest? = target(p)?.let { Dest(it, if (it == Target.FILE) p.autosaveUri else p.localFolderUri, p.localKeep) }
 
-    /** Stores the destination confirmed in the dialog. A new place starts with a clean status; replaced URI grants are released. */
-    fun saveDest(ctx: Context, p: Prefs, target: Target?, fileUri: String, folderUri: String, keep: Int) {
+    /**
+     * Stores the destination confirmed in the dialog. A new place starts with a clean status; replaced URI grants are released.
+     * [share] — links, notes, ratings and favourites are shared through the folder ([Places.sharedFolder]).
+     */
+    fun saveDest(ctx: Context, p: Prefs, target: Target?, fileUri: String, folderUri: String, keep: Int, share: Boolean) {
         val old = dest(p)
         val oldFile = p.autosaveUri
         val oldFolder = p.localFolderUri
@@ -155,6 +167,7 @@ object LocalBackup {
         p.localFolderUri = folderUri
         p.localTarget = target?.name.orEmpty()
         p.localKeep = keep
+        p.localShare = share && target == Target.FOLDER
         if (old == null || !old.samePlace(dest(p))) clearStatus(p)
         releaseUriIfUnused(ctx, p, oldFile)
         releaseUriIfUnused(ctx, p, oldFolder)
@@ -227,34 +240,22 @@ object LocalBackup {
     fun mayBePruned(ctx: Context, p: Prefs, name: String): Boolean =
         dest(p)?.let { it.target == Target.FOLDER && mayBePruned(name, baseName(Apps.shortName(ctx)), it.keep) } == true
 
+    /** Whether a file called [name] looks like a list that another phone keeps in the same backup folder. */
+    fun isOfOtherPhone(ctx: Context, p: Prefs, name: String): Boolean =
+        dest(p)?.target == Target.FOLDER && FolderFiles.phone(name).let { it != null && it != phoneName(Apps.shortName(ctx)) }
+
     /**
-     * Whether [uri] is a file that local backup writes itself: the picked file, or by its name this phone's file or one
-     * of its versions. Asks the provider for the name: call on a background thread.
+     * Whether [uri] is a file that local backup writes itself: the picked file, or by its name this phone's file, one of its versions
+     * or a file of another phone. Asks the provider for the name: call on a background thread.
      */
     fun isOwnFile(ctx: Context, p: Prefs, uri: Uri): Boolean {
         val d = dest(p) ?: return false
         if (d.target == Target.FILE && d.uri == uri.toString()) return true
         val name = displayName(ctx, uri)
-        return name == rewrittenFileName(ctx, p) || mayBePruned(ctx, p, name)
+        return name == rewrittenFileName(ctx, p) || mayBePruned(ctx, p, name) || isOfOtherPhone(ctx, p, name)
     }
 
-    private fun folderChildren(ctx: Context, treeUri: Uri, treeDocId: String): List<Pair<String, String>> {
-        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId)
-        val cursor = ctx.contentResolver.query(
-            childrenUri,
-            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME),
-            null, null, null,
-        ) ?: throw FileNotFoundException(ctx.getString(R.string.lb_e_folder))
-        val out = ArrayList<Pair<String, String>>()
-        cursor.use { c ->
-            while (c.moveToNext()) {
-                val id = c.getString(0) ?: continue
-                val name = c.getString(1) ?: continue
-                out += id to name
-            }
-        }
-        return out
-    }
+    private fun folderChildren(ctx: Context, treeUri: Uri): List<Pair<String, String>> = folderFiles(ctx, treeUri).map { it.id to it.name }
 
     private fun writeFile(ctx: Context, uri: Uri, data: ByteArray): String {
         ctx.contentResolver.openOutputStream(uri, "wt")?.use { it.write(data) }
@@ -288,7 +289,7 @@ object LocalBackup {
             return uri
         }
 
-        val children = folderChildren(ctx, treeUri, treeDocId)
+        val children = folderChildren(ctx, treeUri)
         val base = baseName(Apps.shortName(ctx))
         val name = targetFileName(base, d.keep, createdMs)
         val existingId = findExistingDocId(children, name)
@@ -308,7 +309,7 @@ object LocalBackup {
             // Best effort: the backup itself has succeeded
             val replaced = children.filter { it.first == replaces && it.first != docId }.map { it.first }
             replaced.forEach { runCatching { DocumentsContract.deleteDocument(cr, doc(it)) } }
-            for (oldId in filesToDelete(folderChildren(ctx, treeUri, treeDocId), base, d.keep, docId))
+            for (oldId in filesToDelete(folderChildren(ctx, treeUri), base, d.keep, docId))
                 runCatching { DocumentsContract.deleteDocument(cr, doc(oldId)) }
         }
         val actualName = displayName(ctx, docUri).ifEmpty { name }
@@ -327,7 +328,8 @@ object LocalBackup {
     }.isSuccess
 
     /**
-     * Writes the app list locally on a background thread. Strictly offline and list-only.
+     * Writes the app list locally on a background thread, without a network request of its own. Afterwards, if the user has turned that
+     * on, links, notes, ratings and favourites are shared through the folder.
      * [scheduled] runs only while a scheduled backup is still due: another run may have done it while this one waited.
      * [once] saves to a destination that is not confirmed yet ("Save now" in the dialog): nothing is pruned, and the
      * saved settings and the status of another destination stay as they are.
@@ -367,7 +369,7 @@ object LocalBackup {
             p.lastSavedName = w.label
             Result(true, w.label, false)
         } catch (e: Exception) {
-            Result(false, error(ctx, e), shouldRetry(e))
+            Result(false, error(ctx, e), shouldRetry(e, isElsewhere(Uri.parse(d.uri).authority)))
         }
         // The destination may be unconfirmed, or changed while saving: its result says nothing about the saved one
         val saved = dest(p)
@@ -381,6 +383,7 @@ object LocalBackup {
             p.localOk = r.ok
             p.localMsg = r.message
         }
+        if (r.ok && once == null) Places.sharedFolder(ctx)?.let { folder -> runCatching { LinkStore.sync(ctx, listOf(folder)) } }
         refreshScreen()
         return r
     }
@@ -413,6 +416,7 @@ object LocalBackup {
         p.autosaveUri = ""
         p.localFolderUri = ""
         p.localOnLaunch = false
+        p.localShare = false
         p.setLocalSchedule(p.localSchedule().copy(repeat = Repeat.OFF))
         p.localNext = 0L
         p.localPending = false

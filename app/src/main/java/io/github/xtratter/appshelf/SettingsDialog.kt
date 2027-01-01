@@ -1,21 +1,21 @@
 package io.github.xtratter.appshelf
 
 import io.github.xtratter.uikit.Haptics
+import io.github.xtratter.uikit.Help
 import android.app.AlertDialog
 import android.content.res.ColorStateList
 import android.widget.CheckBox
-import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 
-/** «App settings»: save them (to a file or to the server, with or without the WebDAV password) and restore them from the server. */
+/** «App settings»: save them (to a file, the folder of the local backup or the server, with or without the WebDAV password) and restore them from a [Place]. */
 object SettingsDialog {
     fun save(a: MainActivity) {
         val p = Prefs(a)
-        val dp = a.resources.displayMetrics.density
-        fun px(v: Float) = (v * dp).toInt()
-        val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(22f), px(20f), px(22f), 0) }
-        box.addView(TextView(a).apply { setText(R.string.st_save); textSize = 20f; typeface = Ui.medium; setTextColor(Ui.TEXT) })
+        val kit = DialogKit(a)
+        fun px(v: Float) = kit.px(v)
+        val box = TagDialogs.box(kit, a.getString(R.string.st_save)).apply { clipToPadding = false }
         box.addView(TextView(a).apply {
             setText(R.string.st_save_text); textSize = 13.5f; setTextColor(Ui.TEXT2); setLineSpacing(0f, 1.1f)
             setPadding(0, px(6f), 0, px(8f))
@@ -31,47 +31,54 @@ object SettingsDialog {
             setOnCheckedChangeListener { _, on -> warn.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE }
         }
         box.addView(pass); box.addView(warn)
-        val b = AlertDialog.Builder(a).setView(box)
-            .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.st_to_file) { _, _ ->
-                if (pass.isChecked) PassphraseDialog.askNew(a) { a.saveSettingsFile(it) } else a.saveSettingsFile(null)
-            }
-        fun send(phrase: String?) {
+        val dialog = AlertDialog.Builder(a).setView(ScrollView(a).apply { addView(box) })
+            .setNegativeButton(R.string.cancel, null).create()
+        fun send(place: Place, phrase: String?) {
             Thread {
-                val err = runCatching { SettingsIO.upload(a, phrase) }.exceptionOrNull()
+                val r = runCatching { SettingsIO.save(a, place, phrase) }
                 a.runOnUiThread {
                     val h = liveHost(a) ?: return@runOnUiThread   // the screen may have been recreated meanwhile
-                    if (err == null) h.refreshSummary()   // the page «Save» says when
-                    Haptics.play(if (err == null) Haptics.Kind.SUCCESS else Haptics.Kind.ERROR)
-                    Toast.makeText(h, if (err == null) a.getString(R.string.st_uploaded, Sync.deviceFolder(a, p))
-                    else Sync.error(a, err as? Exception ?: Exception(err)), Toast.LENGTH_LONG).show()
+                    if (r.isSuccess) h.refreshSummary()   // the page «Save» says when
+                    Haptics.play(if (r.isSuccess) Haptics.Kind.SUCCESS else Haptics.Kind.ERROR)
+                    Toast.makeText(h, r.getOrElse { place.error(it) }, Toast.LENGTH_LONG).show()
                 }
             }.start()
         }
-        if (p.davUrl.isNotEmpty()) b.setNeutralButton(R.string.st_to_server) { _, _ ->
-            if (pass.isChecked) PassphraseDialog.askNew(a) { send(it) } else send(null)
-        }
-        b.show().also { Ui.glassDialog(it) }
+        /** Where the settings can go; [save] gets the passphrase for the password, null — without it. */
+        fun way(icon: Int, title: Int, sub: String, save: (String?) -> Unit) = box.addView(SaveDialog.inWindow(kit,
+            kit.row(kit.icon(icon, Ui.primary, 24f), a.getString(title), sub) {
+                dialog.dismiss()
+                if (pass.isChecked) PassphraseDialog.askNew(a) { save(it) } else save(null)
+            }.apply { Help.attach(this, R.string.sec_settings, R.string.h_sv_settings) }))
+        way(R.drawable.ic_file, R.string.st_to_file, a.getString(R.string.st_to_file_sub)) { a.saveSettingsFile(it) }
+        Places.folder(a)?.let { place -> way(R.drawable.ic_folder, R.string.st_to_folder, FolderFiles.settingsName(place.me)) { send(place, it) } }
+        Places.server(a)?.let { place -> way(R.drawable.ic_cloud, R.string.st_to_server, place.me + "/" + SettingsIO.DAV_FILE) { send(place, it) } }
+        dialog.show()
+        Ui.glassDialog(dialog)
+        Ui.opaqueWithoutBlur(dialog)
     }
 
     /**
-     * Settings of a phone on the server: choose the phone, then they are applied. [done] is called when the phones are
+     * Settings of a phone in the [place]: choose the phone, then they are applied. [done] is called when the phones are
      * there or it has failed; false — the user does not wait for them any more, so no window is opened.
      */
-    internal fun fromServer(a: MainActivity, done: () -> Boolean) {
+    internal fun from(a: MainActivity, place: Place, done: () -> Boolean) {
         Thread {
-            val r = runCatching { SettingsIO.phones(a) }
+            val r = runCatching { place.settings() }
             a.ui {
                 if (!done()) return@ui
-                val phones = r.getOrElse { e -> SyncDialog.failed(a, R.string.st_restore, e as? Exception ?: Exception(e)); return@ui }
-                if (phones.isEmpty()) { Toast.makeText(a, R.string.st_none_on_server, Toast.LENGTH_LONG).show(); return@ui }
+                val files = r.getOrElse { e -> SyncDialog.failed(a, R.string.st_restore, place, e); return@ui }
+                if (files.isEmpty()) {
+                    Toast.makeText(a, if (place is FolderPlace) R.string.st_none_in_folder else R.string.st_none_on_server, Toast.LENGTH_LONG).show()
+                    return@ui
+                }
                 AlertDialog.Builder(a).setTitle(R.string.st_pick_phone)
-                    .setItems(phones.toTypedArray()) { _, i ->
+                    .setItems(files.map { it.phone }.toTypedArray()) { _, i ->
                         Thread {
-                            val text = runCatching { SettingsIO.download(a, phones[i]) }
+                            val text = runCatching { place.read(files[i]) }
                             a.ui {
                                 text.onSuccess { a.importSettings(it) }
-                                    .onFailure { e -> Toast.makeText(a, Sync.error(a, e as? Exception ?: Exception(e)), Toast.LENGTH_LONG).show() }
+                                    .onFailure { e -> Toast.makeText(a, place.error(e), Toast.LENGTH_LONG).show() }
                             }
                         }.start()
                     }

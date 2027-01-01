@@ -68,9 +68,9 @@ class Prefs(ctx: Context) {
     companion object {
         /**
          * Not exported: WebDAV password (handled separately), runtime state, and what belongs to this phone's storage:
-         * file/folder URIs, plus which of them local backup uses and whether it saves on launch.
+         * file/folder URIs, plus which of them local backup uses, whether it saves on launch and shares through the folder.
          */
-        val NOT_EXPORTED = setOf("dav_pass", "autosave_uri", "apk_folder_uri", "local_folder_uri", "local_target", "local_on_launch", "last_saved", "last_saved_name",
+        val NOT_EXPORTED = setOf("dav_pass", "autosave_uri", "apk_folder_uri", "local_folder_uri", "local_target", "local_on_launch", "local_share", "last_saved", "last_saved_name",
             "sync_next", "sync_last", "sync_ok", "sync_msg", "sync_pending", "links_dirty", "links_synced",
             "local_next", "local_last", "local_ok", "local_msg", "local_pending", "local_last_hash",
             "local_last_doc", "local_launch_at", "local_launch_doc",
@@ -170,6 +170,9 @@ class Prefs(ctx: Context) {
     var localOnLaunch: Boolean
         get() = LocalBackup.resolveOnLaunch(sp.contains("local_on_launch"), sp.getBoolean("local_on_launch", false), autosaveUri)
         set(v) = sp.edit().putBoolean("local_on_launch", v).apply()
+
+    /** Are links, notes, ratings and favourites shared with other phones through the folder? Never with a single file. */
+    var localShare by bool("local_share", false)
 
     var localRepeat by str("local_repeat", Repeat.OFF.name)
     /** Default weekdays (Calendar: 1 = Sunday … 7 = Saturday). */
