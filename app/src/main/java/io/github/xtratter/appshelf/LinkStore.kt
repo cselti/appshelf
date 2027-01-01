@@ -109,7 +109,7 @@ object LinkStore {
             val before = mine(ctx) to ReviewStore.book(ctx)
             // everything is read first, so that what one place brings gets to the others at once
             val found = places.mapNotNull { place ->
-                val text = runCatching { place.links() }.getOrElse { return@mapNotNull null }
+                val text = runCatching { place.links() }.getOrElse { tellFailed(p, place, it); return@mapNotNull null }
                 val theirs = parse(text)
                 tellBad(p, place, theirs == null)
                 theirs?.let { place to it }
@@ -125,7 +125,9 @@ object LinkStore {
             val myLinks = mine(ctx)
             val myReviews = ReviewStore.book(ctx)
             val done = found.filter { (place, theirs) ->
-                theirs == myLinks to myReviews || runCatching { place.saveLinks(Links.writeMine(myLinks, myReviews)) }.isSuccess
+                val r = runCatching { if (theirs != myLinks to myReviews) place.saveLinks(Links.writeMine(myLinks, myReviews)) }
+                tellFailed(p, place, r.exceptionOrNull())
+                r.isSuccess
             }.map { it.first }
             if (done.any { it is ServerPlace }) {
                 // what was changed meanwhile has not been sent yet
@@ -146,6 +148,16 @@ object LinkStore {
         refreshScreen()
     }
 
+    /** Remember for the status line that sharing through the folder has failed with [e]; null — it works. Of the server its own sends tell. */
+    private fun tellFailed(p: Prefs, place: Place, e: Throwable?) {
+        if (place !is FolderPlace) return
+        val since = e?.let { place.failedSince(it, p.localShareSince) } ?: 0L
+        val msg = e?.let(place::error).orEmpty()
+        if (since == p.localShareSince && msg == p.localShareMsg) return
+        p.localShareSince = since; p.localShareMsg = msg
+        refreshScreen()
+    }
+
     /** When the screen opens: the folder always, because it costs nothing; the server if there is something to send, now and then, or if [force]. */
     internal fun syncDue(ctx: Context, force: Boolean) {
         val p = Prefs(ctx)
@@ -156,7 +168,7 @@ object LinkStore {
     private fun syncSoon(ctx: Context) {
         val app = ctx.applicationContext
         if (Places.shared(app).isEmpty()) return
-        Thread { runCatching { sync(app, Places.shared(app)) } }.start()   // не вышло — попробуем при следующем запуске
+        Thread { runCatching { sync(app, Places.shared(app)) } }.start()   // if it fails, the next start tries again
     }
 
     // ---------- каталог ----------

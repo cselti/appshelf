@@ -116,6 +116,8 @@ internal class FolderPlace(private val ctx: Context, uri: String) : Place {
     override fun links() = FolderFiles.find(files(), FolderFiles.LINKS)?.let { text(doc(it.id)) }.orEmpty()
     override fun linksConflicts() = files().filter { FolderFiles.isLinksConflict(it.name) }.mapNotNull { f -> runCatching { text(doc(f.id)) }.getOrNull() }
     override fun saveLinks(text: String) = write(FolderFiles.LINKS, text)
+    /** See [LocalBackup.sharingFailed]. */
+    fun failedSince(e: Throwable, since: Long) = LocalBackup.sharingFailed(e, LocalBackup.isElsewhere(tree.authority), since, System.currentTimeMillis())
     override fun error(e: Throwable) = LocalBackup.error(ctx, e as? Exception ?: Exception(e))
 
     private fun text(uri: Uri) = (ctx.contentResolver.openInputStream(uri) ?: throw IOException(ctx.getString(R.string.lb_e_read)))

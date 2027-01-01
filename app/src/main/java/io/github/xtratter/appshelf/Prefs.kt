@@ -74,7 +74,7 @@ class Prefs(ctx: Context) {
         val NOT_EXPORTED = setOf("dav_pass", "dav_device", "autosave_uri", "apk_folder_uri", "local_folder_uri", "local_target", "local_on_launch", "local_share", "last_saved", "last_saved_name",
             "sync_next", "sync_last", "sync_ok", "sync_msg", "sync_pending", "links_dirty", "links_synced",
             "local_next", "local_last", "local_ok", "local_msg", "local_pending", "local_last_hash",
-            "local_last_doc", "local_launch_at", "local_launch_doc", "local_installed", "local_before", "local_links_bad", "dav_links_bad",
+            "local_last_doc", "local_launch_at", "local_launch_doc", "local_installed", "local_before", "local_links_bad", "dav_links_bad", "local_share_since", "local_share_msg",
             "upd_notified", "catalog_fetched", "catalog_fetched_url", "catalog_etag", "fdroid_etag", "apk_last", "apk_last_count", "apk_last_place", "settings_saved")
     }
 
@@ -218,6 +218,9 @@ class Prefs(ctx: Context) {
     /** The links.json in the folder is not one of AppShelf, or damaged: it is left alone, and nothing is shared. The same for the server. */
     var localLinksBad by bool("local_links_bad", false)
     var davLinksBad by bool("dav_links_bad", false)
+    /** Since when sharing through the folder fails (0 — it does not), and why: see [LocalBackup.tellsSharing]. */
+    var localShareSince by long("local_share_since", 0L)
+    var localShareMsg by str("local_share_msg", "")
     /** Когда список последний раз сохранялся (любым способом) и куда. */
     var lastSaved by long("last_saved", 0L)
     var lastSavedName by str("last_saved_name", "")

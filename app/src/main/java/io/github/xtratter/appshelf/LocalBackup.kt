@@ -128,6 +128,22 @@ object LocalBackup {
     fun shouldRetry(e: Throwable, elsewhere: Boolean = false): Boolean =
         e is IOException && (elsewhere || e !is FileNotFoundException)
 
+    /** [Prefs.localShareSince] of a failure that will not pass by itself. */
+    const val LASTING = 1L
+
+    /**
+     * Since when sharing through the folder fails, after [e] at [now]; [since] is what was noted before. Without the permission or the folder itself
+     * it is [LASTING]; an app that has the files [elsewhere] may only be offline, and a file may be away for a moment while it is replaced.
+     */
+    fun sharingFailed(e: Throwable, elsewhere: Boolean, since: Long, now: Long): Long = when {
+        e is SecurityException || e is FileNotFoundException && !elsewhere -> LASTING
+        since in LASTING + 1..now -> since
+        else -> now
+    }
+
+    /** Is a failure of sharing since [since] worth telling the user [now]? What may pass by itself only after a day. */
+    fun tellsSharing(since: Long, now: Long): Boolean = since == LASTING || since > 0 && now - since > 24 * 60 * 60 * 1000L
+
     /** Are the files of the storage provider [authority] not (only) on this phone? Those of Android itself are. */
     fun isElsewhere(authority: String?): Boolean = authority != null && !authority.startsWith("com.android.")
 
@@ -177,7 +193,7 @@ object LocalBackup {
         p.localKeep = keep
         p.localShare = share && target == Target.FOLDER
         if (old == null || !old.samePlace(dest(p))) clearStatus(p)
-        p.localLinksBad = false   // the next sync says it again
+        p.localLinksBad = false; p.localShareSince = 0L; p.localShareMsg = ""   // the next sync says it again
         releaseUriIfUnused(ctx, p, oldFile)
         releaseUriIfUnused(ctx, p, oldFolder)
     }
@@ -472,6 +488,8 @@ object LocalBackup {
         if (p.localLast > 0 && !p.localOk && hasTarget)
             return ctx.getString(R.string.lb_line_fail, timeFmt.format(Date(p.localLast)), p.localMsg) to true
         if (hasTarget && p.localShare && p.localLinksBad) return ctx.getString(R.string.lb_line_links) to true
+        if (hasTarget && p.localShare && tellsSharing(p.localShareSince, System.currentTimeMillis()))
+            return ctx.getString(R.string.lb_line_share, p.localShareMsg) to true
         if (p.localPending && scheduledEnabled(p))
             return ctx.getString(R.string.lb_line_pending) to false
         val next = p.localNext.takeIf { scheduledEnabled(p) && it > 0 } ?: return null

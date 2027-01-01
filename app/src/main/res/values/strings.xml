@@ -109,7 +109,7 @@
     <string name="h_card_tags">Your own groups of apps: filter the list by them and save only some of the apps. Tap to choose the tags of this app; a tag that fits its kind is suggested first.</string>
     <string name="h_note">Why you need the app, which account it uses, what to set up after installing. Notes are saved with the list and shared by your phones via WebDAV or a backup folder.</string>
     <string name="h_link_add">GitHub, Telegram or a site where the app can be downloaded — it will help on a new phone.</string>
-    <string name="h_restore">Open a saved list (from a file or the server) to see what is missing, or restore the settings.</string>
+    <string name="h_restore">Open a saved list (from a file, the backup folder or the server) to see what is missing, or restore the settings.</string>
     <string name="h_dav">Sends the list to your server on a schedule, versions and phone folder. Tap to set up.</string>
     <string name="h_local_backup">Saves the app list locally to a folder (with version history) or a single file, on a schedule and/or whenever AppShelf opens. Phones with the same folder can share notes, ratings, favourites and links through it.</string>
     <string name="h_apk">Copies of apps you cannot get anywhere else: where to keep them and which.</string>
@@ -207,7 +207,7 @@
     <string name="autosave_disable">Turn off</string>
 
     <string name="lb_title">Local backup</string>
-    <string name="lb_explain">Saves your app list as JSON to a folder or a single file on this phone — on a schedule, when AppShelf opens, or both. Works completely offline.</string>
+    <string name="lb_explain">Saves your app list as JSON to a folder or a single file on this phone — on a schedule, when AppShelf opens, or both. Needs no internet, unless the folder or file belongs to a cloud app.</string>
     <string name="lb_where">Where</string>
     <string name="lb_folder">Folder (with versions)</string>
     <string name="lb_folder_pick">Choose folder…</string>
@@ -235,6 +235,7 @@
     <string name="lb_line_pending">Local backup: scheduled backup is pending</string>
     <string name="lb_line_no_dest">Local backup: scheduled, but no folder or file is chosen</string>
     <string name="lb_line_links">Local backup: links.json in the folder is damaged or from another app, so notes, ratings, favourites and links are not shared. Move or delete it.</string>
+    <string name="lb_line_share">Local backup: notes, ratings, favourites and links are not shared — %s</string>
     <string name="lb_sub_off">Off · save the list to a file or folder on a schedule or on launch</string>
     <string name="lb_sub_manual">%s · manual only (no schedule)</string>
     <string name="lb_sub_launch">On launch: %s</string>

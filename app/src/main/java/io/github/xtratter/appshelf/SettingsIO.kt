@@ -6,8 +6,8 @@ import org.json.JSONObject
 
 /**
  * Moving the settings of AppShelf: to a file, the WebDAV server (settings.json in the folder of this phone) or the folder of the local backup.
- * Пароль WebDAV — только если выбрали, и только зашифрованный парольной фразой ([Passphrase]). Старые файлы с паролем
- * открытым текстом (до 1.37.2) по-прежнему читаются.
+ * The WebDAV password goes along only if the user has chosen so, and only encrypted with a passphrase ([Passphrase]). Old files with the
+ * password as plain text (before 1.37.2) can still be read.
  */
 object SettingsIO {
     private const val FORMAT = "AppShelf-settings"
@@ -52,6 +52,12 @@ object SettingsIO {
         url.trim().trimEnd('/') == newUrl.trim().trimEnd('/') && user.trim() == newUser.trim()
 
     /**
+     * How many versions to keep after restoring [restored]: where lists are kept already ([inUse]), not fewer than now ([own]), or the next
+     * save would delete the others. The user can still choose fewer.
+     */
+    fun versions(own: Int, restored: Int, inUse: Boolean): Int = if (inUse) maxOf(own, restored) else restored
+
+    /**
      * Parse and apply. An encrypted password needs the [passphrase]; if it is wrong, [Passphrase.Wrong] is thrown before
      * anything is changed.
      */
@@ -79,6 +85,8 @@ object SettingsIO {
         val had = p.davPass.isNotEmpty()
         val same = sameLogin(p.davUrl, p.davUser, url, m["dav_user"] as? String ?: p.davUser)
         if (had && !same) p.davPass = ""   // before the new address is there: a sync may be running
+        (m["local_keep"] as? Int)?.let { m["local_keep"] = versions(p.localKeep, it, LocalBackup.target(p) != null) }
+        (m["dav_keep"] as? Int)?.let { m["dav_keep"] = versions(p.davKeep, it, p.davUrl.isNotBlank()) }
         p.importMap(m)
         val tagsOk = TagStore.change(ctx) { b, _ -> Tags.load(Tags.define(b, tags), tagApps) }
         if (encrypted != null) { p.davPass = encrypted; return Applied(true, tagsOk) }

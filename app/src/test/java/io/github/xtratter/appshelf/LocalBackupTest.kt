@@ -175,6 +175,21 @@ class LocalBackupTest {
     }
 
     @Test
+    fun sharingThatStoppedIsToldAtOnceOrAfterADay() {
+        val now = ts("2026-10-20 22:00:00"); val day = 24 * 60 * 60 * 1000L
+        fun since(e: Throwable, elsewhere: Boolean = false, before: Long = 0) = LocalBackup.sharingFailed(e, elsewhere, before, now)
+        for (e in listOf(SecurityException("revoked"), FileNotFoundException("gone"))) assertTrue(LocalBackup.tellsSharing(since(e), now))
+        for (s in listOf(since(FileNotFoundException("offline"), elsewhere = true), since(IOException("still loading")), since(IllegalArgumentException("just replaced")))) {
+            assertEquals(now, s)
+            assertFalse(LocalBackup.tellsSharing(s, now + day))
+            assertTrue(LocalBackup.tellsSharing(s, now + day + 1))
+        }
+        assertEquals("the first failure counts", now - day, since(IOException("again"), before = now - day))
+        assertEquals("the permission is back, but not the network", now, since(IOException("offline"), before = LocalBackup.LASTING))
+        assertFalse(LocalBackup.tellsSharing(0, now))
+    }
+
+    @Test
     fun isDueCatchUpEvaluatesEnabledNextAndPending() {
         val now = ts("2026-10-20 22:00:00")
         val past = ts("2026-10-20 21:00:00")
@@ -242,7 +257,7 @@ class LocalBackupTest {
     fun deviceLocalAndRuntimeKeysAreExcludedFromSettingsExport() {
         val notExported = Prefs.NOT_EXPORTED
         for (k in listOf("autosave_uri", "local_folder_uri", "local_target", "local_on_launch", "local_share", "local_next", "local_last", "local_ok", "local_msg", "local_pending", "local_last_hash",
-            "local_last_doc", "local_launch_at", "local_launch_doc", "local_installed", "local_before", "local_links_bad", "dav_links_bad")) {
+            "local_last_doc", "local_launch_at", "local_launch_doc", "local_installed", "local_before", "local_links_bad", "dav_links_bad", "local_share_since", "local_share_msg")) {
             assertTrue("Expected $k in NOT_EXPORTED", k in notExported)
         }
         for (k in listOf("local_keep", "local_repeat", "local_days", "local_every", "local_hour", "local_minute", "local_anchor")) {
