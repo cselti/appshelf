@@ -1,10 +1,13 @@
 package io.github.xtratter.appshelf
 
 import io.github.xtratter.uikit.Haptics
+import io.github.xtratter.uikit.Help
 import android.app.AlertDialog
 import android.content.res.ColorStateList
 import android.view.View
 import android.widget.CheckBox
+import android.widget.LinearLayout
+import android.widget.RadioButton
 import android.widget.ScrollView
 import android.widget.Toast
 
@@ -33,19 +36,78 @@ object SaveChoice {
     private fun byTags(a: MainActivity, names: Collection<String>) = count(a, TagStore.book(a).withAny(names).orEmpty(), emptySet())
     private fun now(a: MainActivity) = tags(a).let { if (it.isEmpty()) byApps(a) else byTags(a, it) }
 
-    // ---------- Save → What to save ----------
+    // ---------- Save → the choice ----------
 
     /** Is there nothing to save, as chosen now? */
     fun empty(a: MainActivity): Boolean = now(a).saved == 0
 
     /** Do [save], or say that there is nothing to save. */
     fun orTell(a: MainActivity, save: () -> Unit) {
-        if (empty(a)) nothing(a) else save()
+        if (a.installed == null) loading(a) else if (empty(a)) nothing(a) else save()
     }
+
+    /** The apps are still being read: nothing is known about them yet. */
+    private fun loading(a: MainActivity) = Toast.makeText(a, R.string.loading, Toast.LENGTH_SHORT).show()
 
     private fun nothing(a: MainActivity) {
         Haptics.play(Haptics.Kind.ERROR)
         Toast.makeText(a, R.string.sc_none, Toast.LENGTH_LONG).show()
+    }
+
+    /** How many of the apps shown are marked as left out. */
+    private fun leftOut(a: MainActivity) = all(a).count { it.pkg in a.prefs.excluded }
+
+    /** What the page «Save» says about the choice, and whether there is nothing to save. */
+    fun scope(a: MainActivity): Pair<String, Boolean> {
+        if (a.installed == null) return a.getString(R.string.loading) to false
+        val names = tags(a)
+        val n = now(a)
+        val text = when (SaveRows.scope(n.saved, n.total, names.isNotEmpty())) {
+            SaveScope.EMPTY -> return a.getString(R.string.sc_none) to true
+            SaveScope.TAGS -> a.getString(R.string.tg_saved_only, names.joinToString(", "), n.saved, n.total)
+            SaveScope.SOME -> a.getString(R.string.sc_apps_line, n.saved, n.total)
+            SaveScope.ALL -> a.getString(R.string.sv_scope_all, n.total)
+        }
+        // else the number would not fit the one on the main screen
+        val out = leftOut(a)
+        return (if (out > 0) a.getString(R.string.sv_scope_out, text, out) else text) to false
+    }
+
+    /**
+     * The window «What goes into the list»: the two ways to choose, with a mark at the one in use, and the «left out» marks. Each opens
+     * its checklist. While there is only one way and nothing is left out, that checklist comes at once.
+     */
+    fun choose(a: MainActivity) {
+        if (a.installed == null) return loading(a)
+        val hasTags = TagStore.book(a).tags.isNotEmpty()
+        val out = leftOut(a)
+        if (!hasTags && out == 0) return pickApps(a)
+        val kit = DialogKit(a)
+        val box = TagDialogs.box(kit, a.getString(R.string.sc_choose)).apply { clipToPadding = false }
+        val dialog = AlertDialog.Builder(a).setView(ScrollView(a).apply { addView(box) }).setNegativeButton(R.string.close, null).create()
+        val byTags = tags(a).isNotEmpty()
+        val empty = empty(a)
+        fun mark(on: Boolean) = RadioButton(a).apply {
+            isChecked = on; isClickable = false; isFocusable = false
+            buttonTintList = ColorStateList.valueOf(Ui.primary)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            // wider than an icon, with empty edges: the circle stands where the icons do
+            layoutParams = LinearLayout.LayoutParams(kit.px(32f), kit.px(32f)).apply { marginStart = -kit.px(4f); marginEnd = -kit.px(4f) }
+        }
+        fun way(on: Boolean, title: Int, sub: String, help: Int, pick: () -> Unit) = box.addView(SaveDialog.inWindow(kit, kit.row(mark(on), a.getString(title), sub,
+            if (on && empty) Ui.WARN else Ui.TEXT2, chevron = true) { dialog.dismiss(); pick() }.apply {
+            isSelected = on   // for TalkBack, which does not get the mark
+            Help.attach(this, title, help)
+        }, if (box.childCount == 1) 8f else 0f))
+        way(!byTags, R.string.select_title, appsText(a), R.string.h_apps_in_list) { pickApps(a) }
+        if (hasTags) way(byTags, R.string.tg_m_save, tagsText(a), R.string.h_tag_save) { pickTags(a) }
+        box.addView(kit.divider())
+        box.addView(SaveDialog.inWindow(kit, kit.row(kit.icon(R.drawable.ic_leave_out, Ui.primary, 24f), a.getString(R.string.sc_out_title),
+            if (out > 0) a.getString(R.string.sc_out_sub, out) else a.getString(R.string.sc_out_none), chevron = true) { dialog.dismiss(); pickLeftOut(a) }
+            .apply { Help.attach(this, R.string.sc_out_title, R.string.h_sc_out) }))
+        dialog.show()
+        Ui.glassDialog(dialog)
+        Ui.opaqueWithoutBlur(dialog)
     }
 
     /** What «Apps in the list» says about itself. */
@@ -66,20 +128,19 @@ object SaveChoice {
         }
     }
 
-    /** Tick single apps (the left out ones are not there, but their ticks are remembered); [then] is called after «Done». The ticks of tags stay as they are, but do not count any more. */
-    fun pickApps(a: MainActivity, then: () -> Unit = {}) {
+    /** Tick single apps (the left out ones are not there, but their ticks are remembered). The ticks of tags stay as they are, but do not count any more. */
+    fun pickApps(a: MainActivity) {
         val apps = ListFile.sorted(offered(a)).ifEmpty { return nothing(a) }
         val text = if (tags(a).isEmpty()) R.string.select_count else R.string.select_count_tags
         SelectDialog.show(a, apps, a.prefs.saveSkipped, count = text) { skipped ->
             a.prefs.chooseApps(skipped)
             a.refresh()
             a.localBackupOnLaunch()
-            then()
         }
     }
 
-    /** Tick the tags whose apps go into the saved list; with none, the ticked apps do. [then] is called after «Done». */
-    fun pickTags(a: MainActivity, then: () -> Unit = {}) {
+    /** Tick the tags whose apps go into the saved list; with none, the ticked apps do. */
+    fun pickTags(a: MainActivity) {
         val kit = DialogKit(a)
         if (a.installed == null) return
         val book = TagStore.book(a)
@@ -96,7 +157,6 @@ object SaveChoice {
                 a.prefs.chooseTags(on.mapTo(HashSet()) { it.name })
                 a.refresh()
                 a.localBackupOnLaunch()
-                then()
             }
             .setNegativeButton(android.R.string.cancel, null)
             .setNeutralButton(R.string.select_all, null)

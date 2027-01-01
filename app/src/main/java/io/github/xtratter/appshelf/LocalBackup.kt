@@ -381,7 +381,7 @@ object LocalBackup {
             p.localOk = r.ok
             p.localMsg = r.message
         }
-        MainActivity.current?.get()?.let { a -> a.ui { a.refreshSummary() } }
+        refreshScreen()
         return r
     }
 

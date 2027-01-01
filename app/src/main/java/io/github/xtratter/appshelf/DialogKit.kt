@@ -1,5 +1,6 @@
 package io.github.xtratter.appshelf
 
+import io.github.xtratter.uikit.Haptics
 import io.github.xtratter.uikit.Help
 import android.app.AlertDialog
 import android.content.res.ColorStateList
@@ -123,6 +124,90 @@ internal class DialogKit(val a: MainActivity, private val busy: () -> Boolean = 
                 setPadding(px(16f), px(4f), 0, px(4f))
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }, onClick)
+        /**
+         * A row of something to do: [lead] (an icon or a mark, 24 dp wide unless it says otherwise), the [title] and under it [sub] in
+         * [subColor]; at its end a [button], a chevron, or nothing. A tap on the row does [onClick]. With [onButton] the button is a target
+         * of its own behind a thin line, else it only says what the row does. [enabled] is about the button. The button stands beside the
+         * texts only while they keep enough room: not with a large font, a narrow screen, or a long word in the title or on the button.
+         * There a text that is too long even for the whole width is made smaller. A long press on the button explains the row, as on the row.
+         */
+        fun row(lead: View, title: String, sub: CharSequence, subColor: Int = Ui.TEXT2, button: String? = null, onButton: (() -> Unit)? = null,
+                chevron: Boolean = false, enabled: Boolean = true, onClick: () -> Unit): LinearLayout {
+            val name = TextView(a).apply { text = title; textSize = 16f; setTextColor(Ui.TEXT) }
+            val texts = LinearLayout(a).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(name)
+                if (sub.isNotEmpty()) addView(TextView(a).apply {
+                    text = sub; textSize = 13f; setTextColor(subColor); setLineSpacing(0f, 1.1f); setPadding(0, px(1f), 0, 0)
+                })
+            }
+            val head = LinearLayout(a).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(lead, lead.layoutParams ?: LinearLayout.LayoutParams(px(24f), px(24f)))
+                addView(texts, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(14f); marginEnd = px(8f) })
+                if (chevron) addView(icon(R.drawable.ic_chevron, Ui.TEXT3, 22f))
+            }
+            val action = button?.let { label ->
+                pill(label) { (onButton ?: onClick)() }.apply {
+                    setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE)   // as wide as its text
+                    textSize = 14f
+                    maxLines = 2; minHeight = px(40f)   // two only if it does not fit in the smallest size either
+                    isEnabled = enabled; alpha = if (enabled) 1f else 0.5f
+                    // TalkBack: what it is about; a button that only repeats the row is not a second stop
+                    if (onButton != null) contentDescription = "$label: $title" else importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    Haptics.onClick(this)
+                }
+            }
+            val full = action?.textSize ?: 0f
+            /** The width of the button with its text in the full size. */
+            val wanted = action?.let { kotlin.math.ceil(it.paint.measureText(button)).toInt() + it.paddingLeft + it.paddingRight } ?: 0
+            val line = if (action != null && onButton != null) View(a).apply { setBackgroundColor(Ui.ink(0x26)) } else null
+            // the texts need the longest word of the title in one piece, and a line of the text below must not be a word or two
+            val need = maxOf(title.split(' ', '\u00A0').maxOf { name.paint.measureText(it) }.toInt() + px(4f), px(128f))
+            return object : LinearLayout(a) {
+                /** Is the button beside the texts? Null — not placed yet. */
+                private var beside: Boolean? = null
+
+                override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+                    if (action != null) {
+                        val room = MeasureSpec.getSize(widthSpec) - paddingLeft - paddingRight
+                        val now = roomy && room - px(24f + 14f + 8f) - (if (line != null) px(11f) else 0) - wanted >= need
+                        place(now)
+                        val inset = action.paddingLeft + action.paddingRight
+                        resize(action, full, (wanted - inset).toFloat(), if (now) Int.MAX_VALUE else room - px(38f) - inset, 11f)
+                    }
+                    super.onMeasure(widthSpec, heightSpec)
+                }
+
+                private fun place(now: Boolean) {
+                    if (now == beside || action == null) return
+                    beside = now
+                    orientation = if (now) HORIZONTAL else VERTICAL
+                    head.layoutParams = if (now) LayoutParams(0, -2, 1f) else LayoutParams(-1, -2)
+                    line?.visibility = if (now) View.VISIBLE else View.GONE
+                    action.layoutParams = LayoutParams(-2, -2).apply { if (!now) { marginStart = px(38f); topMargin = px(6f) } }
+                }
+            }.apply {
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = px(60f)
+                background = Ui.ripple(a, 16f)
+                setPadding(px(12f), px(9f), px(if (action != null) 10f else 6f), px(9f))
+                addView(head, LinearLayout.LayoutParams(-1, -2))
+                if (line != null) addView(line, LinearLayout.LayoutParams(px(1f).coerceAtLeast(1), px(28f)).apply { marginEnd = px(10f) })
+                if (action != null) addView(action, LinearLayout.LayoutParams(-2, -2))
+                action?.setOnLongClickListener { performLongClick() }   // the help that the row may have
+                setOnClickListener { onClick() }
+                Haptics.onClick(this)
+            }
+        }
+        /**
+         * Before [v] is measured: its text, [wanted] px wide in the size [full], has [room] px. Make it smaller if it does not fit, but not
+         * smaller than [least] sp.
+         */
+        fun resize(v: TextView, full: Float, wanted: Float, room: Int, least: Float) {
+            val size = if (room <= 0 || wanted <= room) full else maxOf(full * room / wanted - 0.5f, Ui.sp(a, least))
+            if (kotlin.math.abs(v.textSize - size) > 0.25f) v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size)
+        }
         /**
          * Make [v] a row to tap in a vertical box. Its ripple is wider than the texts, which stay in line with those around it:
          * the box must not clip to its padding.

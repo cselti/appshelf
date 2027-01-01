@@ -156,6 +156,7 @@ class MainActivity : Activity() {
         if (savedInstanceState == null) showUpdatesFilter(intent)
         buildUi()
         savedInstanceState?.let { HistoryDialog.restore(this, it) }
+        savedInstanceState?.let { SaveDialog.restoreState(this, it) }
     }
 
     // ---------- состояние при пересоздании экрана (поворот, язык, системная тема, нехватка памяти) ----------
@@ -185,6 +186,7 @@ class MainActivity : Activity() {
         outState.putBoolean("settingsWithPass", settingsWithPass)
         localBackupDraft?.let { outState.putBundle("lbDraft", it.toBundle()) }
         HistoryDialog.save(this, outState)
+        SaveDialog.saveState(this, outState)
         // открытый сохранённый список слишком велик для Bundle — кладём в файл кэша
         val snap = restore
         if (snap != null) {
@@ -303,6 +305,7 @@ class MainActivity : Activity() {
             forgetSelection()
             if (!::list.isInitialized) return@leaving   // the screen is not built yet
             fab.close()
+            SaveDialog.detach(this)   // a page would hide the list
             showSearch(false)   // also draws the list; a search ignores the filters
         }
     }
@@ -331,6 +334,7 @@ class MainActivity : Activity() {
         PlayDialog.detach(this)
         FdroidDialog.detach(this)
         HistoryDialog.detach(this)
+        SaveDialog.detach(this)
         io.shutdown()   // фоновый поток этого экрана не должен жить после него
         super.onDestroy()
     }
@@ -351,26 +355,10 @@ class MainActivity : Activity() {
 
     // ---------- окно и панель ----------
 
-    @Suppress("DEPRECATION")
-    private fun setupWindow() {
-        window.setBackgroundDrawable(if (Ui.aurora) AuroraDrawable() else android.graphics.drawable.ColorDrawable(Ui.base))
-        if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
-        else window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
-            (if (Ui.light) View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0)
-        if (Build.VERSION.SDK_INT >= 29) {
-            window.isNavigationBarContrastEnforced = false
-            window.isStatusBarContrastEnforced = false
-        }
-    }
+    private fun setupWindow() = Ui.screen(window)
 
-    /** Цвета из разметки — под текущую тему; в светлой теме значки строки состояния тёмные. */
+    /** Colours of the layout for the current theme. */
     private fun applyThemeToViews() {
-        if (Build.VERSION.SDK_INT >= 30) {
-            val light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            window.insetsController?.setSystemBarsAppearance(if (Ui.light) light else 0, light)
-        }
         val tint = android.content.res.ColorStateList.valueOf(Ui.TEXT)
         for (id in intArrayOf(R.id.btnSearch, R.id.btnMore, R.id.btnSearchClose))
             findViewById<ImageButton>(id).imageTintList = tint
@@ -1062,6 +1050,7 @@ class MainActivity : Activity() {
     }
 
     internal fun renderSummary() {
+        SaveDialog.refresh(this)   // an open page tells the same, and more
         summary.removeAllViews()
         val snap = restore
         val apps = current()

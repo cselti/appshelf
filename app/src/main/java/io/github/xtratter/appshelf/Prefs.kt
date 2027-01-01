@@ -73,7 +73,7 @@ class Prefs(ctx: Context) {
             "sync_next", "sync_last", "sync_ok", "sync_msg", "sync_pending", "links_dirty", "links_synced",
             "local_next", "local_last", "local_ok", "local_msg", "local_pending", "local_last_hash",
             "local_last_doc", "local_launch_at", "local_launch_doc",
-            "upd_notified", "catalog_fetched", "catalog_fetched_url", "catalog_etag", "fdroid_etag", "apk_last", "apk_last_count", "settings_saved")
+            "upd_notified", "catalog_fetched", "catalog_fetched_url", "catalog_etag", "fdroid_etag", "apk_last", "apk_last_count", "apk_last_place", "settings_saved")
     }
 
     var theme: String
@@ -197,6 +197,8 @@ class Prefs(ctx: Context) {
     /** Последние копии APK: когда и сколько приложений сохранено (вместе с уже сохранёнными ранее). */
     var apkLast by long("apk_last", 0L)
     var apkLastCount by int("apk_last_count", 0)
+    /** Where they were made ([ApkBackup.place]); empty — not noted, by an older version. */
+    var apkLastPlace by str("apk_last_place", "")
     /** Когда последний раз сохраняли настройки приложения (в файл или на сервер). */
     var settingsSaved by long("settings_saved", 0L)
 

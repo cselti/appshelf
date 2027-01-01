@@ -5,9 +5,13 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.text.TextPaint
 import android.text.format.Formatter
 import android.view.View
+import android.view.Window
+import android.view.WindowInsetsController
 import android.widget.TextView
 import io.github.xtratter.uikit.M3
 import io.github.xtratter.uikit.M3Background
@@ -131,6 +135,27 @@ object Ui {
     var onDialogsClosed: (() -> Unit)?
         get() = M3Dialog.onAllClosed
         set(v) { M3Dialog.onAllClosed = v }
+
+    /**
+     * The window of a whole screen, the main one or a page: the background of the theme, drawn behind the system bars, whose icons are dark in
+     * the light theme.
+     */
+    @Suppress("DEPRECATION")
+    fun screen(w: Window) {
+        w.setBackgroundDrawable(if (aurora) AuroraDrawable() else ColorDrawable(base))
+        if (Build.VERSION.SDK_INT >= 30) {
+            w.setDecorFitsSystemWindows(false)
+            val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            // of the decor view, which this makes if need be: the window has no controller before
+            w.decorView.windowInsetsController?.setSystemBarsAppearance(if (this.light) light else 0, light)
+        } else w.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+            (if (light) View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0)
+        if (Build.VERSION.SDK_INT >= 29) {
+            w.isNavigationBarContrastEnforced = false
+            w.isStatusBarContrastEnforced = false
+        }
+    }
 
     /** Оформить окно: тональный фон, размытие экрана позади (Android 12+), щелчки, мягкие края. */
     fun glassDialog(d: AlertDialog) = M3Dialog.style(d)

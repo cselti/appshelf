@@ -33,13 +33,18 @@ internal fun MainActivity.sourceName(s: Source) = getString(s.title)
 internal fun MainActivity.selectionTitle(count: Int, tag: String?): String =
     if (tag == null) getString(R.string.sel_save_title, count) else getString(R.string.tg_save_title, tag, count)
 
-/** Save to a file: choose the format, then the place in the system picker; [only] — just these apps (a selection, maybe of a [tag]). */
-internal fun MainActivity.saveToFile(only: Set<String>? = null, tag: String? = null) {
+/** Save the whole list in the format [f]: the place is chosen in the system picker. */
+internal fun MainActivity.saveList(f: Format) {
+    if (installed != null) pickSavePlace(f, null, null)
+}
+
+/** Save the apps [only], a selection, maybe of a [tag], to a file: choose the format, then the place in the system picker. */
+internal fun MainActivity.saveToFile(only: Set<String>, tag: String? = null) {
     val formats = Format.entries
     if (installed == null) return
     val names = arrayOf(getString(R.string.fmt_json), getString(R.string.fmt_md), getString(R.string.fmt_csv))
     AlertDialog.Builder(this)
-        .setTitle(if (only != null) selectionTitle(only.size, tag) else getString(R.string.save_file))
+        .setTitle(selectionTitle(only.size, tag))
         .setItems(names) { _, i ->
             pickSavePlace(formats[i], only, tag)
         }
@@ -182,10 +187,11 @@ private fun MainActivity.writeTo(uri: Uri, f: Format, only: Set<String>?, tag: S
             e
         }
         main.post {
-            if (err == null && only == null) {
+            // Markdown is only for reading: it cannot be opened again, so it must not look like a backup
+            if (err == null && only == null && f != Format.MARKDOWN) {
                 prefs.lastSaved = created
                 prefs.lastSavedName = fileName(uri)
-                if (!isDestroyed) renderSummary()
+                liveHost(this)?.refreshSummary()
             }
             Haptics.play(if (err == null) Haptics.Kind.SUCCESS else Haptics.Kind.ERROR)
             Toast.makeText(this, if (err == null) getString(R.string.saved_to, fileName(uri))
@@ -256,6 +262,7 @@ private fun MainActivity.writeSettings(uri: Uri, passphrase: String?, lost: Bool
         main.post {
             if (err == null) prefs.settingsSaved = System.currentTimeMillis()
             val h = liveHost(this)
+            if (err == null) h?.refreshSummary()   // the page «Save» says when
             if (err == null && lost && h != null) {
                 PassphraseDialog.askNew(h, R.string.st_phrase_again_text) { h.writeSettings(uri, it) }
                 return@post

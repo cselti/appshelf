@@ -49,6 +49,13 @@ object ApkBackup {
         else -> null
     }
 
+    /** The place for the copies as it is set now, to tell it from another one: a folder or a server; empty — none. */
+    fun place(p: Prefs): String = when (dest(p)) {
+        Dest.FOLDER -> "folder " + p.apkFolderUri
+        Dest.WEBDAV -> "webdav " + p.davUrl.trimEnd('/')
+        null -> ""
+    }
+
     /**
      * What to copy from [apps]: the selected ones ([only]), otherwise by [scope] — those without a store ([NO_STORE])
      * or all. Never system apps or AppShelf itself ([self]).
@@ -113,6 +120,7 @@ object ApkBackup {
         val cancelled = { abort && stop.get() }
         val p = Prefs(ctx)
         val d = dest(p) ?: return Result(0, 0, 0, ctx.getString(R.string.bk_no_dest))
+        val place = place(p)   // now: it may be changed while the copies are made
         val existing = try { list(ctx, p, d).toMutableSet() } catch (e: Exception) { return Result(0, 0, 0, Sync.error(ctx, e)) }
         var saved = 0; var skipped = 0; var failed = 0; var lastError: String? = null
         val cache = File(ctx.cacheDir, "apkbackup").apply { mkdirs() }
@@ -142,7 +150,10 @@ object ApkBackup {
                 packed?.delete()
             }
         }
-        if (!partial && saved + skipped > 0) { p.apkLast = System.currentTimeMillis(); p.apkLastCount = saved + skipped }
+        if (!partial && saved + skipped > 0) {
+            p.apkLast = System.currentTimeMillis(); p.apkLastCount = saved + skipped; p.apkLastPlace = place
+            refreshScreen()
+        }
         return Result(saved, skipped, failed, lastError)
     }
 

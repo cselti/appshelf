@@ -79,6 +79,7 @@ object Sync {
         p.syncLast = System.currentTimeMillis()
         p.syncOk = r.ok
         p.syncMsg = r.message
+        refreshScreen()
         // после плановой отправки — проверить обновления приложений и, если есть новые, уведомить
         if (scheduled && r.ok) runCatching { UpdateNotifier.afterSync(ctx) }
         return r

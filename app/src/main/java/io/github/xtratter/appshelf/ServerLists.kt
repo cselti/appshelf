@@ -41,13 +41,16 @@ object ServerLists {
             .show().also { Ui.glassDialog(it) }
     }
 
-    /** Открыть список с сервера (из меню «Открыть сохранённый список»). */
-    fun open(a: MainActivity) {
+    /**
+     * Open a list from the server, from the page «Restore». [done] is called when the lists are there to choose from or it has failed;
+     * false — the user does not wait for them any more, so no window is opened.
+     */
+    fun open(a: MainActivity, done: () -> Boolean) {
         val p = Prefs(a)
-        android.widget.Toast.makeText(a, R.string.dav_connecting, android.widget.Toast.LENGTH_SHORT).show()
         Thread {
             val r = try { load(p) } catch (e: Exception) { e }
             a.ui {
+                if (!done()) return@ui
                 when {
                     r is Exception -> SyncDialog.failed(a, R.string.sv_r_list_server, r)
                     (r as List<*>).isEmpty() -> android.widget.Toast.makeText(a, R.string.dav_no_files, android.widget.Toast.LENGTH_LONG).show()

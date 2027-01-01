@@ -8,7 +8,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 
-/** «Настройки приложения»: сохранить (в файл или на сервер, с паролем WebDAV или без) и восстановить. */
+/** «App settings»: save them (to a file or to the server, with or without the WebDAV password) and restore them from the server. */
 object SettingsDialog {
     fun save(a: MainActivity) {
         val p = Prefs(a)
@@ -39,9 +39,11 @@ object SettingsDialog {
         fun send(phrase: String?) {
             Thread {
                 val err = runCatching { SettingsIO.upload(a, phrase) }.exceptionOrNull()
-                a.ui {
+                a.runOnUiThread {
+                    val h = liveHost(a) ?: return@runOnUiThread   // the screen may have been recreated meanwhile
+                    if (err == null) h.refreshSummary()   // the page «Save» says when
                     Haptics.play(if (err == null) Haptics.Kind.SUCCESS else Haptics.Kind.ERROR)
-                    Toast.makeText(a, if (err == null) a.getString(R.string.st_uploaded, Sync.deviceFolder(a, p))
+                    Toast.makeText(h, if (err == null) a.getString(R.string.st_uploaded, Sync.deviceFolder(a, p))
                     else Sync.error(a, err as? Exception ?: Exception(err)), Toast.LENGTH_LONG).show()
                 }
             }.start()
@@ -52,21 +54,15 @@ object SettingsDialog {
         b.show().also { Ui.glassDialog(it) }
     }
 
-    fun restore(a: MainActivity) {
-        val p = Prefs(a)
-        val choices = mutableListOf(a.getString(R.string.open_from_file))
-        if (p.davUrl.isNotEmpty()) choices += a.getString(R.string.open_from_server)
-        AlertDialog.Builder(a).setTitle(R.string.st_restore)
-            .setItems(choices.toTypedArray()) { _, i -> if (i == 0) a.openSettingsFile() else fromServer(a) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show().also { Ui.glassDialog(it) }
-    }
-
-    private fun fromServer(a: MainActivity) {
-        Toast.makeText(a, R.string.dav_connecting, Toast.LENGTH_SHORT).show()
+    /**
+     * Settings of a phone on the server: choose the phone, then they are applied. [done] is called when the phones are
+     * there or it has failed; false — the user does not wait for them any more, so no window is opened.
+     */
+    internal fun fromServer(a: MainActivity, done: () -> Boolean) {
         Thread {
             val r = runCatching { SettingsIO.phones(a) }
             a.ui {
+                if (!done()) return@ui
                 val phones = r.getOrElse { e -> SyncDialog.failed(a, R.string.st_restore, e as? Exception ?: Exception(e)); return@ui }
                 if (phones.isEmpty()) { Toast.makeText(a, R.string.st_none_on_server, Toast.LENGTH_LONG).show(); return@ui }
                 AlertDialog.Builder(a).setTitle(R.string.st_pick_phone)

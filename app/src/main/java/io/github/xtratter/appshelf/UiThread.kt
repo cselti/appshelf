@@ -6,3 +6,8 @@ internal fun MainActivity.ui(block: () -> Unit) = runOnUiThread { if (!isDestroy
 /** Экран, на котором можно показывать окна: [a], если он жив, иначе открытый сейчас (после поворота это уже новый экземпляр); null — экрана нет. */
 internal fun liveHost(a: MainActivity): MainActivity? =
     a.takeIf { !it.isDestroyed } ?: MainActivity.current?.get()?.takeIf { !it.isDestroyed }
+
+/** Something that the main screen or an open page tells about was changed, maybe in the background: draw it again, if there is a screen. */
+internal fun refreshScreen() {
+    MainActivity.current?.get()?.let { a -> a.ui { a.refreshSummary() } }
+}
