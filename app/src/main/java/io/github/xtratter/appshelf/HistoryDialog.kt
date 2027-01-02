@@ -81,61 +81,54 @@ object HistoryDialog {
         for (w in open.toList()) if (w.a === a) w.dismiss()
     }
 
-    // ---------- the server ----------
+    // ---------- the lists on the server and in the folder of the local backup ----------
 
-    /** Add what the lists of this phone on the server tell; [button] says how it goes. */
+    /** Add what the lists of this phone in all places tell; [button] says how it goes. */
     internal fun load(a: MainActivity, button: TextView) {
-        button.setText(R.string.dav_connecting)
+        button.setText(R.string.hi_reading)
         button.isEnabled = false
+        val places = Places.all(a)
         Thread {
             val mark = HistoryStore.mark()
-            val r = runCatching { loadVersions(a).let { it.size to HistoryStore.add(a, it, mark) } }
+            val (found, errors) = ask(places) { listOf(it.versions()) }
+            val lists = found.flatMap { it.lists }
+            val damaged = found.sumOf { it.damaged }
+            // with something missing nothing is added: the rest may date an uninstall too late, and the time of an entry never changes again
+            val told = if (errors.isNotEmpty()) listOf(a.getString(R.string.hi_not_added)) else listOfNotNull(runCatching { HistoryStore.add(a, lists, mark) }
+                .fold({ a.getString(R.string.hi_loaded, lists.size, it) }, { it.message ?: it.javaClass.simpleName }),
+                if (damaged > 0) a.resources.getQuantityString(R.plurals.hi_damaged, damaged, damaged) else null)
             a.ui {
                 button.isEnabled = true
-                r.onSuccess { (lists, new) -> button.text = a.getString(R.string.hi_loaded, lists, new) }
-                    .onFailure { e -> button.text = Sync.error(a, e as? Exception ?: Exception(e)) }
+                button.text = (told + errors).joinToString("\n")
             }
         }.start()
     }
 
-    /** A list of all apps of a phone: not its settings and not a selection the user put there. */
-    private fun isFullList(e: WebDav.Entry) =
-        !e.dir && e.name.endsWith(".json", true) && e.name != SettingsIO.DAV_FILE && !ListFile.isSelection(e.name)
-
-    /** Версии списка этого телефона с сервера (последние 40). Только в фоне. */
-    private fun loadVersions(a: MainActivity): List<Snapshot> {
-        val p = Prefs(a)
-        val dav = Sync.dav(p)
-        val folder = Sync.deviceFolder(a, p)
-        val names = dav.list(folder).filter(::isFullList).map { it.name }.sorted().takeLast(40)
-        return names.mapNotNull { n -> runCatching { ListFile.read(dav.get("$folder/$n").toString(Charsets.UTF_8)) }.getOrNull() }
+    /** What [read] finds in all [places] together, and what went wrong in those where it failed. */
+    private fun <T> ask(places: List<Place>, read: (Place) -> List<T>): Pair<List<T>, List<String>> {
+        val errors = ArrayList<String>()
+        val found = places.flatMap { place -> try { read(place) } catch (e: Exception) { errors += place.error(e); emptyList() } }
+        return found to errors
     }
 
-    /** Выбрать другой телефон на сервере и сравнить его последний список с этим телефоном. */
+    /** Choose another phone that has a list in one of the places, and compare its newest list with this phone. */
     internal fun pickPhone(a: MainActivity) {
-        val p = Prefs(a)
-        Toast.makeText(a, R.string.dav_connecting, Toast.LENGTH_SHORT).show()
+        val places = Places.all(a)
+        Toast.makeText(a, R.string.hi_reading, Toast.LENGTH_SHORT).show()
         Thread {
-            val r = runCatching {
-                val dav = Sync.dav(p)
-                val mine = Sync.deviceFolder(a, p)
-                dav.list().filter { it.dir && it.name != mine && it.name != "apk" }.mapNotNull { d ->
-                    val newest = dav.list(d.name).filter(::isFullList).maxByOrNull { it.modified }
-                    newest?.let { d.name to it.name }
-                }
-            }
+            val (files, errors) = ask(places) { place -> place.lists().filter { it.isFullList && it.phone.isNotEmpty() && it.phone != place.me }.map { place to it } }
+            val phones = files.groupBy { it.second.phone }.mapValues { (_, own) -> newestInEach(own) }.toList().sortedBy { it.first.lowercase() }
             a.ui {
-                val phones = r.getOrElse { e -> Toast.makeText(a, Sync.error(a, e as? Exception ?: Exception(e)), Toast.LENGTH_LONG).show(); return@ui }
-                if (phones.isEmpty()) { Toast.makeText(a, R.string.hi_no_phones, Toast.LENGTH_LONG).show(); return@ui }
+                if (errors.isNotEmpty()) Toast.makeText(a, errors.joinToString("\n"), Toast.LENGTH_LONG).show()
+                else if (phones.isEmpty()) Toast.makeText(a, R.string.hi_no_phones, Toast.LENGTH_LONG).show()
+                if (phones.isEmpty()) return@ui
                 AlertDialog.Builder(a).setTitle(R.string.hi_compare)
-                    .setItems(phones.map { it.first }.toTypedArray()) { _, i -> compare(a, phones[i].first, phones[i].second) }
+                    .setItems(phones.map { it.first }.toTypedArray()) { _, i -> phones[i].let { (phone, own) -> PhoneCompare.with(a, phone, own) } }
                     .setNegativeButton(R.string.cancel, null)
                     .show().also { Ui.glassDialog(it) }
             }
         }.start()
     }
-
-    private fun compare(a: MainActivity, phone: String, file: String) = PhoneCompare.fromServer(a, phone, "$phone/$file")
 }
 
 private class HistoryWindow(val a: MainActivity, val state: HistoryDialog.State) {
@@ -198,14 +191,14 @@ private class HistoryWindow(val a: MainActivity, val state: HistoryDialog.State)
             setOnItemClickListener { parent, _, i, _ -> (parent.getItemAtPosition(i) as? History.Event)?.let { Haptics.play(Haptics.Kind.TAP); card(it) } }
             setOnItemLongClickListener { parent, _, i, _ -> (parent.getItemAtPosition(i) as? History.Event)?.let { delete(it.pkg, it.label) } != null }
         }, LinearLayout.LayoutParams(-1, 0, 1f))
-        val dav = state.pkg == null && Prefs(a).davUrl.isNotEmpty()
-        if (dav) box.addView(TextView(a).apply {
-            setText(R.string.hi_from_server); textSize = 14f; setTextColor(Ui.primary); setPadding(px(4f), px(10f), 0, px(6f))
+        val lists = state.pkg == null && Places.all(a).isNotEmpty()
+        if (lists) box.addView(TextView(a).apply {
+            setText(R.string.hi_from_lists); textSize = 14f; setTextColor(Ui.primary); setPadding(px(4f), px(10f), 0, px(6f))
             setOnClickListener { HistoryDialog.load(a, this) }
         })
 
         val b = AlertDialog.Builder(a).setView(box).setNegativeButton(R.string.close, null)
-        if (dav) b.setNeutralButton(R.string.hi_compare) { _, _ -> HistoryDialog.pickPhone(a) }
+        if (lists) b.setNeutralButton(R.string.hi_compare) { _, _ -> HistoryDialog.pickPhone(a) }
         val d = b.create()
         dialog = d
         HistoryStore.watch(changed)

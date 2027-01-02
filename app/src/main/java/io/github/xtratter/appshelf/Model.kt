@@ -124,6 +124,15 @@ interface Entry {
             return out
         }
 
+        /** Smaller dates are not times of a change but come from [opened]. */
+        private const val OPENED = 100_000_000_000L
+
+        /**
+         * The date for an entry without one (CSV) from a list opened [now]; [old] is the one of this phone. In seconds, so that it is older than any
+         * change made by hand, in milliseconds, and newer than what was opened earlier, on whichever phone: all phones agree on it in a merge.
+         */
+        fun opened(old: Entry?, now: Long): Long = maxOf(now / 1000, (old?.updated ?: 0).let { if (it < OPENED) it + 1 else 0 })
+
         /** The date for a change made [now]: later than the entry it replaces even if the clock was moved back, so that the change is not lost in a merge. */
         fun next(old: Entry?, now: Long): Long = maxOf(now, (old?.updated ?: 0) + 1)
     }

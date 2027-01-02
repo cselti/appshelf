@@ -1,0 +1,5 @@
+• Several phones without a server: with the same backup folder (e.g. through Syncthing) they open each other's lists and share notes, ratings, favourites and links
+• App settings can be saved to the backup folder too
+• AppShelf asks before another phone's list changes your notes or tags
+• The list from before a reset is no longer replaced by the first save
+• Fixes for restoring settings and for damaged shared files

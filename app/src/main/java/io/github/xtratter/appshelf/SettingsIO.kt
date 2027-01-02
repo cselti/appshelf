@@ -5,9 +5,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Перенос настроек AppShelf: в файл или на WebDAV (в папку этого телефона, settings.json).
- * Пароль WebDAV — только если выбрали, и только зашифрованный парольной фразой ([Passphrase]). Старые файлы с паролем
- * открытым текстом (до 1.37.2) по-прежнему читаются.
+ * Moving the settings of AppShelf: to a file, the WebDAV server (settings.json in the folder of this phone) or the folder of the local backup.
+ * The WebDAV password goes along only if the user has chosen so, and only encrypted with a passphrase ([Passphrase]). Old files with the
+ * password as plain text (before 1.37.2) can still be read.
  */
 object SettingsIO {
     private const val FORMAT = "AppShelf-settings"
@@ -41,8 +41,21 @@ object SettingsIO {
         }.toString(2) + "\n"
     }
 
-    /** What was applied: [pass] — the file had a WebDAV password; [tags] is false if the tags could not be written. */
-    class Applied(val pass: Boolean, val tags: Boolean)
+    /**
+     * What was applied: [pass] — the file had a WebDAV password; [tags] is false if the tags could not be written; [forgotten] — the password of
+     * this phone was for another server and is gone.
+     */
+    class Applied(val pass: Boolean, val tags: Boolean, val forgotten: Boolean = false)
+
+    /** Is the password for [url] and [user] still the right one after settings with [newUrl] and [newUser]? It must not be sent to another server. */
+    fun sameLogin(url: String, user: String, newUrl: String, newUser: String): Boolean =
+        url.trim().trimEnd('/') == newUrl.trim().trimEnd('/') && user.trim() == newUser.trim()
+
+    /**
+     * How many versions to keep after restoring [restored]: where lists are kept already ([inUse]), not fewer than now ([own]), or the next
+     * save would delete the others. The user can still choose fewer.
+     */
+    fun versions(own: Int, restored: Int, inUse: Boolean): Int = if (inUse) maxOf(own, restored) else restored
 
     /**
      * Parse and apply. An encrypted password needs the [passphrase]; if it is wrong, [Passphrase.Wrong] is thrown before
@@ -68,28 +81,20 @@ object SettingsIO {
         val tags = Tags.parseTags(o.optJSONArray("tags"))
         val tagApps = Tags.parseApps(o.optJSONObject("tagApps"))
         val p = Prefs(ctx)
+        val url = m["dav_url"] as? String ?: p.davUrl
+        val had = p.davPass.isNotEmpty()
+        val same = sameLogin(p.davUrl, p.davUser, url, m["dav_user"] as? String ?: p.davUser)
+        if (had && !same) p.davPass = ""   // before the new address is there: a sync may be running
+        (m["local_keep"] as? Int)?.let { m["local_keep"] = versions(p.localKeep, it, LocalBackup.target(p) != null) }
+        (m["dav_keep"] as? Int)?.let { m["dav_keep"] = versions(p.davKeep, it, p.davUrl.isNotBlank()) }
         p.importMap(m)
         val tagsOk = TagStore.change(ctx) { b, _ -> Tags.load(Tags.define(b, tags), tagApps) }
         if (encrypted != null) { p.davPass = encrypted; return Applied(true, tagsOk) }
         if (o.has("davPassword")) { p.davPass = o.optString("davPassword", ""); return Applied(true, tagsOk) }   // an old file, plain text password
-        return Applied(false, tagsOk)
+        return Applied(false, tagsOk, forgotten = had && !same && url.isNotBlank())
     }
 
-    /** На сервер, в папку этого телефона. Только в фоне. */
-    fun upload(ctx: Context, passphrase: String?) {
-        val p = Prefs(ctx)
-        Sync.dav(p).put(Sync.deviceFolder(ctx, p) + "/" + DAV_FILE, write(ctx, passphrase).toByteArray(), "application/json")
-        p.settingsSaved = System.currentTimeMillis()
-    }
-
-    /** Телефоны на сервере, у которых есть сохранённые настройки. Только в фоне. */
-    fun phones(ctx: Context): List<String> {
-        val dav = Sync.dav(Prefs(ctx))
-        return dav.list().filter { it.dir }.map { it.name }.filter { d ->
-            runCatching { dav.list(d).any { !it.dir && it.name == DAV_FILE } }.getOrDefault(false)
-        }
-    }
-
-    fun download(ctx: Context, phone: String): String =
-        Sync.dav(Prefs(ctx)).get("$phone/$DAV_FILE").toString(Charsets.UTF_8)
+    /** Save the settings of this phone in the [place]; returns the message for the user. Only in the background. */
+    internal fun save(ctx: Context, place: Place, passphrase: String?): String =
+        place.saveSettings(write(ctx, passphrase)).also { Prefs(ctx).settingsSaved = System.currentTimeMillis() }
 }

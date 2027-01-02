@@ -16,12 +16,12 @@ import java.util.Locale
  * проверка, отправка сейчас и открытие списка с сервера.
  */
 object SyncDialog {
-    /** Something for [title] could not be read from the server: say why and lead to the address and the password. */
-    internal fun failed(a: MainActivity, title: Int, e: Exception) {
+    /** Something for [title] could not be read from the [place]: say why and lead to its settings, with the address and the password or the folder. */
+    internal fun failed(a: MainActivity, title: Int, place: Place, e: Throwable) {
         Haptics.play(Haptics.Kind.ERROR)
         AlertDialog.Builder(a).setTitle(title)
-            .setMessage(Sync.error(a, e))
-            .setPositiveButton(R.string.dav_title) { _, _ -> show(a) }
+            .setMessage(place.error(e))
+            .setPositiveButton(if (place is FolderPlace) R.string.lb_title else R.string.dav_title) { _, _ -> if (place is FolderPlace) LocalBackupDialog.show(a) else show(a) }
             .setNegativeButton(R.string.close, null)
             .show().also { Ui.glassDialog(it) }
     }
@@ -162,11 +162,11 @@ object SyncDialog {
                 .setNegativeButton(R.string.cancel, null)
                 .create()
             box.addView(pill(a.getString(R.string.dav_open)) {
-                network({ ServerLists.load(p) }) { r ->
+                network({ ServerLists.groups(ServerPlace(a).lists()) }) { r ->
                     @Suppress("UNCHECKED_CAST") val groups = r as List<ServerLists.Group>
                     if (groups.isEmpty()) { status.setTextColor(Ui.WARN); status.setText(R.string.dav_no_files); return@network }
                     status.text = ""
-                    ServerLists.pickGroup(a, p, groups, whenFmt) { dialog.dismiss() }
+                    ServerLists.pickGroup(a, ServerPlace(a), groups, whenFmt) { dialog.dismiss() }
                 }
             }, LinearLayout.LayoutParams(-1, px(44f)).apply { topMargin = px(6f); bottomMargin = px(8f) })
 

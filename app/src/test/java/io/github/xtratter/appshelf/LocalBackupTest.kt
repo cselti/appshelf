@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.FileNotFoundException
@@ -47,6 +48,48 @@ class LocalBackupTest {
         assertEquals(emptyList<String>(), deleted(4))
         assertEquals(listOf("id-1"), deleted(3))
         assertEquals(listOf("id-1", "id-2"), deleted(2))
+    }
+
+    @Test
+    fun aListFromBeforeTheInstallationStays() {
+        val children = (10..14).map { "id-$it" to LocalBackup.targetFileName(base, 3, ts("2026-10-$it 21:00:00"), tz) } + ("id-plain" to base)
+        assertEquals(listOf("id-plain"), LocalBackup.atRisk(children, base, 1).map { it.first })
+        assertEquals("the newest first", listOf("id-14", "id-13", "id-12", "id-11", "id-10"), LocalBackup.atRisk(children, base, 3).map { it.first })
+        assertEquals("the oldest would go first, but it stays", listOf("id-11", "id-12"),
+            LocalBackup.filesToDelete(children, base, 2, "id-14", spare = children[0].second).sorted())
+
+        val full = Snapshot(1, "Pixel 8", sampleApps)
+        assertTrue("the phone was reset", LocalBackup.knowsMore(full, full.copy(apps = sampleApps.take(1))))
+        assertFalse(LocalBackup.knowsMore(full, full.copy(created = 2)))
+        assertFalse("the phone has more", LocalBackup.knowsMore(full.copy(apps = sampleApps.take(1)), full))
+    }
+
+    @Test
+    fun theFirstSaveAfterAResetKeepsTheOldList() {
+        fun list(created: String, n: Int) = Snapshot(ts(created), "Pixel 8", (1..n).map { AppInfo("App $it", "app$it") })
+        val reset = list("2026-12-31 08:00:00", 2)
+        for (b in listOf(base, Sync.FILE)) {
+            val files = linkedMapOf<String, ByteArray>()
+            fun put(name: String, s: Snapshot) { files[name] = ListFile.write(s, Format.JSON).toByteArray() }
+            fun aside(keep: Int, now: Snapshot = reset) = LocalBackup.setAside(files.keys.map { it to it }, b, keep, now, { files.getValue(it) }) { n, bytes -> files[n] = bytes }
+            assertEquals("nothing is there", "", aside(1)); assertEquals("", aside(10))
+
+            val old = list("2026-12-30 21:00:00", 180)
+            put(b, old)
+            val copy = aside(1)
+            assertEquals(ListFile.versionName(b, old.created), copy)
+            assertEquals("a copy, because the file itself is overwritten", 180, ListFile.read(files.getValue(copy).toString(Charsets.UTF_8)).apps.size)
+            assertEquals("once is enough", copy, aside(1)); assertEquals(2, files.size)
+
+            files.clear()
+            put(ListFile.versionName(b, ts("2026-12-29 21:00:00")), list("2026-12-29 21:00:00", 170))
+            put(ListFile.versionName(b, old.created), old)
+            put(ListFile.versionName(b, ts("2026-12-31 07:00:00")), list("2026-12-31 07:00:00", 1))   // already of the reset phone
+            files[ListFile.versionName(b, ts("2026-12-31 07:30:00"))] = "{ cut off".toByteArray()
+            assertEquals("the newest that knows more, no copy", ListFile.versionName(b, old.created), aside(10)); assertEquals(4, files.size)
+            assertEquals("the phone was not reset", "", aside(10, list("2026-12-31 08:00:00", 200)))
+            assertThrows("not taken for none", IOException::class.java) { LocalBackup.setAside(files.keys.map { it to it }, b, 10, reset, { throw IOException("offline") }) { _, _ -> } }
+        }
     }
 
     @Test
@@ -153,6 +196,58 @@ class LocalBackupTest {
     }
 
     @Test
+    fun aFolderOfAnotherAppThatIsNotFoundIsTriedAgain() {
+        assertTrue("the phone may be offline", LocalBackup.shouldRetry(FileNotFoundException("gone"), elsewhere = true))
+        assertFalse(LocalBackup.shouldRetry(SecurityException("revoked"), elsewhere = true))
+        for (a in listOf("com.android.externalstorage.documents", "com.android.providers.downloads.documents", null)) assertFalse(LocalBackup.isElsewhere(a))
+        for (a in listOf("com.chiller3.rsaf.documents", "org.nextcloud.documents", "com.google.android.apps.docs.storage")) assertTrue(LocalBackup.isElsewhere(a))
+    }
+
+    @Test
+    fun sharingThatStoppedIsToldAtOnceOrAfterADay() {
+        val now = ts("2026-10-20 22:00:00"); val day = 24 * 60 * 60 * 1000L
+        fun since(e: Throwable, elsewhere: Boolean = false, before: Long = 0) = LocalBackup.sharingFailed(e, elsewhere, before, now)
+        for (e in listOf(SecurityException("revoked"), FileNotFoundException("gone"))) assertTrue(LocalBackup.tellsSharing(since(e), now))
+        for (s in listOf(since(FileNotFoundException("offline"), elsewhere = true), since(IOException("still loading")), since(IllegalArgumentException("just replaced")))) {
+            assertEquals(now, s)
+            assertFalse(LocalBackup.tellsSharing(s, now + day))
+            assertTrue(LocalBackup.tellsSharing(s, now + day + 1))
+        }
+        assertEquals("the first failure counts", now - day, since(IOException("again"), before = now - day))
+        assertEquals("the permission is back, but not the network", now, since(IOException("offline"), before = LocalBackup.LASTING))
+        assertFalse(LocalBackup.tellsSharing(0, now))
+    }
+
+    @Test
+    fun aPlaceThatFailsForADayIsOnlyTriedAtTheScheduledTimes() {
+        val now = ts("2026-10-20 22:00:00"); val day = 24 * 60 * 60 * 1000L
+        assertFalse("it works", LocalBackup.givesUp(0, now))
+        assertFalse(LocalBackup.givesUp(now - day, now))
+        assertTrue(LocalBackup.givesUp(now - day - 1, now))
+    }
+
+    @Test
+    fun olderListsOfARenamedPhoneStayItsOwn() {
+        val renamed = ts("2026-10-20 22:00:00")
+        val former = mapOf("Pixel 8" to renamed, "Anna" to renamed + 5)
+        assertEquals("Anna", LocalBackup.owner("Pixel 8", renamed - 1, "Anna", former))
+        assertEquals("since then the name is another phone's", "Pixel 8", LocalBackup.owner("Pixel 8", renamed + 1, "Anna", former))
+        assertEquals("POCO F3", LocalBackup.owner("POCO F3", 0, "Anna", former))
+        assertEquals("Anna", LocalBackup.owner("Anna", renamed + 9, "Anna", former))
+    }
+
+    @Test
+    fun aSecondPhoneWithTheSameNameIsNoticed() {
+        fun v(at: String) = LocalBackup.targetFileName(base, 10, ts(at), tz)
+        val mine = listOf(v("2026-10-18 21:00:00"), v("2026-10-19 21:00:00"))
+        assertFalse(LocalBackup.clash(mine, base, mine[1]))
+        assertTrue(LocalBackup.clash(mine + v("2026-10-20 09:00:00"), base, mine[1]))
+        assertFalse("another name", LocalBackup.clash(mine + LocalBackup.targetFileName(LocalBackup.baseName("Pixel 8 Pro"), 10, ts("2026-10-20 09:00:00"), tz), base, mine[1]))
+        assertFalse("nothing saved yet", LocalBackup.clash(mine, base, ""))
+        assertFalse("links and settings are no versions", LocalBackup.clash(mine + listOf("links.json", "AppShelf-settings-Pixel 8.json"), base, mine[1]))
+    }
+
+    @Test
     fun isDueCatchUpEvaluatesEnabledNextAndPending() {
         val now = ts("2026-10-20 22:00:00")
         val past = ts("2026-10-20 21:00:00")
@@ -219,8 +314,9 @@ class LocalBackupTest {
     @Test
     fun deviceLocalAndRuntimeKeysAreExcludedFromSettingsExport() {
         val notExported = Prefs.NOT_EXPORTED
-        for (k in listOf("autosave_uri", "local_folder_uri", "local_target", "local_on_launch", "local_next", "local_last", "local_ok", "local_msg", "local_pending", "local_last_hash",
-            "local_last_doc", "local_launch_at", "local_launch_doc")) {
+        for (k in listOf("autosave_uri", "local_folder_uri", "local_target", "local_on_launch", "local_share", "local_next", "local_last", "local_ok", "local_msg", "local_pending", "local_last_hash",
+            "local_last_doc", "local_launch_at", "local_launch_doc", "local_installed", "local_before", "local_links_bad", "dav_links_bad", "local_share_since", "local_share_msg", "local_share_dirty", "local_share_synced",
+            "local_name", "local_names", "local_last_file", "local_last_created", "local_last_sum", "local_last_size", "local_clash", "local_failing", "dav_known", "dav_before")) {
             assertTrue("Expected $k in NOT_EXPORTED", k in notExported)
         }
         for (k in listOf("local_keep", "local_repeat", "local_days", "local_every", "local_hour", "local_minute", "local_anchor")) {

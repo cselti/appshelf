@@ -11,8 +11,8 @@ enum class ForgetScope {
 }
 
 /**
- * Something that AppShelf has about an app and [scope] is the first choice to delete. What is [shared] is in links.json on the WebDAV server:
- * deleted here, it also disappears on the other phones that use the server.
+ * Something that AppShelf has about an app and [scope] is the first choice to delete. What is [shared] is in links.json on the WebDAV
+ * server and in a shared backup folder: deleted here, it also disappears on the other phones that share it.
  */
 enum class Kept(val scope: ForgetScope, val shared: Boolean = false) {
     ENTRIES(ForgetScope.HISTORY),

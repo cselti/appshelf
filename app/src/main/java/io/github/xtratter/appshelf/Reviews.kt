@@ -32,8 +32,6 @@ data class ReviewBook(val notes: Map<String, NoteEntry> = emptyMap(), val rates:
     fun only(pkgs: Set<String>) = ReviewBook(notes.filter { (pkg, e) -> pkg in pkgs && e.note.isNotEmpty() },
         rates.filter { (pkg, e) -> pkg in pkgs && e.rate > 0 }, favorites.filter { (pkg, e) -> pkg in pkgs && e.favorite })
 
-    /** Only what has no date: it comes from a CSV. */
-    fun undated() = ReviewBook(notes.filterValues { it.updated == 0L }, rates.filterValues { it.updated == 0L }, favorites.filterValues { it.updated == 0L })
 }
 
 /** Changing and merging notes, ratings and favourites, and their form in files. No Android dependencies, covered by unit tests. */
@@ -61,6 +59,12 @@ object Reviews {
 
     fun merge(a: ReviewBook, b: ReviewBook) =
         ReviewBook(Entry.merge(a.notes, b.notes), Entry.merge(a.rates, b.rates), Entry.merge(a.favorites, b.favorites))
+
+    /** What the list opened [now] has ([b]), entries without a date with one: see [Entry.opened]. [mine] is the book of this phone. */
+    fun opened(b: ReviewBook, mine: ReviewBook, now: Long) = ReviewBook(
+        b.notes.mapValues { (pkg, e) -> if (e.updated > 0) e else e.copy(updated = Entry.opened(mine.notes[pkg], now)) },
+        b.rates.mapValues { (pkg, e) -> if (e.updated > 0) e else e.copy(updated = Entry.opened(mine.rates[pkg], now)) },
+        b.favorites.mapValues { (pkg, e) -> if (e.updated > 0) e else e.copy(updated = Entry.opened(mine.favorites[pkg], now)) })
 
     // ---------- files ----------
 

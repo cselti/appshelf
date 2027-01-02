@@ -2,6 +2,15 @@
 
 [Русский](CHANGELOG.ru.md) · **English**
 
+## 1.41.0 — 2027-01-02
+
+- **Several phones without a server**: give their local backups the same folder, for example through Syncthing. Each phone keeps its own lists there, and every phone can open the lists of the others, compare itself with them and add older entries to its history. In the local backup window you can give each phone a name of its own; AppShelf tells you if two use the same one
+- **Shared notes, ratings, favourites and links** also work through that folder, as on the WebDAV server. Turn on "Share notes, ratings, favourites and links with other phones" in the local backup window; it is off at first. If sharing stops, the main screen says why
+- **App settings in the backup folder**: save them there and restore those of any phone that uses it
+- **Lists of other phones change nothing unasked**: before one changes your notes, ratings, favourites, links or tags, AppShelf asks whether to take them over or only look
+- **The list from before a reset is kept**: if it has apps that the phone lacks, the first save leaves it in the backup folder and on the WebDAV server, and a single file is only replaced after a question. While a saved list is being restored, nothing is saved on opening
+- Fixes: restored settings no longer bring the other phone's folder name on the server, keep a password that is for another server or login, or lower the number of versions kept on this phone; a damaged `links.json` on the server is left alone and reported instead of being overwritten; two phones that change notes or links at the same time no longer overwrite each other on servers that support it
+
 ## 1.40.0 — 2027-01-02
 
 - **History**: every install, update and uninstall by day, also of what happened while AppShelf was closed, with the old and the new version. Search it, filter it, open the app card from it, and add older entries from this phone's lists on the server. It replaces "What changed" in the menu of the button ≡, and the comparison with another phone is there too

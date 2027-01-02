@@ -63,6 +63,7 @@ object ListEditDialog {
             // the same file may have another address when picked through another provider
             origin is ListOrigin.File && origin.name == LocalBackup.rewrittenFileName(a, a.prefs) -> R.string.ed_warn_autosave_name
             origin is ListOrigin.File && LocalBackup.mayBePruned(a, a.prefs, origin.name) -> R.string.ed_warn_local_version
+            origin is ListOrigin.File && LocalBackup.isOfOtherPhone(a, a.prefs, origin.name) -> R.string.ed_warn_other_phone
             origin is ListOrigin.Server && (origin.name == Sync.FILE || ListFile.isVersionOf(origin.name, Sync.FILE)) -> R.string.ed_warn_sent
             else -> null
         }
@@ -115,7 +116,10 @@ object ListEditDialog {
                 // everything is ready before the file is opened: opening truncates it
                 val data = ListFile.write(dated, format, a::sourceName).toByteArray()
                 when (to) {
-                    is ListOrigin.File -> a.contentResolver.openOutputStream(Uri.parse(to.uri), "wt")!!.use { it.write(data) }
+                    is ListOrigin.File -> {
+                        a.contentResolver.openOutputStream(Uri.parse(to.uri), "wt")!!.use { it.write(data) }
+                        LocalBackup.changedByHand(a, a.prefs, to.name)
+                    }
                     is ListOrigin.Server -> Sync.dav(Prefs(a)).put(to.path, data, format.mime)
                 }
                 null

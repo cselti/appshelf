@@ -81,16 +81,8 @@ object ApkBackup {
     }
 
     /** Файлы в выбранной папке: (id документа, имя). */
-    private fun folderChildren(ctx: Context, p: Prefs): List<Pair<String, String>> {
-        val tree = Uri.parse(p.apkFolderUri)
-        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-        val out = ArrayList<Pair<String, String>>()
-        ctx.contentResolver.query(children, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-            DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
-            while (c.moveToNext()) out += c.getString(0) to c.getString(1)
-        }
-        return out
-    }
+    private fun folderChildren(ctx: Context, p: Prefs, complete: Boolean = true): List<Pair<String, String>> =
+        folderFiles(ctx, Uri.parse(p.apkFolderUri), complete).map { it.id to it.name }
 
     /** Какие копии есть: пакет → имя файла (самая новая версия). */
     fun index(ctx: Context): Map<String, String> {
@@ -207,7 +199,7 @@ object ApkBackup {
         try {
             when (d) {
                 Dest.WEBDAV -> Sync.dav(p).delete("$DIR/$name")
-                Dest.FOLDER -> folderChildren(ctx, p).firstOrNull { it.second == name }?.let { (id, _) ->
+                Dest.FOLDER -> folderChildren(ctx, p, complete = false).firstOrNull { it.second == name }?.let { (id, _) ->
                     DocumentsContract.deleteDocument(ctx.contentResolver,
                         DocumentsContract.buildDocumentUriUsingTree(Uri.parse(p.apkFolderUri), id))
                 }

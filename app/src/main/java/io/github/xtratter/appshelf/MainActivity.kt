@@ -866,15 +866,13 @@ class MainActivity : Activity() {
     /** Обновить список и сводку (например, после изменения ссылок). */
     fun refresh() { if (!isDestroyed) render() }
 
-    /** В фоне: каталог ссылок (раз в день или [catalogAge]) и свои ссылки с WebDAV; потом — перерисовать. */
-    private fun refreshLinks(catalogAge: Long = 24 * 60 * 60 * 1000L, forceDav: Boolean = false) {
+    /** In the background: the link catalog (once a day or [catalogAge]) and the user's own links from the other places; then draw the list again. */
+    internal fun refreshLinks(catalogAge: Long = 24 * 60 * 60 * 1000L, forceDav: Boolean = false) {
         val app = applicationContext
         Thread {
             val a = runCatching { LinkStore.refreshCatalog(app, catalogAge) }.getOrDefault(false)
-            val p = Prefs(app)
-            val b = if (p.davUrl.isNotEmpty() && (forceDav || p.linksDirty || System.currentTimeMillis() - p.linksSynced > 6 * 60 * 60 * 1000L))
-                runCatching { LinkStore.syncDav(app); true }.getOrDefault(false) else false
-            if (a || b) main.post { refresh() }
+            if (a) main.post { refresh() }
+            runCatching { LinkStore.syncDue(app, forceDav) }
         }.start()
     }
 
@@ -912,6 +910,7 @@ class MainActivity : Activity() {
         forgetSelection()
         list.setSelection(0)
         render()
+        localBackupOnLaunch()   // it has waited while the list was open
     }
 
     private var catalogAsking = false
@@ -1139,6 +1138,7 @@ class MainActivity : Activity() {
     fun syncLine(): Pair<String, Boolean>? {
         if (prefs.syncLast > 0 && !prefs.syncOk && prefs.davUrl.isNotEmpty())
             return getString(R.string.dav_line_fail, timeFmt.format(Date(prefs.syncLast)), prefs.syncMsg) to true
+        if (prefs.davLinksBad && prefs.davUrl.isNotEmpty()) return getString(R.string.dav_line_links) to true
         if (prefs.syncPending && Sync.enabled(prefs)) return getString(R.string.dav_line_pending) to false
         val next = prefs.syncNext.takeIf { Sync.enabled(prefs) && it > 0 } ?: return null
         return getString(R.string.dav_line_next, nextFmt.format(Date(next))) to false
@@ -1152,12 +1152,16 @@ class MainActivity : Activity() {
     fun refreshSummary() { if (!isDestroyed) renderSummary() }
 
     /** Открыть список (из файла или с сервера) в режиме восстановления; [origin] — where to write its edits. */
-    fun showSnapshot(s: Snapshot, origin: ListOrigin? = null) = leaving {
-        // ссылки из списка — к своим; и свежий каталог / ссылки с сервера, раз уж настраиваем телефон
-        LinkStore.opened(s)
-        LinkStore.import(this, s.links)
-        if (!ReviewStore.import(this, s.reviews)) NoteDialog.notSaved(this)
-        TagDialogs.load(this, s.tags)
+    fun showSnapshot(s: Snapshot, origin: ListOrigin? = null) = leaving { askTakeOver(s) { if (!isDestroyed) open(s, origin, it) } }
+
+    /** [take] — its links, notes, ratings, favourites and tags are added to those of this phone. */
+    private fun open(s: Snapshot, origin: ListOrigin?, take: Boolean) {
+        if (take) {
+            LinkStore.import(this, Links.opened(s.links, LinkStore.mine(this), System.currentTimeMillis()))
+            if (!ReviewStore.import(this, Reviews.opened(s.reviews, ReviewStore.book(this), System.currentTimeMillis()))) NoteDialog.notSaved(this)
+            TagDialogs.load(this, s.tags)
+        }
+        // also the newest catalog and links from the other places: the phone is being set up
         refreshLinks(catalogAge = 60 * 60 * 1000L, forceDav = true)
         refreshBackups()   // для каких недостающих есть резервные копии APK
         restore = s; restoreOrigin = origin; restoreOpened = System.currentTimeMillis()
